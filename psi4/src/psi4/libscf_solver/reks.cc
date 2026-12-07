@@ -61,7 +61,6 @@
 #include <algorithm>
 #include <string>
 #include <array>
-#include <cctype>
 #include <numeric>
 #include <set>
 #include <tuple>
@@ -73,114 +72,6 @@ namespace scf {
 using reks::report::reports;
 
 namespace {
-
-// Returns true iff user assigned a value to either form of an alias pair.
-bool alias_changed(Options& opts,
-                   const std::string& primary,
-                   const std::string& alias) {
-    return opts[primary].has_changed() || opts[alias].has_changed();
-}
-
-// Data entry of whichever alias the user set, throws if both are set; without
-// alias_changed() it is the primary's default.
-Data& read_alias(Options& opts,
-                 const std::string& primary,
-                 const std::string& alias) {
-    const bool p = opts[primary].has_changed();
-    const bool a = opts[alias].has_changed();
-    if (p && a) {
-        reks::input_error("Specify only one of '" + primary + "' and '" + alias +
-                          "' (both were set).");
-    }
-    return a ? opts[alias] : opts[primary];
-}
-
-// One config-pool entry -> its global K indices: a bulk token ("full", a config type, "sps", a scheme
-// token, a '*'/'?' pattern) names many, a config name one.
-std::vector<int> resolve_config_entry(const reks::studio::Catalog& cat,
-                                      const std::string& tok) {
-    std::vector<int> bulk = reks::studio::expand_config_token(cat, tok);
-    if (!bulk.empty()) return bulk;
-    const int K = reks::studio::find_config_index(cat, tok);
-    if (K < 0)
-        reks::input_error(
-            "Unknown REKS config token '" + tok +
-            "'. Use the keyword 'full', 'sps', 'single-scheme[:N]', 'mixed-scheme[:N]', "
-            "a name pattern with '*' or '?', a config type (" +
-            reks::studio::config_types_csv(cat) +
-            "), or a config name (" +
-            reks::studio::config_names_csv(cat) + ").");
-    return {K};
-}
-
-// "exclude:X" (also 'exclude-X' / 'exclude_X', since the PSithon array parser
-// splits an element on ':') -> X, else empty.
-std::string exclude_payload(const std::string& tok) {
-    const std::string key = "exclude";
-    if (tok.size() <= key.size() + 1) return {};
-    for (size_t i = 0; i < key.size(); ++i)
-        if (std::tolower(static_cast<unsigned char>(tok[i])) != key[i]) return {};
-    const char sep = tok[key.size()];
-    if (sep != ':' && sep != '-' && sep != '_') return {};
-    return tok.substr(key.size() + 1);
-}
-
-// Config-pool array (SA list or SI row) -> global K: strings are entries or "exclude:<entry>" (subtracted,
-// order-free), numbers are sector-local indices (+ config_start). Every kept K is range-checked against the
-// sector; no dup check.
-std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& cat,
-                                      bool allow_exclude, const std::string& optname,
-                                      const std::string& where) {
-    const int config_start = cat.sector_config_start();
-    const int config_count = cat.sector_config_count();
-    std::vector<int> out;
-    std::set<int> dropped;
-    const int n = static_cast<int>(arr.size());
-    out.reserve(n);
-    for (int i = 0; i < n; ++i) {
-        const std::string t = arr[i].type();
-        if (t != "string" && t != "istring") {
-            out.push_back(config_start + static_cast<int>(arr[i].to_double()));
-            continue;
-        }
-        const std::string tok = arr[i].to_string();
-        const std::string drop = exclude_payload(tok);
-        if (drop.empty()) {
-            const std::vector<int> add = resolve_config_entry(cat, tok);
-            out.insert(out.end(), add.begin(), add.end());
-            continue;
-        }
-        if (!allow_exclude)
-            reks::input_error(
-                "SA_REKS_CONFIGS: '" + tok +
-                "' is not allowed in an SA block, whose weights follow the typed "
-                "order; list the configs the block keeps instead.");
-        const std::vector<int> gone = resolve_config_entry(cat, drop);
-        dropped.insert(gone.begin(), gone.end());
-    }
-    if (!dropped.empty()) {
-        std::vector<int> kept;
-        kept.reserve(out.size());
-        for (int K : out)
-            if (dropped.count(K) == 0) kept.push_back(K);
-        out.swap(kept);
-    }
-    for (int K : out)
-        if (K < config_start || K >= config_start + config_count)
-            reks::input_error(
-                optname + ": config index (local) " + std::to_string(K - config_start) +
-                " is out of range [0, " + std::to_string(config_count) + ") for " + where + ".");
-    return out;
-}
-
-// Nesting depth of one option entry: scalar = 0, list of scalars (or empty
-// list) = 1, list of lists = 2, and so on.
-int entry_depth(Data& d) {
-    if (!d.is_array()) return 0;
-    int mx = 0;
-    for (int i = 0; i < static_cast<int>(d.size()); ++i) mx = std::max(mx, entry_depth(d[i]));
-    return 1 + mx;
-}
 
 // Orbital energies closer than this (Eh) are degenerate.
 constexpr double kDegenerateTol = 1e-4;
@@ -1383,34 +1274,7 @@ void REKS::reks_common_init() {
 
     orbital_guard_.set_adaptive(options_.get_bool("LEVEL_SHIFT_ADAPT"));
 
-    if (!options_["REKS"].has_changed()) {
-        reks::input_error(
-            "REKS active space not specified: set the 'reks' option to [N, M].");
-    }
-    // Active space [N, M]; spin manifolds come from SA/SI_REKS_2SPIN or the ladder order of nested blocks.
-    if (options_["REKS"].size() != 2) {
-        reks::input_error(
-            "REKS: the 'reks' option must have exactly 2 elements [N, M], got " +
-            std::to_string(options_["REKS"].size()) + ".");
-    }
-    const int reks_N = static_cast<int>(options_["REKS"][0].to_double());
-    const int reks_M = static_cast<int>(options_["REKS"][1].to_double());
-    // Supported: REKS(N,N), N even >= 2, singlet molecule, C1.
-    if (reks_N != reks_M || reks_N < 2 || reks_N % 2 != 0 || multiplicity_ != 1 || nirrep_ != 1) {
-        reks::input_error(
-            "REKS supports only REKS(N,N) with N even and N >= 2, molecule multiplicity 1 and C1 "
-            "symmetry; got reks [" + std::to_string(reks_N) + ", " + std::to_string(reks_M) +
-            "], multiplicity " + std::to_string(multiplicity_) + ", " + std::to_string(nirrep_) +
-            " irreps. Keep multiplicity 1 and select spin sectors with SA_REKS_2SPIN / "
-            "SI_REKS_2SPIN; add 'symmetry c1' to the molecule.");
-    }
-
-    if (!reks::studio::variant_supported(reks_N, reks_M)) {
-        reks::input_error(
-            "REKS active space [N=" + std::to_string(reks_N) + ", M=" + std::to_string(reks_M) +
-            "] is not installed. Installed [N,M] active spaces: " +
-            reks::studio::supported_variants_str() + ".");
-    }
+    const auto [reks_N, reks_M] = reks::parse_active_space(options_, multiplicity_, nirrep_);
     timer_on("REKS: make_catalog");
     // Merged (N,M) blob bound to its lowest manifold; the run binding is installed once the run set is known.
     catalog_ = reks::studio::make_catalog(reks_N, reks_M);
@@ -1433,557 +1297,12 @@ void REKS::reks_common_init() {
             " molecular orbitals available. Enlarge the basis or shrink the active space.");
     }
 
-    // Catalog view bound to blob sector b: sector-local config indices and names
-    // resolve within that manifold's config block.
-    auto blob_view = [this](int b) { return catalog_.bound_to(b); };
-
-    const int n_avail = catalog_.n_sectors_available();
-    // Available manifolds as "0, 2, 4" for error text.
-    auto avail_2s_csv = [&]() {
-        std::string avail;
-        for (int b = 0; b < n_avail; ++b) {
-            if (b) avail += ", ";
-            avail += std::to_string(catalog_.sector_entry(b).spin2);
-        }
-        return avail;
-    };
-    // Ladder assignment as "block 0 -> 2S=0, ..." for error text.
-    auto ladder_map_csv = [&](const char* unit) {
-        std::string s;
-        for (int b = 0; b < n_avail; ++b) {
-            if (b) s += ", ";
-            s += std::string(unit) + " " + std::to_string(b) + " -> 2S=" +
-                 std::to_string(catalog_.sector_entry(b).spin2);
-        }
-        return s;
-    };
-
-    // Label/ladder resolution trace appended to resolution-failure error text.
-    std::string label_trace;
-    auto trace_label = [&](const char* unit, int i, int spin2, bool ladder) {
-        label_trace += std::string("  ") + unit + " " + std::to_string(i) + " -> 2S=" +
-                       std::to_string(spin2) + (ladder ? " (by position)" : " (by 2SPIN label)") + "\n";
-    };
-    auto with_trace = [&](const std::string& msg) {
-        return label_trace.empty() ? msg : msg + "\n  Resolved so far:\n" + label_trace;
-    };
-
-    // Nesting depth of the first non-empty element, required of every other; -1 if all are empty.
-    auto probe_form = [&](const char* optname, Data& src, int max_depth) {
-        int form = -1, first_i = -1;
-        for (int i = 0; i < static_cast<int>(src.size()); ++i) {
-            Data& e = src[i];
-            if (e.is_array() && e.size() == 0) continue;
-            const int d = entry_depth(e);
-            if (form < 0) {
-                form = d;
-                first_i = i;
-            } else if (d != form) {
-                reks::input_error(
-                    std::string(optname) + ": mixed nesting depth: element " +
-                    std::to_string(first_i) + " has depth " + std::to_string(form) +
-                    " but element " + std::to_string(i) + " has depth " +
-                    std::to_string(d) + ".");
-            }
-        }
-        if (form > max_depth) {
-            reks::input_error(
-                std::string(optname) + ": element " + std::to_string(first_i) +
-                " is nested too deeply (depth " + std::to_string(form) + ", maximum " +
-                std::to_string(max_depth) + " for this option).");
-        }
-        return form;
-    };
-
-    // Flat list of 2S labels: >= 0, pairwise distinct; manifold existence is
-    // checked at blob resolution.
-    auto parse_2spin = [&](const char* optname, Data& src) {
-        const int n = static_cast<int>(src.size());
-        if (n == 0) {
-            reks::input_error(std::string(optname) +
-                ": set but empty; omit it or list one 2S value per block/group.");
-        }
-        std::vector<int> labels;
-        std::set<int> seen;
-        for (int i = 0; i < n; ++i) {
-            const int t = static_cast<int>(src[i].to_double());
-            if (t < 0) {
-                reks::input_error(std::string(optname) +
-                    ": entries are 2S >= 0; got " + std::to_string(t) + ".");
-            }
-            if (!seen.insert(t).second) {
-                reks::input_error(std::string(optname) +
-                    ": entries must be pairwise distinct; 2S=" + std::to_string(t) +
-                    " is repeated.");
-            }
-            labels.push_back(t);
-        }
-        return labels;
-    };
-    // Blob sector whose manifold is 2S=t, fail-closed with the available listing.
-    auto blob_of_2s = [&](const char* optname, int t) {
-        for (int b = 0; b < n_avail; ++b)
-            if (catalog_.sector_entry(b).spin2 == t) return b;
-        reks::input_error(with_trace(
-            std::string(optname) + ": active space [" + std::to_string(reks_N) + ", " +
-            std::to_string(reks_M) + "] has no 2S=" + std::to_string(t) +
-            " spin sector (available 2S: " + avail_2s_csv() + ")."));
-    };
-
-    // Parse+validate one SA block's local-index/name list into global K indices.
-    auto parse_block_sa = [&](Data& list, int b, const std::string& where) {
-        const reks::studio::Catalog cv = blob_view(b);
-        const int start = cv.sector_config_start();
-        std::vector<int> Ks =
-            parse_config_indices(list, cv, /*allow_exclude=*/false, "SA_REKS_CONFIGS", where);
-        std::set<int> seen;
-        for (int K : Ks) {
-            if (!seen.insert(K).second) {
-                reks::input_error(
-                    "SA_REKS_CONFIGS: duplicate config (local) " + std::to_string(K - start) +
-                    " in " + where + " (each config at most once per block).");
-            }
-        }
-        return Ks;
-    };
-    // One SI cassette's list -> global K as a SET: a repeat keeps its first position (in the weighted SA
-    // pool a repeat is an error).
-    auto parse_cassette_si = [&](Data& list, int b, const std::string& where) {
-        const reks::studio::Catalog cv = blob_view(b);
-        const std::vector<int> parsed =
-            parse_config_indices(list, cv, /*allow_exclude=*/true, "SI_REKS_CONFIGS", where);
-        std::set<int> seen;
-        std::vector<int> Ks;
-        Ks.reserve(parsed.size());
-        for (int K : parsed) {
-            if (seen.insert(K).second) Ks.push_back(K);
-        }
-        return Ks;
-    };
-
-    // SA blocks bound to blob sectors in typed order; an empty ladder block skips its rung, an empty
-    // labeled block still declares its manifold.
-    struct SaBlockBind {
-        int blob;
-        std::vector<int> Ks;
-    };
-    std::vector<SaBlockBind> sa_blocks;
-    bool sa_default_deferred = false;  // default pool lands on run sector 0 (resolved below)
-
-    const bool have_sa       = alias_changed(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS");
-    const bool have_sa_2spin = alias_changed(options_, "SA_REKS_2SPIN", "REKS_SA_2SPIN");
-    std::vector<int> sa_labels;
-    if (have_sa_2spin)
-        sa_labels = parse_2spin("SA_REKS_2SPIN",
-                                read_alias(options_, "SA_REKS_2SPIN", "REKS_SA_2SPIN"));
-
-    if (have_sa) {
-        Data& src = read_alias(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS");
-        const int form = probe_form("SA_REKS_CONFIGS", src, 1);
-        const bool flat = (form == 0);  // flat list of scalars/names = one block
-        const int n_blocks = flat ? 1 : static_cast<int>(src.size());
-        if (have_sa_2spin) {
-            if (static_cast<int>(sa_labels.size()) != n_blocks) {
-                std::string msg =
-                    "SA_REKS_2SPIN: " + std::to_string(sa_labels.size()) + " label(s) for " +
-                    std::to_string(n_blocks) + " typed SA block(s) in SA_REKS_CONFIGS; "
-                    "lengths must match.";
-                if (n_blocks == 0)
-                    msg += " To request the default SA-REKS ensemble of sector 2S = x, OMIT sa_reks_configs "
-                           "and set sa_reks_2spin [x].";
-                reks::input_error(msg);
-            }
-            for (int i = 0; i < n_blocks; ++i) {
-                const int b = blob_of_2s("SA_REKS_2SPIN", sa_labels[i]);
-                trace_label("SA block", i, sa_labels[i], false);
-                Data& blk = flat ? src : src[i];
-                sa_blocks.push_back({b, parse_block_sa(
-                    blk, b, "SA block " + std::to_string(i) + " (2S=" +
-                    std::to_string(sa_labels[i]) + ")")});
-            }
-        } else {
-            if (n_blocks > n_avail) {
-                reks::input_error(
-                    "SA_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
-                    std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
-                    " spin sectors, got " + std::to_string(n_blocks) + " SA blocks. "
-                    "Without SA_REKS_2SPIN, block i belongs to the i-th available spin sector (" +
-                    ladder_map_csv("block") + "); use SA_REKS_2SPIN for explicit labels.");
-            }
-            for (int i = 0; i < n_blocks; ++i) {
-                Data& blk = flat ? src : src[i];
-                if (static_cast<int>(blk.size()) == 0) continue;  // ladder []: skip rung
-                const int spin2 = catalog_.sector_entry(i).spin2;
-                trace_label("SA block", i, spin2, true);
-                sa_blocks.push_back({i, parse_block_sa(
-                    blk, i, "SA block " + std::to_string(i) + " (2S=" +
-                    std::to_string(spin2) + ")")});
-            }
-        }
-    } else if (have_sa_2spin) {
-        if (sa_labels.size() != 1) {
-            reks::input_error(
-                "SA_REKS_2SPIN: " + std::to_string(sa_labels.size()) + " labels but "
-                "SA_REKS_CONFIGS is absent (one synthesized default block); a single "
-                "label [x] puts the default SA-REKS ensemble in spin sector 2S = x.");
-        }
-        const int b = blob_of_2s("SA_REKS_2SPIN", sa_labels[0]);
-        trace_label("SA block", 0, sa_labels[0], false);
-        sa_blocks.push_back(SaBlockBind{b, catalog_.sector_sa_default(b)});
-    } else {
-        sa_default_deferred = true;
-    }
-
-    // SI groups bound to blob sectors: 2-level = one implicit group, 3-level = one per outer entry; an
-    // empty labeled group declares its manifold, ladder mode only through content.
-    struct SiGroupBind {
-        int blob;
-        std::vector<std::vector<int>> cassettes;
-    };
-    std::vector<SiGroupBind> si_groups;
-    bool si_default_deferred = false;  // default cassette on run sector 0 (resolved below)
-    Data* si_implicit_src = nullptr;   // 2-level form; the group's sector is run sector 0
-
-    const bool have_si       = alias_changed(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
-    const bool have_si_2spin = alias_changed(options_, "SI_REKS_2SPIN", "REKS_SI_2SPIN");
-    std::vector<int> si_labels;
-    if (have_si_2spin)
-        si_labels = parse_2spin("SI_REKS_2SPIN",
-                                read_alias(options_, "SI_REKS_2SPIN", "REKS_SI_2SPIN"));
-
-    // Per-cassette cap on reported SI states; entry i governs the cassette printed
-    // as K=i. Validated once the final cassette list is known.
-    const bool have_si_report =
-        alias_changed(options_, "SI_REKS_REPORT_STATES", "REKS_SI_REPORT_STATES");
-    std::vector<int> si_report;
-    if (have_si_report) {
-        Data& src = read_alias(options_, "SI_REKS_REPORT_STATES", "REKS_SI_REPORT_STATES");
-        const int n_entries = static_cast<int>(src.size());
-        si_report.reserve(n_entries);
-        for (int i = 0; i < n_entries; ++i)
-            si_report.push_back(static_cast<int>(src[i].to_double()));
-    }
-
-    // One 3-level group entry -> its non-empty cassettes.
-    auto parse_si_group = [&](Data& grp, int b, int gi, int spin2) {
-        std::vector<std::vector<int>> cassettes;
-        for (int j = 0; j < static_cast<int>(grp.size()); ++j) {
-            Data& cass = grp[j];
-            if (!cass.is_array()) {
-                reks::input_error(
-                    "SI_REKS_CONFIGS: in the 3-level form, group " + std::to_string(gi) +
-                    "'s entry must be a list of SSR pools ([[...], ...]); each pool "
-                    "is itself a list of configuration indices or names.");
-            }
-            std::vector<int> Ks = parse_cassette_si(
-                cass, b, "SI group " + std::to_string(gi) + " (2S=" +
-                std::to_string(spin2) + ")");
-            if (Ks.empty()) continue;
-            cassettes.push_back(std::move(Ks));
-        }
-        return cassettes;
-    };
-
-    if (have_si) {
-        Data& src = read_alias(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
-        const int form = probe_form("SI_REKS_CONFIGS", src, 2);
-        const int n_elems = static_cast<int>(src.size());
-        if (form == 0) {
-            reks::input_error(
-                "SI_REKS_CONFIGS: scalar elements are not SSR pools; use a list of "
-                "pools [[...], ...] (2-level) or groups of pools [[[...]], ...] "
-                "(3-level).");
-        }
-        if (static_cast<int>(si_labels.size()) > 1 && form == 1) {
-            reks::input_error(
-                "SI_REKS_2SPIN has " + std::to_string(si_labels.size()) + " labels (one per "
-                "SI group), which requires the 3-level SI_REKS_CONFIGS form [[[...]], ...] "
-                "(one group of pools per label); got a 2-level list of pools.");
-        }
-        if (have_si_2spin) {
-            if (form == 1) {
-                // 2-level with one label: the implicit group lands on that manifold.
-                const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[0]);
-                trace_label("SI group", 0, si_labels[0], false);
-                SiGroupBind g{b, {}};
-                for (int j = 0; j < n_elems; ++j) {
-                    std::vector<int> Ks = parse_cassette_si(
-                        src[j], b, "SI group 0 (2S=" + std::to_string(si_labels[0]) + ")");
-                    if (Ks.empty()) continue;
-                    g.cassettes.push_back(std::move(Ks));
-                }
-                si_groups.push_back(std::move(g));
-            } else {
-                // 3-level (or all-empty): one group per outer entry, one label per group.
-                if (static_cast<int>(si_labels.size()) != n_elems) {
-                    std::string msg =
-                        "SI_REKS_2SPIN: " + std::to_string(si_labels.size()) +
-                        " label(s) for " + std::to_string(n_elems) + " SI group(s) in "
-                        "SI_REKS_CONFIGS; lengths must match.";
-                    if (n_elems == 0)
-                        msg += " To request the default SSR pool of sector 2S = x, OMIT "
-                               "si_reks_configs and set si_reks_2spin [x].";
-                    reks::input_error(msg);
-                }
-                for (int i = 0; i < n_elems; ++i) {
-                    const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[i]);
-                    trace_label("SI group", i, si_labels[i], false);
-                    si_groups.push_back({b, parse_si_group(src[i], b, i, si_labels[i])});
-                }
-            }
-        } else {
-            if (form < 0) {
-                // Present but all-empty: explicitly no SI anywhere; no default.
-            } else if (form == 1) {
-                si_implicit_src = &src;  // sector known once the run set is built
-            } else {
-                if (n_elems > n_avail) {
-                    reks::input_error(
-                        "SI_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
-                        std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
-                        " spin sectors, got " + std::to_string(n_elems) + " SI groups. "
-                        "Without SI_REKS_2SPIN, group i belongs to the i-th available spin sector (" +
-                        ladder_map_csv("group") + "); use SI_REKS_2SPIN for explicit labels.");
-                }
-                for (int i = 0; i < n_elems; ++i) {
-                    Data& grp = src[i];
-                    if (static_cast<int>(grp.size()) == 0) continue;  // ladder []: skip rung
-                    const int spin2 = catalog_.sector_entry(i).spin2;
-                    trace_label("SI group", i, spin2, true);
-                    SiGroupBind g{i, parse_si_group(grp, i, i, spin2)};
-                    if (g.cassettes.empty()) continue;  // content-free: declares nothing
-                    si_groups.push_back(std::move(g));
-                }
-            }
-        }
-    } else if (have_si_2spin) {
-        if (si_labels.size() != 1) {
-            reks::input_error(
-                "SI_REKS_2SPIN: " + std::to_string(si_labels.size()) + " labels but "
-                "SI_REKS_CONFIGS is absent (one default SSR pool); a single label [x] "
-                "puts the default SSR pool in spin sector 2S = x.");
-        }
-        const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[0]);
-        trace_label("SI group", 0, si_labels[0], false);
-        SiGroupBind g{b, {}};
-        for (auto& sl : reks::studio::default_si_indices(blob_view(b))) {
-            if (sl.empty()) continue;
-            g.cassettes.push_back(std::move(sl));
-        }
-        si_groups.push_back(std::move(g));
-    } else {
-        si_default_deferred = true;
-    }
-
-    // Run set: manifolds declared by SA blocks and SI groups (empty -> the lowest one), ascending in 2S.
-    std::set<int> run_blobs;
-    for (const auto& blk : sa_blocks) run_blobs.insert(blk.blob);
-    for (const auto& g : si_groups) run_blobs.insert(g.blob);
-    if (run_blobs.empty()) run_blobs.insert(0);
-
-    std::vector<int> declared_2S;  // run sector s -> 2S of its manifold
-    const int n_run_sectors = static_cast<int>(run_blobs.size());
-    run_to_blob_.assign(n_run_sectors, -1);
-    blob_to_run_sector_.assign(n_avail, -1);
-    {
-        int s = 0;
-        for (int b : run_blobs) {
-            run_to_blob_[s] = b;
-            blob_to_run_sector_[b] = s;
-            declared_2S.push_back(catalog_.sector_entry(b).spin2);
-            ++s;
-        }
-    }
-    catalog_ = catalog_.bound_to(run_to_blob_[0]);
-
-    // Deferred defaults land on run sector 0 (the run's lowest manifold).
-    if (sa_default_deferred)
-        sa_blocks.push_back(
-            SaBlockBind{run_to_blob_[0], catalog_.sector_sa_default(run_to_blob_[0])});
-    if (si_implicit_src) {
-        const int b = run_to_blob_[0];
-        SiGroupBind g{b, {}};
-        Data& src = *si_implicit_src;
-        for (int j = 0; j < static_cast<int>(src.size()); ++j) {
-            std::vector<int> Ks = parse_cassette_si(
-                src[j], b, "SI group 0 (2S=" + std::to_string(declared_2S[0]) + ")");
-            if (Ks.empty()) continue;
-            g.cassettes.push_back(std::move(Ks));
-        }
-        if (!g.cassettes.empty()) si_groups.push_back(std::move(g));
-    }
-    if (si_default_deferred) {
-        SiGroupBind g{run_to_blob_[0], {}};
-        for (auto& sl : reks::studio::default_si_indices(catalog_sector_view(0))) {
-            if (sl.empty()) continue;
-            g.cassettes.push_back(std::move(sl));
-        }
-        si_groups.push_back(std::move(g));
-    }
-
-    // SA pool in canonical order (blocks by ascending manifold); weight_perm maps canonical -> typed
-    // positions for explicit SA_REKS_WEIGHTS.
-    std::vector<int> sa_Ks;
-    std::vector<int> sa_sector_counts(n_run_sectors, 0);
-    std::vector<int> weight_perm;
-    {
-        const int nb = static_cast<int>(sa_blocks.size());
-        std::vector<int> typed_off(nb, 0);
-        for (int j = 1; j < nb; ++j)
-            typed_off[j] = typed_off[j - 1] + static_cast<int>(sa_blocks[j - 1].Ks.size());
-        std::vector<int> order(nb);
-        for (int j = 0; j < nb; ++j) order[j] = j;
-        std::sort(order.begin(), order.end(),
-                  [&](int a, int b) { return sa_blocks[a].blob < sa_blocks[b].blob; });
-        for (int j : order) {
-            const auto& blk = sa_blocks[j];
-            sa_sector_counts[blob_to_run_sector_[blk.blob]] = static_cast<int>(blk.Ks.size());
-            for (int k = 0; k < static_cast<int>(blk.Ks.size()); ++k) {
-                sa_Ks.push_back(blk.Ks[k]);
-                weight_perm.push_back(typed_off[j] + k);
-            }
-        }
-    }
-
-    // SA extra determinants: one microstate [alpha(M) | beta(M)] each, in the SA ensemble only (not SI).
-    const int n_active_orb = catalog_.data->n_active_orbitals;
-    const int n_active_elec = catalog_.data->n_electrons;
-    std::vector<reks::studio::Microstate> extra_microstates;
-    if (alias_changed(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA")) {
-        Data& src = read_alias(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA");
-        const int n = static_cast<int>(src.size());
-        extra_microstates.reserve(n);
-        for (int i = 0; i < n; ++i) {
-            Data& occ = src[i];
-            if (static_cast<int>(occ.size()) != 2 * n_active_orb) {
-                reks::input_error(
-                    "SA_REKS_EXTRA[" + std::to_string(i) + "]: expected " +
-                    std::to_string(2 * n_active_orb) +
-                    " occupation entries [alpha(M)|beta(M)] for the M=" +
-                    std::to_string(n_active_orb) + " active orbitals, got " +
-                    std::to_string(occ.size()) + ".");
-            }
-            reks::studio::Microstate m{};
-            int n_e = 0;
-            for (int j = 0; j < 2 * n_active_orb; ++j) {
-                const int v = static_cast<int>(occ[j].to_double());
-                if (v != 0 && v != 1) {
-                    reks::input_error(
-                        "SA_REKS_EXTRA[" + std::to_string(i) + "][" + std::to_string(j) +
-                        "] = " + std::to_string(v) + ": occupations must be 0 or 1.");
-                }
-                if (j < n_active_orb) m.alpha[j] = static_cast<int8_t>(v);
-                else                  m.beta[j - n_active_orb] = static_cast<int8_t>(v);
-                n_e += v;
-            }
-            if (n_e != n_active_elec) {
-                reks::input_error(
-                    "SA_REKS_EXTRA[" + std::to_string(i) + "]: determinant has " +
-                    std::to_string(n_e) + " electrons but the active space holds N=" +
-                    std::to_string(n_active_elec) + ".");
-            }
-            extra_microstates.push_back(m);
-        }
-    }
-    const int n_extra = static_cast<int>(extra_microstates.size());
-
-    // SA weights over the full pool: config weights first, then extra-determinant
-    // weights. Length = n_configs_selected + n_extra; non-negative, sum to 1.
-    const int n_pool = static_cast<int>(sa_Ks.size()) + n_extra;
-    if (n_pool == 0) {
-        reks::input_error(
-            "The REKS SA ensemble is empty: SA_REKS_CONFIGS selected no configurations "
-            "and SA_REKS_EXTRA supplied no determinants. The SA ensemble needs at least one.");
-    }
-    std::vector<double> sa_weights;
-    std::vector<double> extra_weights;
-    if (alias_changed(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS")) {
-        Data& src = read_alias(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS");
-        if (static_cast<int>(src.size()) != n_pool) {
-            reks::input_error(
-                "SA_REKS_WEIGHTS: expected " + std::to_string(n_pool) +
-                " weights (SA_REKS_CONFIGS=" + std::to_string(sa_Ks.size()) +
-                " + SA_REKS_EXTRA=" + std::to_string(n_extra) +
-                "), got " + std::to_string(src.size()) + ".");
-        }
-        std::vector<double> all;
-        all.reserve(n_pool);
-        for (int i = 0; i < n_pool; ++i) all.push_back(src[i].to_double());
-        double sum = 0.0;
-        for (int i = 0; i < n_pool; ++i) {
-            if (all[i] < 0.0) {
-                reks::input_error(
-                    "SA_REKS_WEIGHTS[" + std::to_string(i) +
-                    "] = " + std::to_string(all[i]) + ": weights must be non-negative.");
-            }
-            sum += all[i];
-        }
-        if (std::abs(sum - 1.0) > 1.0e-8) {
-            reks::input_error(
-                "SA_REKS_WEIGHTS: weights sum to " + std::to_string(sum) +
-                ", which differs from 1.0 by more than 1e-8.");
-        }
-        // Config weights arrive in typed block order; place each at its canonical
-        // position. Extras stay at the tail.
-        sa_weights.resize(sa_Ks.size());
-        for (size_t i = 0; i < sa_Ks.size(); ++i) sa_weights[i] = all[weight_perm[i]];
-        extra_weights.assign(all.begin() + sa_Ks.size(), all.end());
-    } else {
-        std::vector<double> all = reks::studio::uniform_weights(n_pool);
-        sa_weights.assign(all.begin(), all.begin() + sa_Ks.size());
-        extra_weights.assign(all.begin() + sa_Ks.size(), all.end());
-    }
-
-    // SI cassettes in canonical group order; si_lists[i] = global K of cassette i, si_sectors[i] = its run
-    // sector.
-    std::vector<std::vector<int>> si_lists;
-    std::vector<int>              si_sectors;
-    {
-        const int ng = static_cast<int>(si_groups.size());
-        std::vector<int> order(ng);
-        for (int j = 0; j < ng; ++j) order[j] = j;
-        std::sort(order.begin(), order.end(),
-                  [&](int a, int b) { return si_groups[a].blob < si_groups[b].blob; });
-        for (int j : order) {
-            const int s = blob_to_run_sector_[si_groups[j].blob];
-            for (auto& Ks : si_groups[j].cassettes) {
-                si_lists.push_back(std::move(Ks));
-                si_sectors.push_back(s);
-            }
-        }
-    }
-
-    // One report cap per SI cassette, each within its cassette's dimension.
-    if (have_si_report) {
-        if (si_report.empty()) {
-            reks::input_error(
-                "SI_REKS_REPORT_STATES: set but empty; omit it or list one value per SSR pool.");
-        }
-        if (si_lists.empty()) {
-            reks::input_error(
-                "SI_REKS_REPORT_STATES: set but the run has no SSR pools.");
-        }
-        if (si_report.size() != si_lists.size()) {
-            reks::input_error(
-                "SI_REKS_REPORT_STATES: " + std::to_string(si_report.size()) + " value(s) for " +
-                std::to_string(si_lists.size()) +
-                " SSR pool(s); list exactly one per pool.");
-        }
-        for (size_t i = 0; i < si_report.size(); ++i) {
-            if (si_report[i] < 1) {
-                reks::input_error(
-                    "SI_REKS_REPORT_STATES: entry " + std::to_string(i) + " is " +
-                    std::to_string(si_report[i]) + "; each value must be at least 1.");
-            }
-            const int dim = static_cast<int>(si_lists[i].size());
-            if (si_report[i] > dim) {
-                reks::input_error(
-                    "SI_REKS_REPORT_STATES: entry " + std::to_string(i) + " is " +
-                    std::to_string(si_report[i]) + " but SSR pool " + std::to_string(i) +
-                    " has " + std::to_string(dim) + " configurations.");
-            }
-        }
-    }
+    // Run sectors, SA pool and SI cassettes of the input; the catalog binds to run sector 0.
+    reks::InputPlan plan = reks::resolve_input(options_, catalog_, reks_N, reks_M);
+    catalog_ = catalog_.bound_to(plan.run_to_blob[0]);
+    run_to_blob_ = std::move(plan.run_to_blob);
+    blob_to_run_sector_ = std::move(plan.blob_to_run_sector);
+    const int n_run_sectors = static_cast<int>(run_to_blob_.size());
 
     si_overlap_cutoff_ = options_.get_double("SI_REKS_OVERLAP_CUTOFF");
     if (!(si_overlap_cutoff_ > 0.0)) {
@@ -2059,15 +1378,16 @@ void REKS::reks_common_init() {
     for (int i = 0; i < catalog_.data->n_active_orbitals; ++i)
         active_mo_indices_[i] = Ncore_ + i;
 
+    const int n_extra = static_cast<int>(plan.extra_microstates.size());
     reks::studio::allocate_reel(reel_, catalog_, nsopi_, nso_, n_extra);
 
     si_cassettes_.clear();
 
     // SA cassette: the SCF ensemble pool with the sector-less extras at the tail.
     sa_cassette_ = reks::studio::make_cassette(
-        catalog_, std::move(sa_Ks), std::move(sa_weights),
+        catalog_, std::move(plan.sa_Ks), std::move(plan.sa_weights),
         reks::studio::CassetteRole::SA, fon_interp_delta_,
-        std::move(extra_microstates), std::move(extra_weights));
+        std::move(plan.extra_microstates), std::move(plan.extra_weights));
 
     // Multi-sector partition: positions[s] = contiguous K_indices positions of sector s (empty if SA-empty);
     // single-sector keeps make_cassette's default.
@@ -2076,9 +1396,9 @@ void REKS::reks_common_init() {
         std::vector<int> ngen(n_run_sectors);
         int off = 0;
         for (int s = 0; s < n_run_sectors; ++s) {
-            positions[s].reserve(sa_sector_counts[s]);
-            for (int i = 0; i < sa_sector_counts[s]; ++i) positions[s].push_back(off + i);
-            off += sa_sector_counts[s];
+            positions[s].reserve(plan.sa_sector_counts[s]);
+            for (int i = 0; i < plan.sa_sector_counts[s]; ++i) positions[s].push_back(off + i);
+            off += plan.sa_sector_counts[s];
             ngen[s] = catalog_.sector_entry(run_to_blob_[s]).n_generations;
         }
         sa_cassette_.install_sector_partition(std::move(positions), ngen);
@@ -2132,15 +1452,14 @@ void REKS::reks_common_init() {
         }
     }
 
-    si_cassettes_.reserve(si_lists.size());
-    for (size_t i = 0; i < si_lists.size(); ++i) {
-        const int s = si_sectors[i];
-        std::vector<int> sl_copy(si_lists[i]);
+    si_cassettes_.reserve(plan.si_lists.size());
+    for (size_t i = 0; i < plan.si_lists.size(); ++i) {
+        const int s = plan.si_sectors[i];
         reks::studio::Cassette c = reks::studio::make_cassette(
-            catalog_sector_view(s), std::move(sl_copy), {},
+            catalog_sector_view(s), std::move(plan.si_lists[i]), {},
             reks::studio::CassetteRole::SI, fon_interp_delta_);
         c.run_sector = s;
-        if (!si_report.empty()) c.report_states = si_report[i];
+        if (!plan.si_report.empty()) c.report_states = plan.si_report[i];
         si_cassettes_.push_back(std::move(c));
     }
 
@@ -2150,13 +1469,13 @@ void REKS::reks_common_init() {
         if (n_run_sectors == 1) {
             outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d | "
                             "sa_Ks.size=%zu si_cassettes=%zu G=%d\n",
-                            reks_N, reks_M, declared_2S[0],
+                            reks_N, reks_M, plan.declared_2S[0],
                             sa_cassette_.K_indices.size(), si_cassettes_.size(),
                             sa_cassette_.n_orbitals_per_geminal());
         } else {
             std::string sec2S;
             for (int s = 0; s < n_run_sectors; ++s)
-                sec2S += (s ? "," : "") + std::to_string(declared_2S[s]);
+                sec2S += (s ? "," : "") + std::to_string(plan.declared_2S[s]);
             outfile->Printf("  [REKS_INIT] N=%d M=%d sectors=%d 2S=[%s] | "
                             "sa_Ks.size=%zu si_cassettes=%zu G=%d\n",
                             reks_N, reks_M, n_run_sectors, sec2S.c_str(),
@@ -2173,20 +1492,20 @@ void REKS::reks_common_init() {
     }
 
     reks::report::print_studio_banner();
-    reks::report::print_studio_setup(sa_cassette_, declared_2S[0], Ncore_, active_mo_indices_);
+    reks::report::print_studio_setup(sa_cassette_, plan.declared_2S[0], Ncore_, active_mo_indices_);
     if (n_run_sectors > 1 && reports(2)) {
         std::vector<int> si_counts(n_run_sectors, 0);
-        for (int s : si_sectors) ++si_counts[s];
+        for (int s : plan.si_sectors) ++si_counts[s];
         std::vector<int> ngen(n_run_sectors);
         for (int s = 0; s < n_run_sectors; ++s)
             ngen[s] = catalog_.sector_entry(run_to_blob_[s]).n_generations;
-        reks::report::print_sector_map(declared_2S, sa_sector_counts, si_counts, ngen);
+        reks::report::print_sector_map(plan.declared_2S, plan.sa_sector_counts, si_counts, ngen);
     }
     const bool show_triplet =
-        std::any_of(declared_2S.begin(), declared_2S.end(), [](int s2) { return s2 > 0; });
+        std::any_of(plan.declared_2S.begin(), plan.declared_2S.end(), [](int s2) { return s2 > 0; });
     reks::report::print_pairing_schemes(sa_cassette_, show_triplet);
     reks::report::print_sa_pool(sa_cassette_);
-    reks::report::print_si_pool(si_cassettes_, sa_cassette_, declared_2S);
+    reks::report::print_si_pool(si_cassettes_, sa_cassette_, plan.declared_2S);
 
     if (reports(4)) {
         outfile->Printf("    Run diagnostics\n");

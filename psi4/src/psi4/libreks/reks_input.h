@@ -32,44 +32,39 @@
 #include "reks_arch.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace psi {
+
+class Options;
+
 namespace reks {
+
+/// REKS pool options resolved against the (N, M) catalog: run sectors, SA pool, SI cassettes.
+struct InputPlan {
+    std::vector<int> run_to_blob;          ///< run sector s -> blob sector; sectors ascend in 2S
+    std::vector<int> blob_to_run_sector;   ///< blob sector b -> run sector, -1 outside the run
+    std::vector<int> declared_2S;          ///< run sector s -> 2S of its manifold
+    std::vector<int> sa_Ks;                ///< SA pool, global K, blocks by ascending manifold
+    std::vector<double> sa_weights;        ///< weight of each sa_Ks entry
+    std::vector<int> sa_sector_counts;     ///< run sector s -> its number of SA configs
+    std::vector<studio::Microstate> extra_microstates;  ///< SA extra determinants [alpha(M) | beta(M)]
+    std::vector<double> extra_weights;     ///< weight of each extra determinant
+    std::vector<std::vector<int>> si_lists;  ///< SI cassette i -> global K
+    std::vector<int> si_sectors;           ///< SI cassette i -> run sector
+    std::vector<int> si_report;            ///< SI cassette i -> reported-state cap; empty when unset
+};
 
 /// Print detail in a framed banner (with the REKS input templates if show_usage) and throw PsiException.
 [[noreturn]] void input_error(const std::string& detail, bool show_usage = true);
 
-namespace studio {
+/// Active space [N, M] of option REKS: REKS(N,N), N even >= 2, multiplicity 1, C1, catalog installed.
+std::pair<int, int> parse_active_space(Options& options, int multiplicity, int nirrep);
 
-/// Default SI si_cassettes: single si_cassette holding the bound sector's config block,
-/// [config_start, config_start + config_count) in GLOBAL config indices.
-std::vector<std::vector<int>> default_si_indices(const Catalog& s);
-
-/// si_config_names display name -> global config index K (case-insensitive),
-/// or -1 if the name is not in the catalog.
-int find_config_index(const Catalog& s, const std::string& name);
-
-/// si_config_names joined as "NAME1, NAME2, ..." in catalog order.
-std::string config_names_csv(const Catalog& s);
-
-/// Config type of a display name: the name minus its trailing running index
-/// (_?[0-9]+). "PPS1"->"PPS", "DOSS_SPS_0"->"DOSS_SPS".
-std::string config_type_of(const std::string& name);
-
-/// Distinct config types of the bound sector's block, joined "TYPE1, TYPE2, ..."
-/// in first-occurrence catalog order.
-std::string config_types_csv(const Catalog& s);
-
-/// Bulk token (grammar: option SA_REKS_CONFIGS) -> the bound sector's global config indices in catalog
-/// order; empty for an unknown type, throws on a malformed scheme token.
-std::vector<int> expand_config_token(const Catalog& s, const std::string& token);
-
-/// Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
-/// vector when n <= 0.
-std::vector<double> uniform_weights(int n);
-
-}  // namespace studio
+/// SA_REKS_* / SI_REKS_* options (or their REKS_SA_* / REKS_SI_* aliases) resolved against cat, the (N, M)
+/// catalog; an invalid input ends in input_error.
+InputPlan resolve_input(Options& options, const studio::Catalog& cat, int N, int M);
 
 }  // namespace reks
 }  // namespace psi
