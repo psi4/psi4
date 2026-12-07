@@ -903,8 +903,8 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
         for (const auto& M : v) n += mat_elems(M);
         return n;
     };
-    auto elems_to_mib = [](std::size_t n) -> double {
-        return static_cast<double>(n) * 8.0 / 1048576.0;
+    auto elems_to_gib = [](std::size_t n) -> double {
+        return static_cast<double>(n) * 8.0 / 1073741824.0;
     };
 
     const int nso = wfn.nsopi()[0];
@@ -956,7 +956,7 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
     outfile->Printf("\n  ==> REKS Memory Footprint (%s) <==\n\n", tag.c_str());
     outfile->Printf("    Dimensions: nso=%d  Ncore=%d  n_active=%d  n_sa=%d  n_micro=%d  n_base=%d\n",
                     nso, frame.Ncore, n_active, n_sa, n_micro, n_base);
-    outfile->Printf("    %-22s  %6s  %20s  %12s\n", "Pool", "Count", "Dim", "MiB");
+    outfile->Printf("    %-22s  %6s  %20s  %12s\n", "Pool", "Count", "Dim", "[GiB]");
     outfile->Printf("    ---------------------------------------------------------------------\n");
 
     auto row_vec = [&](const char* name, const std::vector<SharedMatrix>& v, std::size_t e) {
@@ -965,14 +965,14 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
         for (const auto& M : v) { if (M) { r = M->rowspi()[0]; c = M->colspi()[0]; break; } }
         char dim[24];
         std::snprintf(dim, sizeof(dim), "%d x %d", r, c);
-        outfile->Printf("    %-22s  %6d  %20s  %12.2f\n", name, cnt, dim, elems_to_mib(e));
+        outfile->Printf("    %-22s  %6d  %20s  %12.3f\n", name, cnt, dim, elems_to_gib(e));
     };
     auto row_mat = [&](const char* name, const SharedMatrix& M, std::size_t e) {
         int r = M ? M->rowspi()[0] : 0;
         int c = M ? M->colspi()[0] : 0;
         char dim[24];
         std::snprintf(dim, sizeof(dim), "%d x %d", r, c);
-        outfile->Printf("    %-22s  %6d  %20s  %12.2f\n", name, M ? 1 : 0, dim, elems_to_mib(e));
+        outfile->Printf("    %-22s  %6d  %20s  %12.3f\n", name, M ? 1 : 0, dim, elems_to_gib(e));
     };
 
     row_mat("reel_.F_alpha_AO_buffer",  frame.reel.F_alpha_AO_buffer, e_F_AO_a);
@@ -997,7 +997,7 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
     row_mat("H_",                  wfn.H(),  e_H);
     row_mat("S_",                  wfn.S(),  e_S);
     outfile->Printf("    ---------------------------------------------------------------------\n");
-    outfile->Printf("    %-22s  %6s  %20s  %12.2f\n", "TOTAL", "", "", elems_to_mib(e_total));
+    outfile->Printf("    %-22s  %6s  %20s  %12.3f\n", "TOTAL", "", "", elems_to_gib(e_total));
     outfile->Printf("\n");
 }
 
