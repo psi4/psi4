@@ -351,6 +351,11 @@ class PKWorker {
     /// Flush a buffer to disk
     virtual void flush() { throw PSIEXCEPTION("Function flush not implemented for this class\n"); }
     virtual void flush_wK() { throw PSIEXCEPTION("Function flush not implemented for this class\n"); }
+
+    /// Free the J and K buffers after their writes have completed
+    virtual void release_JK_buffers() {
+        throw PSIEXCEPTION("Function release_JK_buffers not implemented for this class\n");
+    }
 };
 
 /** class PKWrkReord: This worker class is associated with the
@@ -511,6 +516,8 @@ class PKWrkrIWL : public PKWorker {
     void flush() override;
     /// Flushing all wK buffers for current worker
     void flush_wK() override;
+
+    void release_JK_buffers() override;
 
     /// Functions that are not used here
     void initialize_task() override { throw PSIEXCEPTION("initialize_task not implemented for this class\n"); }

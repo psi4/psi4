@@ -1240,8 +1240,9 @@ void PKMgrYoshimine::sort_ints(bool wK) {
     if (wK || !do_wk()) {
         finalize_PK();
     } else {
-        // the wK pass reuses the workers (allocate_buffers_wK), so only wait for the writes here
+        // The wK pass reuses the workers; free only their J and K buffers
         AIO()->synchronize();
+        for (int i = 0; i < nthreads(); ++i) buffer(i)->release_JK_buffers();
     }
     set_writing(false);
     if (!wK) {

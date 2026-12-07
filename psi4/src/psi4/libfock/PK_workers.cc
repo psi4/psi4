@@ -821,10 +821,7 @@ PKWrkrIWL::PKWrkrIWL(std::shared_ptr<BasisSet> primary, SharedInt eri, std::shar
 }
 
 PKWrkrIWL::~PKWrkrIWL() {
-    for (int i = 0; i < nbuf(); ++i) {
-        delete IWL_J_[i];
-        delete IWL_K_[i];
-    }
+    release_JK_buffers();
     for (int i = 0; i < IWL_wK_.size(); ++i) {
         delete IWL_wK_[i];
     }
@@ -838,6 +835,13 @@ void PKWrkrIWL::allocate_wK(std::shared_ptr<std::vector<size_t>> pos, int wKfile
     for (int i = 0; i < nbuf(); ++i) {
         IWL_wK_.push_back(new IWLAsync_PK(&((*addresses_wK_)[i]), AIO(), wK_file_));
     }
+}
+
+void PKWrkrIWL::release_JK_buffers() {
+    for (IWLAsync_PK *buf : IWL_J_) delete buf;
+    for (IWLAsync_PK *buf : IWL_K_) delete buf;
+    IWL_J_.clear();
+    IWL_K_.clear();
 }
 
 void PKWrkrIWL::fill_values(double val, size_t i, size_t j, size_t k, size_t l) {
