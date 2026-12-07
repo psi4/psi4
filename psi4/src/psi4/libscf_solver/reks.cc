@@ -1400,7 +1400,7 @@ void REKS::reks_common_init() {
             "REKS supports only REKS(N,N) with N even and N >= 2, molecule multiplicity 1 and C1 "
             "symmetry; got reks [" + std::to_string(reks_N) + ", " + std::to_string(reks_M) +
             "], multiplicity " + std::to_string(multiplicity_) + ", " + std::to_string(nirrep_) +
-            " irreps. Keep multiplicity 1 and select spin manifolds with SA_REKS_2SPIN / "
+            " irreps. Keep multiplicity 1 and select spin sectors with SA_REKS_2SPIN / "
             "SI_REKS_2SPIN; add 'symmetry c1' to the molecule.");
     }
 
@@ -1461,7 +1461,7 @@ void REKS::reks_common_init() {
     std::string label_trace;
     auto trace_label = [&](const char* unit, int i, int spin2, bool ladder) {
         label_trace += std::string("  ") + unit + " " + std::to_string(i) + " -> 2S=" +
-                       std::to_string(spin2) + (ladder ? " (ladder)" : " (explicit)") + "\n";
+                       std::to_string(spin2) + (ladder ? " (by position)" : " (by 2SPIN label)") + "\n";
     };
     auto with_trace = [&](const std::string& msg) {
         return label_trace.empty() ? msg : msg + "\n  Resolved so far:\n" + label_trace;
@@ -1526,7 +1526,7 @@ void REKS::reks_common_init() {
         reks::report::input_error(with_trace(
             std::string(optname) + ": active space [" + std::to_string(reks_N) + ", " +
             std::to_string(reks_M) + "] has no 2S=" + std::to_string(t) +
-            " spin manifold (available 2S: " + avail_2s_csv() + ")."));
+            " spin sector (available 2S: " + avail_2s_csv() + ")."));
     };
 
     // Parse+validate one SA block's local-index/name list into global K indices.
@@ -1588,7 +1588,7 @@ void REKS::reks_common_init() {
                     std::to_string(n_blocks) + " typed SA block(s) in SA_REKS_CONFIGS; "
                     "lengths must match.";
                 if (n_blocks == 0)
-                    msg += " To request the default pool of manifold x, OMIT sa_reks_configs "
+                    msg += " To request the default SA-REKS ensemble of sector 2S = x, OMIT sa_reks_configs "
                            "and set sa_reks_2spin [x].";
                 reks::report::input_error(msg);
             }
@@ -1605,8 +1605,8 @@ void REKS::reks_common_init() {
                 reks::report::input_error(
                     "SA_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
                     std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
-                    " spin manifolds, got " + std::to_string(n_blocks) + " SA blocks. "
-                    "Ladder mode maps block i to the i-th available manifold (" +
+                    " spin sectors, got " + std::to_string(n_blocks) + " SA blocks. "
+                    "Without SA_REKS_2SPIN, block i belongs to the i-th available spin sector (" +
                     ladder_map_csv("block") + "); use SA_REKS_2SPIN for explicit labels.");
             }
             for (int i = 0; i < n_blocks; ++i) {
@@ -1624,7 +1624,7 @@ void REKS::reks_common_init() {
             reks::report::input_error(
                 "SA_REKS_2SPIN: " + std::to_string(sa_labels.size()) + " labels but "
                 "SA_REKS_CONFIGS is absent (one synthesized default block); a single "
-                "label [x] puts the default SA pool on manifold x.");
+                "label [x] puts the default SA-REKS ensemble in spin sector 2S = x.");
         }
         const int b = blob_of_2s("SA_REKS_2SPIN", sa_labels[0]);
         trace_label("SA block", 0, sa_labels[0], false);
@@ -1671,8 +1671,8 @@ void REKS::reks_common_init() {
             if (!cass.is_array()) {
                 reks::report::input_error(
                     "SI_REKS_CONFIGS: in the 3-level form, group " + std::to_string(gi) +
-                    "'s entry must be a list of SI cassettes ([[...], ...]); each cassette "
-                    "is itself a list of config indices or names.");
+                    "'s entry must be a list of SSR pools ([[...], ...]); each pool "
+                    "is itself a list of configuration indices or names.");
             }
             std::vector<int> Ks = parse_cassette_si(
                 cass, b, "SI group " + std::to_string(gi) + " (2S=" +
@@ -1689,15 +1689,15 @@ void REKS::reks_common_init() {
         const int n_elems = static_cast<int>(src.size());
         if (form == 0) {
             reks::report::input_error(
-                "SI_REKS_CONFIGS: scalar elements are not a cassette form; use a list of "
-                "cassettes [[...], ...] (2-level) or cassette groups [[[...]], ...] "
+                "SI_REKS_CONFIGS: scalar elements are not SSR pools; use a list of "
+                "pools [[...], ...] (2-level) or groups of pools [[[...]], ...] "
                 "(3-level).");
         }
         if (static_cast<int>(si_labels.size()) > 1 && form == 1) {
             reks::report::input_error(
                 "SI_REKS_2SPIN has " + std::to_string(si_labels.size()) + " labels (one per "
                 "SI group), which requires the 3-level SI_REKS_CONFIGS form [[[...]], ...] "
-                "(one group of cassettes per label); got a 2-level list of cassettes.");
+                "(one group of pools per label); got a 2-level list of pools.");
         }
         if (have_si_2spin) {
             if (form == 1) {
@@ -1720,7 +1720,7 @@ void REKS::reks_common_init() {
                         " label(s) for " + std::to_string(n_elems) + " SI group(s) in "
                         "SI_REKS_CONFIGS; lengths must match.";
                     if (n_elems == 0)
-                        msg += " To request the default SI cassette of manifold x, OMIT "
+                        msg += " To request the default SSR pool of sector 2S = x, OMIT "
                                "si_reks_configs and set si_reks_2spin [x].";
                     reks::report::input_error(msg);
                 }
@@ -1740,8 +1740,8 @@ void REKS::reks_common_init() {
                     reks::report::input_error(
                         "SI_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
                         std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
-                        " spin manifolds, got " + std::to_string(n_elems) + " SI groups. "
-                        "Ladder mode maps group i to the i-th available manifold (" +
+                        " spin sectors, got " + std::to_string(n_elems) + " SI groups. "
+                        "Without SI_REKS_2SPIN, group i belongs to the i-th available spin sector (" +
                         ladder_map_csv("group") + "); use SI_REKS_2SPIN for explicit labels.");
                 }
                 for (int i = 0; i < n_elems; ++i) {
@@ -1759,8 +1759,8 @@ void REKS::reks_common_init() {
         if (si_labels.size() != 1) {
             reks::report::input_error(
                 "SI_REKS_2SPIN: " + std::to_string(si_labels.size()) + " labels but "
-                "SI_REKS_CONFIGS is absent (one default cassette); a single label [x] "
-                "puts the default SI cassette on manifold x.");
+                "SI_REKS_CONFIGS is absent (one default SSR pool); a single label [x] "
+                "puts the default SSR pool in spin sector 2S = x.");
         }
         const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[0]);
         trace_label("SI group", 0, si_labels[0], false);
@@ -1956,17 +1956,17 @@ void REKS::reks_common_init() {
     if (have_si_report) {
         if (si_report.empty()) {
             reks::report::input_error(
-                "SI_REKS_REPORT_STATES: set but empty; omit it or list one value per SI cassette.");
+                "SI_REKS_REPORT_STATES: set but empty; omit it or list one value per SSR pool.");
         }
         if (si_lists.empty()) {
             reks::report::input_error(
-                "SI_REKS_REPORT_STATES: set but the run has no SI cassettes.");
+                "SI_REKS_REPORT_STATES: set but the run has no SSR pools.");
         }
         if (si_report.size() != si_lists.size()) {
             reks::report::input_error(
                 "SI_REKS_REPORT_STATES: " + std::to_string(si_report.size()) + " value(s) for " +
                 std::to_string(si_lists.size()) +
-                " SI cassette(s); list exactly one per cassette.");
+                " SSR pool(s); list exactly one per pool.");
         }
         for (size_t i = 0; i < si_report.size(); ++i) {
             if (si_report[i] < 1) {
@@ -1978,8 +1978,8 @@ void REKS::reks_common_init() {
             if (si_report[i] > dim) {
                 reks::report::input_error(
                     "SI_REKS_REPORT_STATES: entry " + std::to_string(i) + " is " +
-                    std::to_string(si_report[i]) + " but SI cassette " + std::to_string(i) +
-                    " has dimension " + std::to_string(dim) + ".");
+                    std::to_string(si_report[i]) + " but SSR pool " + std::to_string(i) +
+                    " has " + std::to_string(dim) + " configurations.");
             }
         }
     }

@@ -52,8 +52,8 @@ namespace report {
 std::string input_usage_examples() {
     return
 "\n"
-"  How to set up a REKS calculation ([N, M] = active electrons,\n"
-"  active orbitals):\n"
+"  How to set up a REKS(M,M) calculation (reks [M, M]: M active electrons\n"
+"  in M active orbitals):\n"
 "\n"
 "  Python API:\n"
 "      psi4.set_options({\n"
@@ -75,25 +75,27 @@ std::string input_usage_examples() {
 "      }\n"
 "      energy('scf')\n"
 "\n"
-"  Optional: sa_reks_configs and si_reks_configs default to the variant's\n"
-"  built-in pool; sa_reks_weights defaults to a uniform average; sa_reks_extra\n"
-"  adds raw determinants [alpha(M)|beta(M)] to the SA ensemble only.\n"
+"  Optional: sa_reks_configs and si_reks_configs default to the default SA-REKS\n"
+"  ensemble and SSR pool of the catalogue; sa_reks_weights defaults to equal\n"
+"  weights; sa_reks_extra appends determinants [alpha(M)|beta(M)] to the SA-REKS\n"
+"  ensemble only.\n"
 "\n"
-"  Bulk tokens (in place of indices/names): 'full' selects the whole manifold\n"
-"  config block; a config type ('PPS', 'OSS', ...) selects every config of that\n"
-"  type, e.g. si_reks_configs [['full']] or [['PPS', 'OSS']].\n"
-"  'single-scheme:N' selects the configs of pairing scheme N and 'mixed-scheme:N'\n"
-"  the SSR state set on scheme N (open-shell singlets from every scheme); the\n"
-"  spin-projected configs are the base and ride along with either. Both default to 0\n"
-"  and take several indices ('single-scheme-1-2-3' unions the three) or scheme\n"
-"  classes relative to scheme 0: 'T' (one transposition of antibonding partners),\n"
-"  'D<k>' (k disjoint transpositions), 'C<l>' (an l-cycle), e.g.\n"
+"  Tokens (in place of indices/names): 'full' selects every configuration of the\n"
+"  spin sector; a configuration type ('PPS', 'OSS', ...) selects every\n"
+"  configuration of that type, e.g. si_reks_configs [['full']] or [['PPS', 'OSS']].\n"
+"  'single-scheme:N' selects the configurations of pairing scheme N;\n"
+"  'mixed-scheme:N' selects the PPS and DES configurations of pairing scheme N and\n"
+"  the open-shell configurations (OSS, DOSS, ...) of every pairing scheme. Both\n"
+"  include every SPS configuration, default to scheme 0 and take several schemes\n"
+"  ('single-scheme-1-2-3' selects the union of the three) or scheme classes\n"
+"  relative to scheme 0: 'T' (one transposition of antibonding partners), 'D<k>'\n"
+"  (k disjoint transpositions), 'C<l>' (an l-cycle), e.g.\n"
 "  si_reks_configs [[['mixed-scheme', 'single-scheme-0-T-D2']]]. Quote them, and\n"
 "  in a PSithon input write the indices behind '-' or '_', since the PSithon array\n"
 "  parser splits an element on ':'.\n"
-"  'sps' selects the spin-projected base and a pattern with '*' or '?' the names\n"
-"  it matches. In an SI cassette, 'exclude:X' subtracts what X names from the rest\n"
-"  of the cassette, e.g. si_reks_configs [[['full', 'exclude:sps']]].\n";
+"  'sps' selects the SPS configurations; a pattern with '*' or '?' selects the\n"
+"  names it matches. In an SSR pool, 'exclude:X' removes the configurations that X\n"
+"  selects, e.g. si_reks_configs [[['full', 'exclude:sps']]].\n";
 }
 
 void input_error(const std::string& detail, bool show_usage) {
@@ -233,7 +235,7 @@ void print_sector_map(const std::vector<int>& sector_2S,
             ? "SA configs " + std::to_string(sa_counts[s]) : std::string("SA-empty");
         const std::string si = si_counts[s] > 0 ? std::to_string(si_counts[s])
                                                 : std::string("-");
-        outfile->Printf("      sector %d : 2S=%d  %-13s SI cassettes %-3s generations %d\n",
+        outfile->Printf("      sector %d : 2S=%d  %-13s SSR pools %-3s generations %d\n",
                         static_cast<int>(s), sector_2S[s], sa.c_str(), si.c_str(),
                         n_generations[s]);
     }
@@ -285,8 +287,8 @@ void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet) {
 
 void print_sa_pool(const studio::Cassette& sa_cassette) {
     if (!reports(2)) return;
-    outfile->Printf("    SA pool\n");
-    outfile->Printf("    -------\n\n");
+    outfile->Printf("    SA-REKS ensemble\n");
+    outfile->Printf("    ----------------\n\n");
 
     const studio::Cassette& sa = sa_cassette;
 
@@ -379,8 +381,8 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
     }
     if (show.empty()) return;
 
-    outfile->Printf("    SI pool\n");
-    outfile->Printf("    -------\n\n");
+    outfile->Printf("    SSR pools\n");
+    outfile->Printf("    ---------\n\n");
     for (size_t e : show) {
         const studio::Cassette& c = si_cassettes[e];
         const int dim = static_cast<int>(c.K_indices.size());
@@ -394,8 +396,8 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
         std::string cap_note;
         if (c.report_states > 0)
             cap_note = "  report: first " + std::to_string(c.report_states) + " state(s)";
-        outfile->Printf("      cassette  dim  label\n");
-        outfile->Printf("      %-8zu  %-4d %s%s\n", e, dim, label.c_str(), cap_note.c_str());
+        outfile->Printf("      pool  dim  label\n");
+        outfile->Printf("      %-4zu  %-4d %s%s\n", e, dim, label.c_str(), cap_note.c_str());
 
         int wname = 6;  // at least as wide as the "config" header
         for (int K : c.K_indices)
@@ -1068,7 +1070,7 @@ void print_state_properties_header(const ReportFrame& frame, const studio::Casse
     if (frame.sa_cassette.n_sectors() > 1) {
         ml += " " + reks::report::spin_tag(spin2);
     }
-    outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
+    outfile->Printf("\n  ==> %s State Properties (pool %d) <==\n\n", ml.c_str(), K);
 }
 
 void print_sa_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTrace& trace) {

@@ -472,7 +472,7 @@ void print_state_natural(const report::ReportFrame& frame,
     const std::string hdh(static_cast<size_t>(frame_w), '-');
 
     outfile->Printf("\n  %s\n", heq.c_str());
-    outfile->Printf("    SSR Natural Occupations / Orbitals (unrelaxed)  K=%d  %s\n",
+    outfile->Printf("    SSR Natural Occupations / Orbitals (unrelaxed)  pool %d  %s\n",
                     K, ml.c_str());
     outfile->Printf("  %s\n", hdh.c_str());
 

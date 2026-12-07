@@ -436,7 +436,7 @@ void open_blob(const std::filesystem::path& path, const std::string& spin_tag, i
     if (!spin_tag.empty()) {
         if (f.hdr.n_sectors != 1 || std::to_string(file_sectors(f)[0].spin2) != spin_tag)
             throw PSIEXCEPTION("REKS catalog blob " + path.string() + " is named for the 2S=" +
-                               spin_tag + " manifold but holds 2S = " + blob_spins_csv(f));
+                               spin_tag + " spin sector but holds 2S = " + blob_spins_csv(f));
     }
     decode_records(f, microstates, diag_deps);
 }
@@ -761,12 +761,12 @@ CatalogShelf build_shelf(int N, int M) {
         const Row& b = rows[k];
         if (a.spin2 == b.spin2)
             throw PSIEXCEPTION("REKS catalog: the 2S=" + std::to_string(b.spin2) +
-                               " manifold is in both " + paths[order[a.file]].first.string() +
+                               " spin sector is in both " + paths[order[a.file]].first.string() +
                                " and " + paths[order[b.file]].first.string() + ".");
         const bool next_in_file = a.file == b.file && b.file_sector == a.file_sector + 1;
         const bool next_file    = b.file == a.file + 1 && b.file_sector == 0;
         if (!next_in_file && !next_file)
-            throw PSIEXCEPTION("REKS catalog: the spin manifolds of " +
+            throw PSIEXCEPTION("REKS catalog: the spin sectors of " +
                                paths[order[a.file]].first.string() + " and " +
                                paths[order[b.file]].first.string() +
                                " interleave; each blob must hold a run of consecutive 2S.");
@@ -1074,9 +1074,9 @@ static int config_scheme_of(const Catalog& s, int K) {
     return catalog_n_schemes(s) == 1 ? 0 : -1;
 }
 
-// Name of the bound sector's 2S manifold.
+// Name of the bound spin sector.
 static std::string scan_range_label(const Catalog& s) {
-    return "the 2S=" + std::to_string(s.sector_entry(s.active_sector).spin2) + " manifold";
+    return "the 2S=" + std::to_string(s.sector_entry(s.active_sector).spin2) + " spin sector";
 }
 
 // Configs a scheme token keeps; both modes take the spin-projected base whole, once.
@@ -1128,7 +1128,7 @@ static std::vector<int> expand_scheme_token(const Catalog& s, SchemeMode mode,
     if (out.empty())
         throw PSIEXCEPTION("REKS config token '" + token + "' selects no configuration of " +
                            scan_range_label(s) +
-                           ". An empty list declares a manifold without configs.");
+                           ". An empty list declares a spin sector without configurations.");
     return out;
 }
 

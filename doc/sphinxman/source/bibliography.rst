@@ -1145,3 +1145,111 @@ Bibliography
    J. H. Van Lenthe, R. Zwaans, H. J. J. Van Dam, and M. F. Guest,
    *J. Comput. Chem.* **27**, 926 (2006).
    https://doi.org/10.1002/jcc.20393
+
+.. [Filatov:1998:689]
+   "Spin-restricted density functional approach to the open-shell problem",
+   M. Filatov and S. Shaik,
+   *Chem. Phys. Lett.* **288**, 689 (1998).
+   https://doi.org/10.1016/S0009-2614(98)00364-9
+
+.. [Filatov:1999:429]
+   "A spin-restricted ensemble-referenced Kohn-Sham method and its application to diradicaloid situations",
+   M. Filatov and S. Shaik,
+   *Chem. Phys. Lett.* **304**, 429 (1999).
+   https://doi.org/10.1016/S0009-2614(99)00336-X
+
+.. [Moreira:2007:764]
+   "Restricted Ensemble-Referenced Kohn-Sham versus Broken Symmetry Approaches in Density Functional Theory: Magnetic Coupling in Cu Binuclear Complexes",
+   I. de P. R. Moreira, R. Costa, M. Filatov, and F. Illas,
+   *J. Chem. Theory Comput.* **3**, 764 (2007).
+   https://doi.org/10.1021/ct7000057
+
+.. [Filatov:2013:4526]
+   "Assessment of Density Functional Methods for Obtaining Geometries at Conical Intersections in Organic Molecules",
+   M. Filatov,
+   *J. Chem. Theory Comput.* **9**, 4526 (2013).
+   https://doi.org/10.1021/ct400598b
+
+.. [Filatov:2015:146]
+   "Spin-restricted ensemble-referenced Kohn-Sham method: basic principles and application to strongly correlated ground and excited states of molecules",
+   M. Filatov,
+   *WIREs Comput. Mol. Sci.* **5**, 146 (2015).
+   https://doi.org/10.1002/wcms.1209
+
+.. [Filatov:2016:97]
+   "Ensemble DFT Approach to Excited States of Strongly Correlated Molecular Systems",
+   M. Filatov,
+   in *Density-Functional Methods for Excited States*, N. Ferré, M. Filatov, and M. Huix-Rotllant (Eds.),
+   *Top. Curr. Chem.* **368**, 97, Springer (2016).
+   https://doi.org/10.1007/128_2015_630
+
+.. [Filatov:2016:21040]
+   "Using the GVB Ansatz to develop ensemble DFT method for describing multiple strongly correlated electron pairs",
+   M. Filatov, T. J. Martínez, and K. S. Kim,
+   *Phys. Chem. Chem. Phys.* **18**, 21040 (2016).
+   https://doi.org/10.1039/C6CP00236F
+
+.. [Filatov:2016:244104]
+   "Self-consistent implementation of ensemble density functional theory method for multiple strongly correlated electron pairs",
+   M. Filatov, F. Liu, K. S. Kim, and T. J. Martínez,
+   *J. Chem. Phys.* **145**, 244104 (2016).
+   https://doi.org/10.1063/1.4972174
+
+.. [Filatov:2017:064104]
+   "Description of ground and excited electronic states by ensemble density functional method with extended active space",
+   M. Filatov, T. J. Martínez, and K. S. Kim,
+   *J. Chem. Phys.* **147**, 064104 (2017).
+   https://doi.org/10.1063/1.4996873
+
+.. [Komarov:2026:15008475]
+   K. Komarov, M. Filatov(Gulak), and S. K. Min,
+   *ChemRxiv* (2026), v2.
+   https://doi.org/10.26434/chemrxiv.15008475/v2
+
+.. [Komarov:2026:15013232]
+   "REKS STUDIO: A Unified Framework for Ground and Excited States of Strongly Correlated Systems Enabled by Automated Symbolic Derivation of Ensemble DFT (REKS/SSR) Methods",
+   K. Komarov, M. Filatov(Gulak), and S. K. Min,
+   *ChemRxiv* (2026).
+   https://doi.org/10.26434/chemrxiv.15013232/v1
+
+.. [Kazaryan:2008:12980]
+   "Excitation Energies from Spin-Restricted Ensemble-Referenced Kohn-Sham Method: A State-Average Approach",
+   A. Kazaryan, J. Heuver, and M. Filatov,
+   *J. Phys. Chem. A* **112**, 12980 (2008).
+   https://doi.org/10.1021/jp8033837
+
+.. [Helmich-Paris:2021:164104]
+   "A trust-region augmented Hessian implementation for restricted and unrestricted Hartree-Fock and Kohn-Sham methods",
+   B. Helmich-Paris,
+   *J. Chem. Phys.* **154**, 164104 (2021).
+   https://doi.org/10.1063/5.0040798
+
+.. [Helmich-Paris:2022:204104]
+   "A trust-region augmented Hessian implementation for state-specific and state-averaged CASSCF wave functions",
+   B. Helmich-Paris,
+   *J. Chem. Phys.* **156**, 204104 (2022).
+   https://doi.org/10.1063/5.0090447
+
+.. [Pulay:1982:556]
+   "Improved SCF convergence acceleration",
+   P. Pulay,
+   *J. Comput. Chem.* **3**, 556 (1982).
+   https://doi.org/10.1002/jcc.540030413
+
+.. [Muller:1994:1226]
+   "A generalized direct inversion in the iterative subspace approach for generalized valence bond wave functions",
+   R. P. Muller, J.-M. Langlois, M. N. Ringnalda, R. A. Friesner, and W. A. Goddard III,
+   *J. Chem. Phys.* **100**, 1226 (1994).
+   https://doi.org/10.1063/1.466653
+
+.. [Ionova:1995:1251]
+   "Orbital-based direct inversion in the iterative subspace for the generalized valence bond method",
+   I. V. Ionova and E. A. Carter,
+   *J. Chem. Phys.* **102**, 1251 (1995).
+   https://doi.org/10.1063/1.468912
+
+.. [Sethio:2024:2472]
+   "A Story of Three Levels of Sophistication in SCF/KS-DFT Orbital Optimization Procedures",
+   D. Sethio, E. Azzopardi, I. Fdez. Galván, and R. Lindh,
+   *J. Phys. Chem. A* **128**, 2472 (2024).
+   https://doi.org/10.1021/acs.jpca.3c07647

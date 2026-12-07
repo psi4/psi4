@@ -1537,13 +1537,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- If true, then repeat the specified guess procedure for the orbitals every time -
         even during a geometry optimization. -*/
         options.add_bool("GUESS_PERSIST", false);
-        /*- Fill the REKS active MO columns from the READ guess. One token per active
-        orbital, in active-column order: the listed guess MOs are permuted into the
-        columns the active space occupies. Tokens may be integer 0-based MO indices,
-        or symbolic ``HOMO`` / ``LUMO`` / ``HOMO-k`` / ``LUMO+k`` resolved against the
-        loaded wavefunction's alpha occupation. Addresses |scf__reference| ``REKS``
-        runs, which require |scf__guess| ``READ``; other references report the keyword
-        and ignore it. Empty disables. ``nirrep=1`` only. Example for ``reks [4, 4]``:
+        /*- Orbitals of the wavefunction read with |scf__guess| ``READ`` that are placed
+        into the REKS active orbitals :math:`a, b, \ldots`, one entry per active orbital:
+        a 0-based MO index or ``HOMO``, ``LUMO``, ``HOMO-k``, ``LUMO+k`` of the read
+        wavefunction (:ref:`sec:reks_active`). An empty list disables the window. Example for ``reks [4, 4]``:
         ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
         options.add("GUESS_ACTIVE_WINDOW", new ArrayType());
         /*- File name (case sensitive) to which to serialize Wavefunction orbital data. -*/
@@ -1749,210 +1746,130 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         improved energy for this many SCF iterations. This option is temporary. -*/
         options.add_int("OOO_ODA_RESTART_STEPS", 10);
 
-        /*- SUBSECTION REKS (Restricted Ensemble Kohn-Sham) -*/
+        /*- SUBSECTION REKS -*/
 
-        /*- REKS active space: exactly 2 entries [N, M] =
-            [active electrons, active orbitals], with N = M, N even and N >= 2;
-            the molecule is a singlet in C1 symmetry. Spin manifolds are selected with
-            SA_REKS_2SPIN / SI_REKS_2SPIN (or the ladder order of nested
-            SA_REKS_CONFIGS / SI_REKS_CONFIGS blocks), never through the molecule
-            multiplicity. The run's sectors are the union of the manifolds
-            declared by SA blocks and SI groups, ordered by ascending 2S; when
-            nothing declares a manifold, the lowest available one runs.
-            The geminal-pairing scheme optimized in SCF is fixed by the generated
-            catalog, not an option; the config pools select by scheme through the
-            SA_REKS_CONFIGS bulk tokens. Example: set reks [4, 4]. -*/
+        /*- Active space of REKS(M,M), given as exactly two entries [M, M]: M active
+            electrons in M active orbitals, M even. Catalogues are shipped for M = 2, 4
+            and 6 (:ref:`sec:reks_catalogue`). The molecule must have multiplicity 1 and
+            C1 symmetry. Spin
+            sectors are selected by SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_2SPIN and
+            SI_REKS_2SPIN, not by the molecule multiplicity (:ref:`sec:reks_spin`).
+            Example: set reks [4, 4]. -*/
         options.add("REKS", new ArrayType());
-        /*- SA-REKS configuration pool. Two forms. Flat list = ONE block of
-            config indices or names (e.g. [0, 1, 2] or [PPS1, OSS1]); indices
-            are local to the block's spin manifold, each at most once per block.
-            A string element may also be a bulk token: `full` selects the whole
-            manifold config block, a config-type name (PPS, OSS, DOSS, ...)
-            selects every config of that type in the manifold, `single-scheme:N`
-            selects the configs of geminal-pairing scheme N, and `mixed-scheme:N`
-            selects the SSR state set on scheme N (its single-excitation configs
-            plus every open-shell-singlet config of the manifold).
-            The spin-projected configs are one object over all pairings and belong
-            to no single scheme: they are the manifold's base, which every scheme
-            token carries whole and none repeats. A one-scheme selection therefore
-            has the same size whichever scheme it names. This differs from the
-            catalog generator, whose ByScheme files every spin-projected config
-            under scheme 0 -- an artifact of how it enumerates them -- so
-            `single-scheme:1` here carries the base and `--project single-scheme:1`
-            there does not. `mixed-scheme` matches the generator.
-            A scheme token takes one index or several, whose selections
-            it unions (`mixed-scheme-1-2-3`), each behind `:`, `-`, `_` or `,`,
-            and defaults to scheme 0; a PSithon input cannot use `:`, since the
-            PSithon array parser splits an element there. In place of indices it
-            also takes scheme classes, the cycle type of a scheme's permutation of
-            antibonding partners relative to scheme 0: `T` one transposition,
-            `D<k>` k disjoint transpositions, `C<l>[X<l>...]` cycles of those
-            lengths; `single-scheme:0,T,D2` unions scheme 0 with every scheme of
-            the two classes. A scheme token throws when a scheme is reached twice,
-            an index exceeds the catalog's schemes, a class has no scheme, or the
-            selection is empty. An SA block stays a weighted list: a config it names twice,
-            by hand or through two overlapping tokens, is an input error, so
-            overlapping selections belong in one multi-index token.
-            Nested list-of-lists = one block per inner list ([] allowed).
-            Each block belongs to one spin manifold: in ladder mode
-            (SA_REKS_2SPIN absent) block i maps to the i-th available manifold
-            in ascending 2S, and an empty block [] skips its rung; with
-            SA_REKS_2SPIN, block i belongs to the i-th listed manifold.
-            Absent: one default block (the catalog's sa_default pool, e.g. 2S=0
-            REKS(2,2)=[PPS1,OSS1], REKS(4,4)=[PPS1,OSS1,OSS2],
-            REKS(6,6)=[PPS1,OSS1,OSS2,OSS3]) on the run's lowest manifold, or
-            on manifold x when SA_REKS_2SPIN = [x].
+        /*- Configurations of the SA-REKS ensemble. A flat list is one block of
+            configurations given by input index (from 0 within the spin sector) or name,
+            e.g. [0, 1, 2] or [PPS1, OSS1]; a list of lists gives one block per spin
+            sector ([] allowed; :ref:`sec:reks_spin`). An entry may also be a token:
+            `full` selects every configuration of the spin sector; a configuration type
+            (PPS, OSS, DOSS, ...) selects every configuration of that type;
+            `single-scheme:N` selects the configurations of pairing scheme N;
+            `mixed-scheme:N` selects the PPS and DES configurations of pairing scheme N
+            and the open-shell configurations (OSS, DOSS, TOSS, ...) of every pairing
+            scheme. Every scheme token includes all SPS configurations. A scheme token may name several schemes; it
+            then selects their union (`mixed-scheme:1-2-3`). PSIthon input writes `-` for
+            `:` (`mixed-scheme-1-2-3`). A configuration selected twice in one block is an
+            error. Default: the default ensemble of the catalogue in the lowest spin
+            sector of the run, or in sector x when SA_REKS_2SPIN is [x]; for 2S = 0 it is
+            the PPS and the P OSS configurations of pairing scheme 0 ([PPS1, OSS1, OSS2]
+            in REKS(4,4)).
             Alias: REKS_SA_CONFIGS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_CONFIGS", new ArrayType());
         /*- Alias for SA_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SA_CONFIGS", new ArrayType());
-        /*- Spin manifolds of the SA blocks: one 2S integer per typed
-            SA_REKS_CONFIGS block (flat form = 1 block), in block order.
-            Entries pairwise distinct, each a manifold of the (N,M) catalog;
-            any 2S order (blocks are permuted into ascending-2S sector order
-            internally). An explicitly labeled empty block [] DECLARES its
-            manifold: that sector participates in the run even with no SA
-            configs. This differs from ladder mode (option absent), where an
-            empty block only skips its rung and declares nothing.
-            With SA_REKS_CONFIGS absent, exactly one label [x] puts the default
-            SA pool on manifold x.
+        /*- Spin sectors of the SA-REKS blocks: one 2S per block of SA_REKS_CONFIGS (a
+            flat list is one block); entry i is the sector of block i. The labels are
+            pairwise distinct sectors of the catalogue and need not be in ascending
+            order. An empty block [] declares its sector. Without
+            SA_REKS_CONFIGS, a single label [x] moves the default SA-REKS ensemble to
+            2S = x (:ref:`sec:reks_spin`).
             Alias: REKS_SA_2SPIN (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_2SPIN", new ArrayType());
         /*- Alias for SA_REKS_2SPIN. Specify only one of the two. -*/
         options.add("REKS_SA_2SPIN", new ArrayType());
-        /*- SA-REKS weights for the SA pool.
-            Length = total SA configs as typed (blocks concatenated in input
-            order) + len(SA_REKS_EXTRA); config weights first in typed order,
-            then extra-determinant weights. When SA_REKS_2SPIN lists manifolds
-            out of ascending 2S order, configs and their weights are permuted
-            together into ascending-2S sector order; the input convention stays
-            as typed. Values must be non-negative and sum to 1.0 (tolerance 1e-8).
-            If unset, equal distribution 1/n across all pool entries.
+        /*- Weights of the SA-REKS ensemble: one per configuration of SA_REKS_CONFIGS in
+            input order (all blocks form one ensemble), then one per SA_REKS_EXTRA
+            determinant. When SA_REKS_2SPIN lists the sectors in non-ascending order,
+            each weight stays with its configuration. The weights are non-negative and sum to 1
+            (tolerance 1e-8). Default: equal weights over all members of the ensemble.
             Alias: REKS_SA_WEIGHTS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_WEIGHTS", new ArrayType());
         /*- Alias for SA_REKS_WEIGHTS. Specify only one of the two. -*/
         options.add("REKS_SA_WEIGHTS", new ArrayType());
-        /*- SI-REKS cassettes. Two forms. 2-level [[...], ...]: a list of
-            cassettes forming ONE group; each cassette is a list of config
-            indices (local to the group's manifold) or names (e.g. PPS1, OSS1).
-            A cassette entry may also be a bulk token: `full` fills that cassette
-            with the whole manifold config block (equivalent to listing every
-            index), a config-type name (PPS, OSS, DOSS, ...) fills it with
-            every config of that type, `single-scheme:N` / `mixed-scheme:N` fill it
-            with the scheme selections described under
-            SA_REKS_CONFIGS, `sps` fills it with the spin-projected base, and a
-            pattern holding `*` or `?` with the config names it matches. An entry
-            written `exclude:X` (also `exclude-X` / `exclude_X`) subtracts what X
-            names from everything the cassette adds, whatever their order, X being
-            any of the forms above: `exclude:sps` drops the base, `exclude:OSS1`
-            one config, `exclude:DES` one type, `exclude:*SPS*` a pattern. An SA
-            block takes no `exclude:`, its weights following the typed order.
-            Tokens combine
-            by union within a cassette. A cassette is the basis of one SI subspace
-            and therefore a set: a config selected by more than one entry enters it
-            once, keeping its first position, so overlapping tokens compose freely
-            (unlike an SA block, where a repeat is an error).
-            3-level [[[...]], ...]: one GROUP of cassettes per outer entry
-            ([] entries allowed). Groups map to spin manifolds like SA blocks:
-            in ladder mode (SI_REKS_2SPIN absent) group i maps to the i-th
-            available manifold and an empty group [] skips its rung; with
-            SI_REKS_2SPIN, group i belongs to the i-th listed manifold. The
-            2-level form is legal only with SI_REKS_2SPIN absent (the group
-            lands on the run's lowest manifold) or of length 1. Empty cassettes
-            are skipped. A present list whose entries are all empty means NO SI
-            anywhere (the default does not apply).
-            Absent: one default cassette spanning the full config block of the
-            run's lowest manifold, or of manifold x when SI_REKS_2SPIN = [x].
+        /*- SSR pools. A list of lists is the pools of one spin sector; a list of lists of
+            lists gives one group of pools per spin sector ([] allowed;
+            :ref:`sec:reks_spin`). A pool lists configurations by input index or name, or
+            by the tokens of SA_REKS_CONFIGS; `sps` selects the SPS configurations; a
+            pattern with `*` or `?` selects the names it matches; `exclude:X` removes the
+            configurations that X selects. A configuration selected twice enters the pool once.
+            Empty pools are skipped; a list whose entries are all empty turns SSR off.
+            Default: one pool of all configurations of the lowest spin sector of the run,
+            or of sector x when SI_REKS_2SPIN is [x].
             Alias: REKS_SI_CONFIGS (specify only one of the two; throws if both set). -*/
         options.add("SI_REKS_CONFIGS", new ArrayType());
         /*- Alias for SI_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SI_CONFIGS", new ArrayType());
-        /*- Spin manifolds of the SI groups: one 2S integer per group, in group
-            order. Entries pairwise distinct, each a manifold of the (N,M)
-            catalog; any 2S order. Length > 1 requires the 3-level
-            SI_REKS_CONFIGS form (one group per label). An explicitly labeled
-            empty group [] DECLARES its manifold (that sector participates,
-            SI-less), while a ladder-mode [] group only skips its rung and
-            declares nothing. With SI_REKS_CONFIGS absent, exactly one label
-            [x] puts the default SI cassette on manifold x.
+        /*- Spin sectors of the groups of SSR pools: one 2S per group of SI_REKS_CONFIGS;
+            entry i is the sector of group i. The labels are pairwise distinct sectors of
+            the catalogue and need not be in ascending order; more than one label requires the list-of-lists-of-lists form of
+            SI_REKS_CONFIGS. An empty group [] declares its sector. Without
+            SI_REKS_CONFIGS, a single label [x] moves the default SSR pool to 2S = x
+            (:ref:`sec:reks_spin`).
             Alias: REKS_SI_2SPIN (specify only one of the two; throws if both set). -*/
         options.add("SI_REKS_2SPIN", new ArrayType());
         /*- Alias for SI_REKS_2SPIN. Specify only one of the two. -*/
         options.add("REKS_SI_2SPIN", new ArrayType());
-        /*- Overlap cutoff of the SI eigenproblem, relative to the largest
-            eigenvalue s_max of the SI overlap S: eigenvectors of S with
-            s <= SI_REKS_OVERLAP_CUTOFF * s_max form the null space, are dropped
-            from the canonical orthogonalization and receive the sentinel
-            energy. -*/
+        /*- Relative overlap cutoff of the canonical orthogonalization in the SSR secular
+            equation: an eigenvector of the overlap matrix is removed when its eigenvalue
+            is at most this cutoff times the largest eigenvalue. -*/
         options.add_double("SI_REKS_OVERLAP_CUTOFF", 1e-10);
-        /*- Cap on the number of SI states reported per SI cassette: one positive
-            integer per cassette, in cassette order (entry i applies to the
-            cassette printed as K=i, ascending spin-manifold order, not
-            necessarily the typed order of SI_REKS_2SPIN). The SI Hamiltonian,
-            overlap and eigenproblem are built at the full cassette dimension
-            with every root found: reported states carry exact uncapped
-            values. The cap limits the state axis of everything downstream of
-            the eigensolve -- the adiabatic 1-RDM, the permanent and transition
-            dipoles, the oscillator strengths, the per-state natural orbitals
-            and the per-state integrity table are computed for the reported
-            states only, not computed in full and then trimmed -- governing
-            run time and memory, not just the printed tables, the per-state
-            array variables and the wfn npy dump. Config-space arrays (SSR
-            CONFIGURATION HAMILTONIAN, SSR CONFIGURATION OVERLAP SPARSE, SSR
-            CONFIGURATION 1-RDMS SPARSE) stay
-            at full dimension where they are exported at all, which is from
-            REKS_REPORT_LEVEL 3 up. An entry may not exceed its cassette's
-            dimension. Each array is clamped to the bound of its own axis:
-            the per-state tables and arrays to the physical state count,
-            which a geometry with a rank-deficient overlap may push below
-            the requested cap, and the eigenvector matrix to the
-            configuration dimension. Absent: all states reported.
+        /*- Number of reported SSR states per SSR pool: one positive integer per pool, in
+            the order of the pools 0, 1, ... in the output (ascending 2S). The secular equation is
+            solved in full; properties (densities, dipoles, oscillator strengths, natural
+            orbitals) are computed for the reported states only. An entry must not exceed
+            the size of its pool. Default: all states.
             Alias: REKS_SI_REPORT_STATES (specify only one of the two; throws if
             both set). -*/
         options.add("SI_REKS_REPORT_STATES", new ArrayType());
         /*- Alias for SI_REKS_REPORT_STATES. Specify only one of the two. -*/
         options.add("REKS_SI_REPORT_STATES", new ArrayType());
-        /*- SA-REKS extra determinants: list-of-lists. Each inner list is one
-            Slater determinant's occupation vector [alpha(M) | beta(M)] of length
-            2*M (M = active orbitals), entries 0 or 1, summing to the active
-            electron count. Each enters the SA ensemble (orbital optimization)
-            with a fixed weight from SA_REKS_WEIGHTS but is absent from the SI
-            Hamiltonian. The catalog is unchanged.
+        /*- Single determinants appended to the SA-REKS ensemble but not to the SSR
+            Hamiltonian, as a list of lists. Each inner list gives the active occupations
+            [alpha(M) | beta(M)]: 2M entries, each 0 or 1, with sum M. Their weights are set by
+            SA_REKS_WEIGHTS.
             Alias: REKS_SA_EXTRA (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_EXTRA", new ArrayType());
         /*- Alias for SA_REKS_EXTRA. Specify only one of the two. -*/
         options.add("REKS_SA_EXTRA", new ArrayType());
-        /*- Interpolation parameter delta of the REKS FON interpolant
-            f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1], bridging the closed-shell
-            and open-shell limits of each geminal; must be >= 0. Default 0.4. -*/
+        /*- Parameter delta of the interpolating function f(n_p,n_q) that replaces
+            sqrt(n_p n_q) in the REKS energy (:ref:`sec:reks`); must be >= 0. Default 0.4. -*/
         options.add_double("REKS_FON_INTERP_DELTA", 0.4);
         /*- Smallest distance of a FON from its bounds: every FON is held in
             [REKS_FON_MIN, 2 - REKS_FON_MIN]. A FON pushed against a bound sits there at this
             distance, which counts as converged. Must lie in (0, 1). Default 1.0e-8. !expert -*/
         options.add_double("REKS_FON_MIN", 1.0e-8);
-        /*- Lower bound pinning every active generation-0 (n-geminal) FON in SA-REKS SCF to
-            [REKS_N_FON, 2 - REKS_FON_MIN], the bound itself clamped to 2 - REKS_FON_MIN
-            with a warning; negative disables. Default -1.0. -*/
+        /*- Lower bound on the generation-0 FONs in the SA-REKS SCF: each is held in
+            [REKS_N_FON, 2 - REKS_FON_MIN]; a negative value disables the bound.
+            Default -1.0. -*/
         options.add_double("REKS_N_FON", -1.0);
-        /*- Generation-1 (m-geminal) FON lower bound; semantics as REKS_N_FON.
+        /*- Lower bound on the generation-1 FONs; works as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_M_FON", -1.0);
-        /*- Generation-2 (u-geminal) FON lower bound; semantics as REKS_N_FON.
+        /*- Lower bound on the generation-2 FONs; works as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_U_FON", -1.0);
-        /*- Generation-3 (v-geminal) FON lower bound; semantics as REKS_N_FON.
+        /*- Lower bound on the generation-3 FONs; works as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_V_FON", -1.0);
-        /*- Generation-4 (w-geminal) FON lower bound; semantics as REKS_N_FON.
+        /*- Lower bound on the generation-4 FONs; works as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_W_FON", -1.0);
-        /*- Generation-5 (x-geminal) FON lower bound; semantics as REKS_N_FON.
+        /*- Lower bound on the generation-5 FONs; works as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_X_FON", -1.0);
-        /*- Generation-6 (y-geminal) FON lower bound; semantics as REKS_N_FON.
+        /*- Lower bound on the generation-6 FONs; works as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_Y_FON", -1.0);
-        /*- Generation-7 (z-geminal) FON lower bound; semantics as REKS_N_FON.
+        /*- Lower bound on the generation-7 FONs; works as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_Z_FON", -1.0);
         /*- Newton-Raphson iteration cap of the FON micro-solver, per geminal block and SCF
@@ -1971,37 +1888,31 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             come within this distance of 0 or 2 counts as boundary-trapped and loses to an
             interior minimum. Default 0.05. !expert -*/
         options.add_double("REKS_FON_MICRO_BOUNDARY_SKIN", 0.05);
-        /*- Verbosity of the REKS report: 1 = fatal diagnostics only, 2 = the run report
-            (setup, pools, SCF trace, states, properties; the 15 lowest microstate
-            energies), 3 = extended, plus the full microstate list and the wavefunction
-            arrays over the config axis (SSR CONFIGURATION COEFFICIENTS, SSR CONFIGURATION
-            HAMILTONIAN, SSR CONFIGURATION OVERLAP SPARSE, SSR CONFIGURATION 1-RDMS SPARSE,
-            which are quadratic in the
-            cassette dimension), 4 = per-iteration traces, pool maps, solver internals,
-            the Lagrangian/ERI table and the SI Hamiltonian and overlap matrices,
-            5 = matrices over the config,
-            microstate and orbital axes. Default 2. -*/
+        /*- Detail of the REKS output: 1 prints errors only; 2 prints the run report (setup,
+            ensemble and pools, SCF, SSR states, properties); 3 adds the full microstate list and the PSI
+            variables over the configurations (SSR CONFIGURATION COEFFICIENTS, HAMILTONIAN,
+            OVERLAP SPARSE, 1-RDMS SPARSE); 4 adds iteration traces, solver internals and the
+            SSR Hamiltonian and overlap matrices; 5 adds the matrices over configurations,
+            microstates and orbitals. Default 2. -*/
         options.add_int("REKS_REPORT_LEVEL", 2);
-        /*- Enable the Trust-Region Augmented Hessian solver, which optimizes orbital rotations
-            and FONs jointly by a trust-region step. Alone (REKS_GVB_DIIS off) it runs the whole
-            SCF; with REKS_GVB_DIIS also on (its default), TRAH is the warmup and the SCF
-            switches to GVB-DIIS once REKS_GVB_DIIS_START and the formulation's activation gate
-            are met. Default false. -*/
+        /*- Use the trust-region augmented-Hessian (TRAH) solver on the active-active rotations
+            and the FONs. With REKS_GVB_DIIS false it runs the whole SCF; with REKS_GVB_DIIS
+            true it runs first and GVB-DIIS takes over no earlier than iteration
+            REKS_GVB_DIIS_START. Default false. -*/
         options.add_bool("REKS_USE_TRAH", false);
-        /*- Use the GVB-DIIS accelerator for REKS orbital optimization, in the formulation
-            selected by REKS_DIIS_FORMULATION. Default true. -*/
+        /*- Use GVB-DIIS in the REKS orbital optimization, in the formulation set by
+            REKS_DIIS_FORMULATION. Default true. -*/
         options.add_bool("REKS_GVB_DIIS", true);
-        /*- Artificial shell gap of the GVB-DIIS multishell Fock F^g (diagonal
-            F^g[i][i] = i * gap, off-diagonal (i,j) scaled by (j - i) * gap), read only when
-            REKS_DIIS_FORMULATION=CFM. Default 1.0. -*/
+        /*- Level shift between the shells of the composite Fock operator in the CFM
+            formulation of GVB-DIIS. Default 1.0. -*/
         options.add_double("REKS_GVB_LEVEL_SHIFT", 1.0);
-        /*- Adaptive REKS staircase level shift. When true (default), the pair-aware staircase
-            shift decays toward a floor when orbital mixing is small and grows back toward the
-            user LEVEL_SHIFT when scrambling is detected. When false, the staircase is held
-            fixed at the user LEVEL_SHIFT for every SCF iteration. -*/
+        /*- Adapt the REKS level shift: it decreases while orbital mixing is small and returns
+            toward LEVEL_SHIFT when the orbitals mix strongly; false keeps LEVEL_SHIFT in every
+            SCF iteration. Default true. -*/
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
         /*- SCF iteration at which GVB-DIIS starts; earlier iterations run TRAH when
-            REKS_USE_TRAH is on, otherwise the plain F_reks burn-in. Default 3. -*/
+            REKS_USE_TRAH is true, otherwise the plain alternation of orbital rotation and FON
+            relaxation. Default 3. -*/
         options.add_int("REKS_GVB_DIIS_START", 3);
         /*- Threshold on the Frobenius norm of the orbital gradient g_orb below which the CFM formulation activates
             GVB-DIIS once REKS_GVB_DIIS_START is reached, inert without REKS_USE_TRAH and ignored
@@ -2010,9 +1921,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Enable the post-hoc acceptance verdict on extrapolated GVB-DIIS steps, whose trip
             ratio is REKS_DIIS_MON_VERDICT_RHO. Default true. !expert -*/
         options.add_bool("REKS_GVB_ROBUST_VERDICT", true);
-        /*- DIIS formulation used by REKS_GVB_DIIS: CFM extrapolates the composite multishell
-            Fock matrix, ORBITAL extrapolates skew-symmetric kappa generators in the MO basis and
-            bypasses Fock diagonalization. Default ORBITAL. -*/
+        /*- GVB-DIIS formulation: CFM extrapolates the composite Fock operator, ORBITAL the
+            orbital rotation parameters. Default ORBITAL. -*/
         options.add_str("REKS_DIIS_FORMULATION", "ORBITAL", "CFM ORBITAL");
         /*- Enable the angle filter with stale-drop in the GVB-DIIS conditioning chain, which is
             the identity on a well-conditioned Gram. Default true. !expert -*/
