@@ -50,6 +50,12 @@ def _fon_psivar(gen: int, s: int) -> str:
     return f"SA-REKS {stem} (IN SPIN SECTOR {s})"
 
 
+def _reks_active_space() -> Tuple[int, int]:
+    """(N, M) of the REKS option: active electrons, active orbitals."""
+    n_e, n_o = (int(round(x)) for x in core.get_option("SCF", "REKS"))
+    return n_e, n_o
+
+
 def _parse_mo_token(token: str, n_alpha: int) -> int:
     """Resolve a single GUESS_ACTIVE_WINDOW MO token to a 0-based MO index."""
     tok = token.strip().upper()
@@ -113,9 +119,7 @@ def _sym_lowdin(block, S):
 def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
     """Werner-Knowles projection to a new basis/geometry per [core | active | virtual] block, keeping the
     GVB pairs (active_k, active_{M-1-k}); C1 symmetry."""
-    reks_spec = core.get_option("SCF", "REKS")
-    N_act_e   = int(round(reks_spec[0]))
-    n_act     = int(round(reks_spec[1]))
+    N_act_e, n_act = _reks_active_space()
     G         = 2  # GVB(2): orbitals per geminal pair (structural invariant)
     nelectron = old_wfn.nalpha() + old_wfn.nbeta()
     Ncore     = (nelectron - N_act_e) // 2
@@ -381,9 +385,7 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
         if old_wfn.has_array_variable(_fon_psivar(0, 0)):
             old_n_e = int(round(old_wfn.scalar_variable("REKS ACTIVE ELECTRONS")))
             old_n_o = int(round(old_wfn.scalar_variable("REKS ACTIVE ORBITALS")))
-            new_reks_spec = core.get_option("SCF", "REKS")
-            new_n_e = int(round(new_reks_spec[0]))
-            new_n_o = int(round(new_reks_spec[1]))
+            new_n_e, new_n_o = _reks_active_space()
             if (old_n_e, old_n_o) == (new_n_e, new_n_o):
                 n_sectors = 1
                 if old_wfn.has_scalar_variable("REKS SPIN SECTORS"):
@@ -417,6 +419,12 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
 
 def missing_restart_error(name, read_filename):
     """Build the ValidationError for a REKS GUESS READ without a saved wavefunction."""
+    # Window of REKS(N,M): HOMO-(N/2-1) .. HOMO, LUMO .. LUMO+(M-N/2-2), then LUMO+(M-N/2).
+    n_e, n_o = _reks_active_space()
+    n_occ = n_e // 2
+    n_vir = n_o - n_occ
+    window = [f"HOMO-{j}" if j else "HOMO" for j in range(n_occ - 1, -1, -1)]
+    window += [f"LUMO+{j}" if j else "LUMO" for j in range(n_vir - 1)] + [f"LUMO+{n_vir}"]
     return ValidationError(
         f"REKS GUESS=READ: no saved orbitals to read.\n"
         f"  looked for: {read_filename}\n"
@@ -434,7 +442,7 @@ def missing_restart_error(name, read_filename):
         "    wfn.to_file('orbitals.npy')\n"
         f"    psi4.energy('{name}', restart_file='orbitals.npy')\n"
         "\n"
-        "# C. Psithon input deck\n"
+        "# C. PSIthon input deck\n"
         "    set guess sad\n"
         f"    energy('{name}')\n"
         "    set guess read\n"
@@ -444,4 +452,4 @@ def missing_restart_error(name, read_filename):
         f"    psi4.optimize('{name}', restart_file='orbitals.npy')\n"
         "\n"
         "# Tip. Choose the guess MOs that fill the active space, in column order\n"
-        "    psi4.set_options({'guess_active_window': ['HOMO', 'LUMO+1']})")
+        f"    psi4.set_options({{'guess_active_window': {window}}})")
