@@ -34,6 +34,8 @@
 #include <cmath>
 #include <utility>
 
+#include "reks_report_level.h"
+
 namespace psi {
 namespace reks {
 
@@ -46,10 +48,24 @@ struct ConvergenceTrace {
     int energy_oscillation_count = 0;   ///< cumulative dE sign-flip count
 };
 
+/// (max_{j != a} |U[a][j]|, its column j) over the N columns of row a; column -1 if every entry is 0.
+inline std::pair<double, int> row_max_offdiag(double** U, int a, int N) {
+    double max_mix = 0.0;
+    int max_j = -1;
+    for (int j = 0; j < N; ++j) {
+        if (j == a) continue;
+        if (std::abs(U[a][j]) > max_mix) {
+            max_mix = std::abs(U[a][j]);
+            max_j = j;
+        }
+    }
+    return {max_mix, max_j};
+}
+
 /// Staircase level-shift of F_MO diag + MOM-style reorder of U columns (max |U[i][j]| picks slot).
 class OrbitalGuard {
    public:
-    /// GVB pair (p, q) indices into active_indices, p < q; recorded when F_p > F_q (Fock diag inverted).
+    /// GVB pair (p, q) indices into active_indices, p < q; recorded at report level 4 when F_p > F_q (Fock diag inverted).
     struct InvertedPair {
         int p;
         int q;
@@ -83,7 +99,8 @@ class OrbitalGuard {
         for (int k = 0; k < n_active; ++k) last_all_shifts_[active_indices[k]] = (k + 1) * shift;
 
         // GVB-pair inversion fix: if F_p > F_q within a pair, swap their shifts so the
-        // more-bonding orbital still gets the smaller penalty after diag-sort.
+        // more-bonding orbital still gets the smaller penalty after diag-sort; the swaps are listed at level 4.
+        const bool trace = report::reports(4);
         last_inverted_pairs_.clear();
         for (const auto& pr : pairs) {
             int p = pr.first;
@@ -94,7 +111,7 @@ class OrbitalGuard {
             double F_q = F_MO[mo_q][mo_q];
             if (F_p > F_q) {
                 std::swap(last_all_shifts_[mo_p], last_all_shifts_[mo_q]);
-                last_inverted_pairs_.push_back({p, q, F_p, F_q});
+                if (trace) last_inverted_pairs_.push_back({p, q, F_p, F_q});
             }
         }
 
@@ -150,15 +167,7 @@ class OrbitalGuard {
         // max_active_mixing = max_{a in active_indices} max_{j != a} |U[a][j]|
         if (active_indices.empty()) return result;
         for (int a : active_indices) {
-            double max_mix = 0.0;
-            int max_j = -1;
-            for (int j = 0; j < N; ++j) {
-                if (j == a) continue;
-                if (std::abs(U[a][j]) > max_mix) {
-                    max_mix = std::abs(U[a][j]);
-                    max_j = j;
-                }
-            }
+            const auto [max_mix, max_j] = row_max_offdiag(U, a, N);
             if (max_mix > result.max_active_mixing) {
                 result.max_active_mixing = max_mix;
                 result.max_mixing_target = max_j;

@@ -261,7 +261,6 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         timer_off("REKS: si_diagonalize_overlap");
 
         constexpr double mu = 10.0;
-        double s_min = *std::min_element(s_evals.begin(), s_evals.end());
         double s_max = *std::max_element(s_evals.begin(), s_evals.end());
         // sigma = cutoff * s_max: relative null-space threshold on S eigenvalues.
         const double sigma =
@@ -288,7 +287,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         if (reports(2)) {
             outfile->Printf("  Physical: %d / %d states, null-space: %d (s < sigma)\n",
                             n - n_near_null, n, n_near_null);
-            outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
+            outfile->Printf("  s_min = %.6e, s_max = %.6e\n",
+                            *std::min_element(s_evals.begin(), s_evals.end()), s_max);
         }
 
         // n_physical = rank of S (eigenvalues >= sigma).

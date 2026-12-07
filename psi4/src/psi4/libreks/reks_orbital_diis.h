@@ -106,8 +106,9 @@ class OrbitalDIISEngine : public PayloadDiis<std::vector<double>> {
         const RotationNewton newton(rs, F_gen->pointer(0), F_MO_diag_a_L, F_MO_diag_b_L, C_L, sa_cassette,
                                     gamma_aa, gamma_ca, config_);
         const bool sat = config_.two_level_saturation;
+        const bool dbg = report::reports(5);
 
-        if (report::reports(5)) {
+        if (dbg) {
             outfile->Printf("  [Kappa-DBG] iter=%d per-rotation Newton steps:\n", iteration);
             outfile->Printf("  %-4s %5s %5s  %12s  %12s  %12s  %12s  %12s  %12s  %s\n", "blk", "p",
                             "q", "A", "B_1e", "gamma", "B_total", "denom", "kappa", "sat?");
@@ -120,7 +121,7 @@ class OrbitalDIISEngine : public PayloadDiis<std::vector<double>> {
                 // x saturated as the 2-level angle 0.5 atan(2x) (= x - 4x^3/3 small, +-pi/4 large).
                 const double kap = sat ? 0.5 * std::atan(2.0 * s.x) : s.x;
                 kappa[o + idx] = kap;
-                if (report::reports(5)) {
+                if (dbg) {
                     const double B_1e = -s.h / 2.0;
                     outfile->Printf("  %-4s %5d %5d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
                                     blk, p, q, s.A, B_1e, s.B - B_1e, s.B, s.denom, kap,

@@ -49,7 +49,8 @@ namespace {
 
 constexpr double OUTER_TOL = 1e-7;
 
-// Accessors into the generation-indexed snapshot/cassette/DiagDeps storage; name = FON channel label.
+// Accessors into the generation-indexed snapshot/cassette/DiagDeps storage; name = FON channel label
+// (level 4, empty below).
 struct SideOps {
     int  gen;
     std::string name;
@@ -314,7 +315,7 @@ Result optimize(const studio::Cassette&      si_cassette,
     studio::FONSnapshot snap = fons_initial;
     // Each FON generation of the SI cassette is an independent block-coordinate side.
     for (int gen = 0; gen < si_cassette.n_generations(); ++gen) {
-        SideOps side{ gen, studio::fon_channel_name(gen, si_cassette.sector()) };
+        SideOps side{ gen, report::reports(4) ? studio::fon_channel_name(gen, si_cassette.sector()) : std::string() };
         optimize_side(si_cassette, sa_cassette, sa_sector, side, E_L, fon_min, snap);
     }
     return Result{ std::move(snap.layers) };

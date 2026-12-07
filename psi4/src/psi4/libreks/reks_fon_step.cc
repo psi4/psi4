@@ -214,12 +214,13 @@ void FonStep::relax(FonStepContext& ctx) {
     std::vector<int> g0_to_pos(ctx.sa_cassette.n_geminals(), -1);
     for (int p = 0; p < P; ++p) g0_to_pos[gen0_pool[p]] = p;
     std::vector<char> crossed(P, 0);
-    std::vector<double> swap_before(P, 0.0), swap_after(P, 0.0);
+    const bool trace = reports(4);
+    std::vector<double> swap_before(trace ? P : 0, 0.0), swap_after(trace ? P : 0, 0.0);
 
     // Newton-Raphson per (sector, generation) block against its sector's snapshot; the FON Hessian is
     // block-diagonal, so the order is free.
     for (int sec = 0; sec < n_sec; ++sec) {
-        if (reports(4) && n_sec > 1)
+        if (trace && n_sec > 1)
             outfile->Printf("  [GVB-FON] iter=%d sector %d\n", ctx.iteration, sec);
         for (int gen = 0; gen < n_gen; ++gen) {
             const auto& gem = ctx.sa_cassette.geminals_active(sec, gen);
@@ -235,7 +236,6 @@ void FonStep::relax(FonStepContext& ctx) {
             reks::FONMicroSolver solver(Pg);
             reks::MicroSolverConfig cfg = cfg_;
             cfg.lower_bound = lo;
-            cfg.collect_history = reports(5);
 
             auto res = solver.solve(obj, x0, cfg);
 
@@ -258,12 +258,14 @@ void FonStep::relax(FonStepContext& ctx) {
                     if (!cr) continue;
                     const int p = g0_to_pos[gem[k]];
                     crossed[p] = 1;
-                    swap_before[p] = x0[k];
-                    swap_after[p] = res.fon[k];
+                    if (trace) {
+                        swap_before[p] = x0[k];
+                        swap_after[p] = res.fon[k];
+                    }
                 }
             }
 
-            if (reports(4)) {
+            if (trace) {
                 const std::string chan = reks::studio::fon_channel_name(gen, sec);
                 outfile->Printf("  [GVB-FON] iter=%d %s-NR_iters=%d %s-FON=(",
                                 ctx.iteration, chan.c_str(), res.nr_iterations, chan.c_str());
@@ -281,7 +283,7 @@ void FonStep::relax(FonStepContext& ctx) {
     for (int p = 0; p < P; ++p) {
         if (!crossed[p]) continue;
 
-        if (reports(4)) {
+        if (trace) {
             outfile->Printf("  [GVB-FON] iter=%d swap pair %d (FON %.6f -> %.6f)\n",
                             ctx.iteration, p, swap_before[p], swap_after[p]);
         }

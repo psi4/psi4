@@ -226,7 +226,6 @@ void print_sector_map(const std::vector<int>& sector_2S,
                       const std::vector<int>& sa_counts,
                       const std::vector<int>& si_counts,
                       const std::vector<int>& n_generations) {
-    if (!reports(2)) return;
     outfile->Printf("    REKS Sector Map\n");
     outfile->Printf("    ---------------\n");
     for (size_t s = 0; s < sector_2S.size(); ++s) {
@@ -329,7 +328,6 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
                                    double e_sa) {
-    if (!reports(2)) return;
     const studio::Cassette& sa = sa_cassette;
     struct Row { std::string name; double w, e; };
     std::vector<Row> rows;
@@ -483,7 +481,7 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris) {
-    if (!reports(2)) return;
+    if (!reports(4)) return;
     const int N = cassette.n_active_orbitals();
 
     const std::vector<studio::LagrangianPair> lagrangian_pairs =
@@ -539,30 +537,14 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
 
 namespace {
 
-/// Largest SI matrix printed in the run report; wider ones need level 4. An nsi x nsi
-/// matrix costs ceil(nsi/kSIBlockColumns) * (nsi+1) lines.
-constexpr int kSIMatrixReportDim = 150;
-
-/// True if the report level allows printing now; otherwise emits the "needs level N"
-/// line and returns false. nsi is the full config-axis dimension, uncapped by report_cap.
-bool si_matrix_reports(const char* title, int nsi) {
-    const int min_level = nsi > kSIMatrixReportDim ? 4 : 2;
-    if (reports(min_level)) return true;
-    if (reports(2))
-        outfile->Printf("\n    %s (%dx%d) not shown; needs REKS_REPORT_LEVEL %d\n", title,
-                        nsi, nsi, min_level);
-    return false;
-}
-
-/// Shared nsi x nsi table printer, gated by si_matrix_reports; elem(i, j) supplies each
-/// entry (dense array or blocked storage).
+/// Shared nsi x nsi table printer; elem(i, j) supplies each entry (dense array or
+/// blocked storage).
 template <class Elem>
 void print_si_matrix_body(const studio::Cassette&   cassette,
                           const char*             title,
                           Elem                    elem,
                           int                     nsi,
                           const std::vector<int>& K_indices) {
-    if (!si_matrix_reports(title, nsi)) return;
     const int ncol = std::max(1, kSIBlockColumns);
     const int nblocks = (nsi + ncol - 1) / ncol;
     const bool use_slice = static_cast<int>(K_indices.size()) == nsi;
@@ -1065,16 +1047,15 @@ void print_mo_consistency(const ReportFrame& frame) {
 
 void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Cassette& cassette,
                                   const SIResult& sir) {
-    if (sir.hamiltonian.empty()) return;
+    if (!reports(4) || sir.hamiltonian.empty()) return;
     const int nsi = sir.n_states;
     if (nsi <= 0) return;
 
     const std::vector<int>& K_indices = cassette.K_indices;
 
-    print_si_matrix_body(frame.sa_cassette, "Pre-diagonalization SI Hamiltonian",
-                         [&](int i, int j) {
-                             return sir.hamiltonian[static_cast<size_t>(i) * nsi + j];
-                         }, nsi, K_indices);
+    print_si_matrix_body(frame.sa_cassette, "Pre-diagonalization SI Hamiltonian", [&](int i, int j) {
+        return sir.hamiltonian[static_cast<size_t>(i) * nsi + j];
+    }, nsi, K_indices);
     if (!sir.overlap.empty())
         print_si_matrix_body(frame.sa_cassette, "SI Overlap S",
                              [&](int i, int j) { return sir.overlap.at(i, j); }, nsi, K_indices);
@@ -1155,6 +1136,66 @@ void print_iteration_diagnostics(const ReportFrame& frame, int iteration, Conver
     outfile->Printf("\n");
 
     trace.prev_fon = std::move(cur_fon);
+}
+
+void print_microstate_trace(const studio::Cassette& sa_cassette, const studio::Reel& reel,
+                            const std::vector<studio::FonBlock>& blocks, int iteration) {
+    outfile->Printf("  [E_MICRO] iter=%d", iteration);
+    for (int L : sa_cassette.microstates())
+        outfile->Printf(" E[%s]=%.10f", microstate_label(sa_cassette, L).c_str(), reel.E_L[L]);
+    outfile->Printf("\n");
+    outfile->Printf("  [C_MICRO] iter=%d", iteration);
+    for (int L : sa_cassette.microstates())
+        outfile->Printf(" C[%s]=%.10f", microstate_label(sa_cassette, L).c_str(), reel.C_L[L]);
+    outfile->Printf("\n");
+    outfile->Printf("  [FON] iter=%d", iteration);
+    for (const auto& blk : blocks) {
+        const std::string chan = studio::fon_channel_name(blk.gen, blk.s);
+        const auto& gem = sa_cassette.geminals_active(blk.s, blk.gen);
+        for (int k = 0; k < blk.count; ++k) {
+            const auto& fon = reel.fon_state[blk.s].layers[blk.gen][gem[k]];
+            outfile->Printf(" %s-FON%d=(%.8f, %.8f)", chan.c_str(), k, fon.p, fon.q);
+        }
+    }
+    outfile->Printf("\n");
+}
+
+OrbitalWindow level_shift_window(int n_core, const std::vector<int>& active, int nmo) {
+    OrbitalWindow w;
+    w.n_core = n_core;
+    w.first_virt = active.empty() ? n_core : active.back() + 1;
+    for (int c = std::max(0, n_core - 4); c < n_core; ++c) w.mo.push_back(c);
+    w.mo.insert(w.mo.end(), active.begin(), active.end());
+    for (int v = w.first_virt; v < nmo && v < w.first_virt + 4; ++v) w.mo.push_back(v);
+    return w;
+}
+
+namespace {
+/// "core", "virt" or the active tag of MO i in the window.
+const char* window_tag(const OrbitalWindow& w, int i, const char* act) {
+    return i < w.n_core ? "core" : i >= w.first_virt ? "virt" : act;
+}
+}  // namespace
+
+void print_window_values(const OrbitalWindow& window, int iteration, const char* stage, const double* values,
+                         int stride) {
+    outfile->Printf("  [LEVEL_SHIFT] iter=%d %s", iteration, stage);
+    for (int i : window.mo)
+        outfile->Printf(" %s[%d]=%+.6f", window_tag(window, i, "act"), i,
+                        values[static_cast<size_t>(i) * stride]);
+    outfile->Printf("\n");
+}
+
+void print_window_overlap(const OrbitalWindow& window, int iteration, const char* title, double** U) {
+    outfile->Printf("  [LEVEL_SHIFT] iter=%d %s\n", iteration, title);
+    outfile->Printf("                       ");
+    for (int j : window.mo) outfile->Printf(" %9d", j);
+    outfile->Printf("\n");
+    for (int i : window.mo) {
+        outfile->Printf("           %s[%4d]", window_tag(window, i, "act "), i);
+        for (int j : window.mo) outfile->Printf(" %+9.4f", U[i][j]);
+        outfile->Printf("\n");
+    }
 }
 
 }  // namespace report

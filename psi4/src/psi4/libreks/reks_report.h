@@ -91,7 +91,7 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
 /// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
 void print_mo_consistency(const ReportFrame& frame);
 
-/// Print the SI Hamiltonian + Overlap matrices.
+/// Print the SI Hamiltonian + Overlap matrices (level 4).
 void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Cassette& cassette,
                                   const SIResult& sir);
 
@@ -104,6 +104,27 @@ void print_sa_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTr
 
 /// One-line per-iter diagnostic: "[REKS] iter=.. E_SA=.. dE=.." + FON + Fock gaps (grep-friendly).
 void print_iteration_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTrace& trace);
+
+/// "[E_MICRO]" and "[C_MICRO]" lines (E_L, C_L of every SA microstate) and the "[FON]" line
+/// ((fon_p, fon_q) of every geminal of each FON block).
+void print_microstate_trace(const studio::Cassette& sa_cassette, const studio::Reel& reel,
+                            const std::vector<studio::FonBlock>& blocks, int iteration);
+
+/// Level-shift trace window: the last 4 core, every active and the first 4 virtual MO indices.
+struct OrbitalWindow {
+    std::vector<int> mo;
+    int n_core = 0;
+    int first_virt = 0;
+};
+
+OrbitalWindow level_shift_window(int n_core, const std::vector<int>& active, int nmo);
+
+/// "[LEVEL_SHIFT] iter=<iteration> <stage> core[i]=v act[i]=v virt[i]=v", v = values[i * stride].
+void print_window_values(const OrbitalWindow& window, int iteration, const char* stage, const double* values,
+                         int stride = 1);
+
+/// "[LEVEL_SHIFT] iter=<iteration> <title>" and U[i][j] over the window (rows = old MO, cols = new MO).
+void print_window_overlap(const OrbitalWindow& window, int iteration, const char* title, double** U);
 
 /// REKS input templates for the Python API and the PSithon (.dat) front-ends.
 std::string input_usage_examples();
@@ -151,7 +172,7 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);
 
-/// eps_pq and (pq|st) over orbital pairs; pair_eris covers every pair p < q.
+/// eps_pq and (pq|st) over orbital pairs (level 4); pair_eris covers every pair p < q.
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);

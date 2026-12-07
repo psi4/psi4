@@ -59,7 +59,7 @@ struct TRAHState {
     double prev_predicted = 0.0;
     double prev_pred_orb = 0.0;
     std::vector<double> prev_pred_fon;     ///< per FON block
-    std::vector<double> prev_pred_cross;   ///< orbital x FON cross term per FON block
+    std::vector<double> prev_pred_cross;   ///< orbital x FON cross term per FON block, filled at report level 4
     bool initialized = false;      ///< prev_energy set
     double prev_rho = 1.0;         ///< actual / predicted decrease of the previous step
     bool prev_step_on_boundary = false;

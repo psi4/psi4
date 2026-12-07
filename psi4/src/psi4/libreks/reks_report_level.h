@@ -33,7 +33,7 @@ namespace reks {
 namespace report {
 
 /// REKS_REPORT_LEVEL: 1 fatal diagnostics, 2 run report, 3 + all microstates, 4 + iteration traces, pool maps,
-/// wide SI matrices, 5 + config/microstate/orbital matrices.
+/// Lagrangian/ERI table, SI H and S matrices, 5 + config/microstate/orbital matrices.
 inline constexpr int kMinLevel = 1;
 inline constexpr int kMaxLevel = 5;
 

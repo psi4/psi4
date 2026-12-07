@@ -1975,8 +1975,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             energies), 3 = extended, plus the full microstate list and the wavefunction
             arrays over the config axis (SSR COEFFICIENTS, SSR HAMILTONIAN,
             SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE, which are quadratic in the
-            cassette dimension), 4 = per-iteration traces, pool maps, solver internals
-            and SI matrices wider than 150 configs, 5 = matrices over the config,
+            cassette dimension), 4 = per-iteration traces, pool maps, solver internals,
+            the Lagrangian/ERI table and the SI Hamiltonian and overlap matrices,
+            5 = matrices over the config,
             microstate and orbital axes. Default 2. -*/
         options.add_int("REKS_REPORT_LEVEL", 2);
         /*- Enable the Trust-Region Augmented Hessian solver, which optimizes orbital rotations

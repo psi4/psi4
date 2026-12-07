@@ -289,8 +289,10 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
     CombinedGradient result;
     result.g.assign(N, 0.0);
     result.H.assign(N * N, 0.0);
-    result.fon_hess_evals.assign(fon_blocks.size(), {});
-    result.fon_hess_block.assign(fon_blocks.size(), {});
+    if (want_diagnostics) {
+        result.fon_hess_evals.assign(fon_blocks.size(), {});
+        result.fon_hess_block.assign(fon_blocks.size(), {});
+    }
 
     auto g_orb = extract_orbital_gradient(F_gen, active);
     for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
@@ -396,32 +398,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                         state_.initialized ? 1 : 0, state_.trust_radius, bfgs_update_count_);
         outfile->Printf("  [COMBINED_STEP]   guess_Ca_=%s  gvb_diis_active=%d\n",
                         ctx.has_guess_Ca ? "SET" : "nullptr", ctx.ctrl_active ? 1 : 0);
-        outfile->Printf("  [E_MICRO] iter=%d", ctx.iteration);
-        { int shown = 0;
-          for (int L : ctx.sa_cassette.microstates()) {
-              if (shown++ >= 8) break;
-              outfile->Printf(" E[%s]=%.6f",
-                              reks::report::microstate_label(ctx.sa_cassette, L).c_str(), ctx.reel.E_L[L]);
-          } }
-        outfile->Printf("\n");
-        outfile->Printf("  [C_MICRO] iter=%d", ctx.iteration);
-        { int shown = 0;
-          for (int L : ctx.sa_cassette.microstates()) {
-              if (shown++ >= 8) break;
-              outfile->Printf(" C[%s]=%.6f",
-                              reks::report::microstate_label(ctx.sa_cassette, L).c_str(), ctx.reel.C_L[L]);
-          } }
-        outfile->Printf("\n");
-        outfile->Printf("  [FON] iter=%d", ctx.iteration);
-        for (const auto& blk : blocks) {
-            const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
-            const auto& gem = ctx.sa_cassette.geminals_active(blk.s, blk.gen);
-            for (int k = 0; k < blk.count; ++k) {
-                const auto& fon = ctx.reel.fon_state[blk.s].layers[blk.gen][gem[k]];
-                outfile->Printf(" %s-FON%d=(%.8f, %.8f)", chan.c_str(), k, fon.p, fon.q);
-            }
-        }
-        outfile->Printf("\n");
+        reks::report::print_microstate_trace(ctx.sa_cassette, ctx.reel, blocks, ctx.iteration);
     }
 
     // rho = (E_prev - E_now) / pred_prev; skipped when pred_prev is negligible.
@@ -884,7 +861,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
 
     // KKT: FON locked at a bound with the gradient pointing outward: g_i = 0, row/column i zeroed, H_ii = 1.
     for (const auto& blk : blocks) {
-        const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
         for (int k = 0; k < blk.count; ++k) {
             int idx = blk.offset + k;
             double fon_k = x_current[idx];
@@ -899,8 +875,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 }
                 gh.H[idx * N + idx] = 1.0;
                 if (reports(4)) {
-                    outfile->Printf("  [TRAH] iter=%d KKT-eliminate %sfon%d (f=%.6f, g=%+.6f)\n",
-                                    ctx.iteration, chan.c_str(), k, fon_k, g_fon_k);
+                    outfile->Printf("  [TRAH] iter=%d KKT-eliminate %sfon%d (f=%.6f, g=%+.6f)\n", ctx.iteration,
+                                    reks::studio::fon_channel_name(blk.gen, blk.s).c_str(), k, fon_k, g_fon_k);
                 }
             }
         }
@@ -1008,10 +984,13 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 kappa_diis[i] = std::max(-max_kappa, std::min(max_kappa, kappa_diis[i]));
             }
 
+            // Replaced TRS step norm and prediction, for the level-4 trace.
             double trs_kappa_norm = 0.0;
-            for (int i = 0; i < n_rot; ++i) trs_kappa_norm += step_result.step[i] * step_result.step[i];
-            trs_kappa_norm = std::sqrt(trs_kappa_norm);
-            double trs_pred = step_result.predicted_decrease;
+            if (reports(4)) {
+                for (int i = 0; i < n_rot; ++i) trs_kappa_norm += step_result.step[i] * step_result.step[i];
+                trs_kappa_norm = std::sqrt(trs_kappa_norm);
+            }
+            const double trs_pred = step_result.predicted_decrease;
 
             for (int i = 0; i < n_rot; ++i) {
                 step_result.step[i] = kappa_diis[i];
@@ -1170,7 +1149,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
             }
         }
 
-        std::vector<double> pred_fon(blocks.size(), 0.0), pred_cross(blocks.size(), 0.0);
+        const bool trace = reports(4);
+        std::vector<double> pred_fon(blocks.size(), 0.0), pred_cross(trace ? blocks.size() : 0, 0.0);
         for (size_t bi = 0; bi < blocks.size(); ++bi) {
             const int b = blocks[bi].offset;
             const int e = b + blocks[bi].count;
@@ -1181,7 +1161,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 }
             }
             // Printed only.
-            if (reports(4)) {
+            if (trace) {
                 for (int i = 0; i < n_rot; ++i) {
                     for (int j = b; j < e; ++j) {
                         pred_cross[bi] += s[i] * H[i * N + j] * s[j];
@@ -1193,10 +1173,10 @@ void TrahDriver::step(TrahStepContext& ctx) {
         // Sign flip: positive = decrease.
         state_.prev_pred_orb = -pred_orb;
         state_.prev_pred_fon.assign(blocks.size(), 0.0);
-        state_.prev_pred_cross.assign(blocks.size(), 0.0);
-        for (size_t bi = 0; bi < blocks.size(); ++bi) {
-            state_.prev_pred_fon[bi]   = -pred_fon[bi];
-            state_.prev_pred_cross[bi] = -pred_cross[bi];
+        for (size_t bi = 0; bi < blocks.size(); ++bi) state_.prev_pred_fon[bi] = -pred_fon[bi];
+        if (trace) {
+            state_.prev_pred_cross.assign(blocks.size(), 0.0);
+            for (size_t bi = 0; bi < blocks.size(); ++bi) state_.prev_pred_cross[bi] = -pred_cross[bi];
         }
         state_.prev_step_on_boundary = step_result.step_on_boundary;
     }
@@ -1240,13 +1220,11 @@ void TrahDriver::step(TrahStepContext& ctx) {
         ctx.reel.trah_K->zero();
 
         int idx = 0;
-        double max_kappa = 0.0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
                 double kappa_ij = step_result.step[idx];
                 Kp[i][j] = kappa_ij;
                 Kp[j][i] = -kappa_ij;
-                if (std::abs(kappa_ij) > max_kappa) max_kappa = std::abs(kappa_ij);
                 ++idx;
             }
         }
@@ -1270,6 +1248,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
 
         if (reports(4)) {
+            double max_kappa = 0.0;
+            for (int r = 0; r < n_rot; ++r) max_kappa = std::max(max_kappa, std::abs(step_result.step[r]));
             outfile->Printf("  [TRAH] iter=%d Applied orbital rotation: max|kappa|=%.6f\n", ctx.iteration, max_kappa);
         }
     }
