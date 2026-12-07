@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_REPORT_LEVEL_H
+#define REKS_REPORT_LEVEL_H
 
 namespace psi {
 namespace reks {
@@ -51,3 +52,5 @@ inline bool reports(int lvl) { return detail::current >= lvl; }
 }  // namespace report
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_REPORT_LEVEL_H

@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_SI_H
+#define REKS_SI_H
 
 #include "reks_si_types.h"
 #include "reks_arch.h"
@@ -67,3 +68,5 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
 }  // namespace si
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_SI_H

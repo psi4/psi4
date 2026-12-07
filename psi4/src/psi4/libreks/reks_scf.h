@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_SCF_H
+#define REKS_SCF_H
 
 #include "reks_cassette.h"
 #include "reks_reel.h"
@@ -200,3 +201,5 @@ void compute_gamma_vectors(int                        Ncore,
 }  // namespace scf
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_SCF_H

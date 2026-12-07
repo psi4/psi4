@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_SI_TYPES_H
+#define REKS_SI_TYPES_H
 
 #include <algorithm>
 #include <utility>
@@ -144,3 +145,5 @@ class ActiveEriTiles {
 
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_SI_TYPES_H

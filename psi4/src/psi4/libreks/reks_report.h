@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_REPORT_H
+#define REKS_REPORT_H
 
 #include "reks_report_level.h"
 #include "reks_si_types.h"
@@ -216,3 +217,5 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
 }  // namespace report
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_REPORT_H

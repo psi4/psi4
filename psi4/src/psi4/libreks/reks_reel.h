@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_REEL_H
+#define REKS_REEL_H
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
@@ -205,3 +206,5 @@ void allocate_reel(Reel& reel,
 }  // namespace studio
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_REEL_H

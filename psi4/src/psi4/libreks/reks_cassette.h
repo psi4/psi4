@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_CASSETTE_H
+#define REKS_CASSETTE_H
 
 #include "reks_arch.h"
 
@@ -261,3 +262,5 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
 }  // namespace studio
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_CASSETTE_H

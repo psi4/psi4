@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_FON_RELAX_H
+#define REKS_FON_RELAX_H
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
@@ -55,3 +56,5 @@ Result optimize(const studio::Cassette&      si_cassette,
 }  // namespace fon_relax
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_FON_RELAX_H

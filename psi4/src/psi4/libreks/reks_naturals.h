@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_NATURALS_H
+#define REKS_NATURALS_H
 
 #include "reks_si_types.h"
 #include "reks_cassette.h"
@@ -45,3 +46,5 @@ compute(const std::vector<double>& rho_adiab,
 }  // namespace naturals
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_NATURALS_H

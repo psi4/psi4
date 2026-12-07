@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_XC_H
+#define REKS_XC_H
 
 #include "psi4/libmints/typedefs.h"
 
@@ -119,3 +120,5 @@ class MicrostateXC {
 }  // namespace xc
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_XC_H

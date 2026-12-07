@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_STUDIO_EVAL_H
+#define REKS_STUDIO_EVAL_H
 
 #include <cmath>
 #include <limits>
@@ -351,3 +352,5 @@ double eval_pair_S(const IdSpan& s_idx, const FonFactor* fon_pool,
 }  // namespace studio
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_STUDIO_EVAL_H

@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_ARCH_H
+#define REKS_ARCH_H
 
 #include <array>
 #include <cstddef>
@@ -773,3 +774,5 @@ static_assert(static_cast<int>(DeltaKind::K2b_Fock) == 0 &&
 }  // namespace studio
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_ARCH_H

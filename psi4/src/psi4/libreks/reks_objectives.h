@@ -26,7 +26,8 @@
  * @END LICENSE
  */
 
-#pragma once
+#ifndef REKS_OBJECTIVES_H
+#define REKS_OBJECTIVES_H
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
@@ -56,3 +57,5 @@ build_geminal_objective(int                                s,
 
 }  // namespace reks
 }  // namespace psi
+
+#endif  // REKS_OBJECTIVES_H
