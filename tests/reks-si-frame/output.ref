@@ -1,0 +1,1954 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.12a1.dev499 
+
+                         Git: Rev {kk/reks.v22} 2ff3258 dirty
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Monday, 07 December 2026 03:50PM
+
+    Process ID: 10003
+    Host:       constlike
+    PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
+    Memory:     500.0 MiB
+    Threads:    1
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, c̶p̶p̶e̶, d̶d̶x̶,
+                dftd3, d̶f̶t̶d̶4̶, d̶k̶h̶, e̶c̶p̶i̶n̶t̶, e̶i̶n̶s̶u̶m̶s̶, f̶o̶r̶t̶e̶,
+                g̶a̶u̶x̶c̶, g̶c̶p̶, g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶,
+                i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶, i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶,
+                o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, o̶t̶r̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
+                p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶, p̶y̶e̶i̶n̶s̶u̶m̶s̶, qcmanybody, r̶e̶s̶p̶,
+                s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+#! REKS(6,6): the TRAH gate is the orbital gradient of the accepted Fock, and every microstate
+#! energy E_L (SA-pool and SI-only) equals the UKS energy of that determinant at the
+#! Fock-snapshot orbitals.
+
+import os
+import tempfile
+
+import numpy as np
+
+molecule h6 {
+  0 1
+  H  0.0  0.0  0.0
+  H  0.0  0.0  1.6
+  H  0.0  0.0  3.2
+  H  0.0  0.0  4.8
+  H  0.0  0.0  6.4
+  H  0.0  0.0  8.0
+  symmetry c1
+  no_com
+  no_reorient
+}
+
+set basis 6-31g(d)
+set scf_type df
+set df_scf_guess false
+set dft_radial_points 15
+set dft_spherical_points 50
+set reference reks
+set reks [6, 6]
+set sa_reks_configs [PPS1, OSS1, OSS2, OSS3]
+set sa_reks_extra [[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]]
+set reks_use_trah true
+set reks_gvb_diis false
+set scf_initial_accelerator NONE
+set diis false
+set soscf false
+set damping_percentage 0.0
+set level_shift 0.6
+set level_shift_cutoff 0.0
+set level_shift_adapt true
+set guess sad
+set e_convergence 7
+set d_convergence 5
+set maxiter 300
+set fail_on_maxiter false
+psi4.set_options({'si_reks_configs': [['PPS1', 'OSS1', 'OSS2', 'OSS3', 'PPS2', 'PPS3']]})
+
+e_sa, wfn = energy('bhhlyp', return_wfn=True)
+
+# TRAH gate: rms == ||g_orb||_F / nmo, below D_CONVERGENCE at exit.
+gate_rms = wfn.scalar_variable("REKS ORBITAL GRADIENT RMS")
+compare_values(wfn.scalar_variable("REKS ORBITAL GRADIENT NORM") / wfn.nmo(), gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
+compare_values(1, int(gate_rms < 1.0e-5), "TRAH gate: orbital gradient below D_CONVERGENCE at exit")  #TEST
+
+# Fock-snapshot orbitals (SA-REKS ORBITALS); the live Ca() is one solver step ahead.
+C_snap = wfn.array_variable("SA-REKS ORBITALS").to_array()
+nmo = C_snap.shape[1]
+
+labels = {wfn.get_microstate_label(L): L for L in range(wfn.n_microstates())}
+
+
+def det_energy(label):
+    """UKS iteration-0 energy of the determinant, GUESS READ from the permuted snapshot."""
+    toks = label.strip("|").split(",")
+    alpha = [ord(t) - ord("a") for t in toks if not t.endswith("_")]
+    beta = [ord(t[0]) - ord("a") for t in toks if t.endswith("_")]
+    order_a = alpha + [i for i in range(nmo) if i not in alpha]
+    order_b = beta + [i for i in range(nmo) if i not in beta]
+    d = wfn.to_file()
+    d["matrix"]["Ca"] = C_snap[:, order_a]
+    d["matrix"]["Cb"] = C_snap[:, order_b]
+    d["int"]["nalpha"], d["int"]["nbeta"] = len(alpha), len(beta)
+    d["dimension"]["nalphapi"], d["dimension"]["nbetapi"] = (len(alpha),), (len(beta),)
+    d["dimension"]["doccpi"] = (len(beta),)
+    d["dimension"]["soccpi"] = (len(alpha) - len(beta),)
+    d["boolean"]["same_a_b_orbs"] = False
+    d["boolean"]["same_a_b_dens"] = False
+    d["string"]["name"] = "UKS"
+    tmp = os.path.join(tempfile.gettempdir(), f"reks_si_frame_{os.getpid()}.npy")
+    np.save(tmp, d, allow_pickle=True)
+    h6.set_multiplicity(len(alpha) - len(beta) + 1)
+    psi4.set_options({"reference": "uks", "guess": "read", "maxiter": 1})
+    _, uwfn = energy('bhhlyp', restart_file=tmp, return_wfn=True)
+    os.remove(tmp)
+    return np.asarray(uwfn.variable("SCF TOTAL ENERGIES")).ravel()[0]
+
+
+# SA-pool microstates (built during the SCF) and SI-only ones (built after it).
+for label in ["|a,b,c,a_,b_,c_|", "|a,b,c,a_,b_,d_|",
+              "|a,b,c,d,a_,b_|", "|a,b,e,a_,b_,e_|"]:
+    e_reks = wfn.get_microstate_energy(labels[label])
+    compare_values(det_energy(label), e_reks, 8, f"E_L {label} == UKS determinant energy")  #TEST
+--------------------------------------------------------------------------
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                             REKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.600000000000     1.007825032230
+         H            0.000000000000     0.000000000000     3.200000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.800000000000     1.007825032230
+         H            0.000000000000     0.000000000000     6.400000000000     1.007825032230
+         H            0.000000000000     0.000000000000     8.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.11880  C =      0.11880 [cm^-1]
+  Rotational constants: A = ************  B =   3561.47093  C =   3561.47093 [MHz]
+  Nuclear repulsion =    2.877401083018125
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 6
+  Nalpha       = 3
+  Nbeta        = 3
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-07
+  Density threshold  = 1.00e-05
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 12
+    Number of basis functions: 12
+    Number of Cartesian functions: 12
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             15
+    Spherical Points       =             50
+    Total Points           =           4470
+    Total Blocks           =             52
+    Max Points             =            250
+    Max Functions          =             11
+    Weights Tolerance      =       1.00E-15
+
+   =========================================================================
+
+                                REKS Studio
+
+           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
+             State-Averaged (SA) and State-Interaction (SI)
+
+            Konstantin Komarov, Michael Filatov, Seung Kyu Min
+
+    Ulsan National Institute of Science and Technology (UNIST), South Korea
+   =========================================================================
+
+    REKS Studio Setup
+    -----------------
+      Variant            REKS(6,6)  scheme 0  spin 0  (singlet)
+      Active space       6 electrons in 6 orbitals,  core 0
+      Active MO indices  1A 2A 3A 4A 5A 6A 
+
+    Pairing schemes (GVB(2,2) geminal pairs)
+
+      scheme 0 : (a,f) & (b,e) & (c,d)
+      scheme 1 : (a,f) & (b,d) & (c,e)
+      scheme 2 : (a,e) & (b,f) & (c,d)
+      scheme 3 : (a,e) & (b,d) & (c,f)
+      scheme 4 : (a,d) & (b,f) & (c,e)
+      scheme 5 : (a,d) & (b,e) & (c,f)
+
+        GVB(2,2) wavefunctions for pair (p,q)
+          Singlet closed-shell
+            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
+                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
+            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
+                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
+          Singlet open-shell
+            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
+                         +1/sqrt(2.0) * |q,p_|
+          FON constraint: n_p + n_q = 2.0
+
+    SA pool
+    -------
+
+      K    config weight      definition
+      0    PPS1   0.200000    A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
+      1    OSS1   0.200000    A[(core) Psi_1(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
+      2    OSS2   0.200000    A[(core) Psi_0(a,f) * Psi_1(b,e) * Psi_0(c,d) ]
+      3    OSS3   0.200000    A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_1(c,d) ]
+           Extra1 0.200000    A[(core) |a,b,c,d,e,f|]
+                  ------------
+                  sum = 1.000000
+
+      E[SA-REKS] = 0.200000 * E(PPS1)
+                 + 0.200000 * E(OSS1)
+                 + 0.200000 * E(OSS2)
+                 + 0.200000 * E(OSS3)
+                 + 0.200000 * E(|a,b,c,d,e,f|)
+
+    SI pool
+    -------
+
+      cassette  dim  label
+      0         6    6SI-5SA-REKS(6,6)
+
+      K    config definition
+      0    PPS1   A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
+      1    OSS1   A[(core) Psi_1(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
+      2    OSS2   A[(core) Psi_0(a,f) * Psi_1(b,e) * Psi_0(c,d) ]
+      3    OSS3   A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_1(c,d) ]
+      4    PPS2   A[(core) Psi_0(a,f) * Psi_0(b,d) * Psi_0(c,e) ]
+      5    PPS3   A[(core) Psi_0(a,e) * Psi_0(b,f) * Psi_0(c,d) ]
+
+   => Loading Basis Set <=
+
+    Name: (6-31G(D) AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.000 GiB; user supplied 0.365 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               373
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):       6.9444
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (6-31G(D) AUX)
+    Blend: CC-PVDZ-JKFIT
+    Number of shells: 54
+    Number of basis functions: 150
+    Number of Cartesian functions: 150
+    Spherical Harmonics?: false
+    Max angular momentum: 2
+
+  Cached 100.0% of DFT collocation blocks in 0.001 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 9.3684059831E-02.
+  Reciprocal condition number of the overlap matrix is 3.5863132529E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A         12      12 
+   -------------------------
+    Total      12      12
+   -------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-REKS iter SAD:    -2.63101082084103   -2.63101e+00   0.00000e+00 
+   @DF-REKS iter   1:    -2.53615316920137    9.48577e-02   1.05018e-02 TRAH/SHIFT
+   @DF-REKS iter   2:    -2.55690426434404   -2.07511e-02   7.12622e-03 TRAH/SHIFT
+   @DF-REKS iter   3:    -2.59552338155088   -3.86191e-02   5.07456e-03 TRAH/SHIFT
+   @DF-REKS iter   4:    -2.66956632731470   -7.40429e-02   3.31780e-03 TRAH/SHIFT
+   @DF-REKS iter   5:    -2.79855011767155   -1.28984e-01   2.53813e-03 TRAH/SHIFT
+   @DF-REKS iter   6:    -2.77463683844833    2.39133e-02   2.57547e-02 TRAH/SHIFT
+   @DF-REKS iter   7:    -2.85712178039417   -8.24849e-02   1.07114e-02 TRAH/SHIFT
+   @DF-REKS iter   8:    -2.85308112269272    4.04066e-03   1.36463e-02 TRAH/SHIFT
+   @DF-REKS iter   9:    -2.86790890587924   -1.48278e-02   4.39506e-03 TRAH/SHIFT
+   @DF-REKS iter  10:    -2.86885101287048   -9.42107e-04   1.31873e-03 TRAH/SHIFT
+   @DF-REKS iter  11:    -2.86888203556801   -3.10227e-05   1.94902e-04 TRAH/SHIFT
+   @DF-REKS iter  12:    -2.86888631686897   -4.28130e-06   8.61179e-05 TRAH/SHIFT
+   @DF-REKS iter  13:    -2.86916141173456   -2.75095e-04   4.42682e-04 TRAH/SHIFT
+   @DF-REKS iter  14:    -2.84780683331015    2.13546e-02   7.99334e-03 TRAH/SHIFT
+   @DF-REKS iter  15:    -2.86825396423073   -2.04471e-02   2.71311e-03 TRAH/SHIFT
+   @DF-REKS iter  16:    -2.86915167643701   -8.97712e-04   7.56562e-04 TRAH/SHIFT
+   @DF-REKS iter  17:    -2.86915844437030   -6.76793e-06   2.77893e-04 TRAH/SHIFT
+   @DF-REKS iter  18:    -2.86916290991007   -4.46554e-06   9.13062e-05 TRAH/SHIFT
+   @DF-REKS iter  19:    -2.86916333445215   -4.24542e-07   4.41986e-05 TRAH/SHIFT
+   @DF-REKS iter  20:    -2.86916363415625   -2.99704e-07   5.71254e-05 TRAH/SHIFT
+   @DF-REKS iter  21:    -2.86916316821673    4.65940e-07   1.04435e-04 TRAH/SHIFT
+   @DF-REKS iter  22:    -2.86916420149566   -1.03328e-06   4.92067e-05 TRAH/SHIFT
+   @DF-REKS iter  23:    -2.86916419960629    1.88938e-09   2.57780e-05 TRAH/SHIFT
+   @DF-REKS iter  24:    -2.86916434193563   -1.42329e-07   5.61271e-06 TRAH/SHIFT
+   @DF-REKS iter  25:    -2.86916503491198   -6.92976e-07   2.66670e-05 TRAH/SHIFT
+   @DF-REKS iter  26:    -2.84601672989187    2.31483e-02   9.28896e-03 TRAH/SHIFT
+   @DF-REKS iter  27:    -2.86613157073939   -2.01148e-02   3.17386e-03 TRAH/SHIFT
+   @DF-REKS iter  28:    -2.86509955647255    1.03201e-03   6.66803e-03 TRAH/SHIFT
+   @DF-REKS iter  29:    -2.86477461113343    3.24945e-04   4.85212e-03 TRAH/SHIFT
+   @DF-REKS iter  30:    -2.86837553347076   -3.60092e-03   2.10616e-03 TRAH/SHIFT
+   @DF-REKS iter  31:    -2.86781802716363    5.57506e-04   3.09062e-03 TRAH/SHIFT
+   @DF-REKS iter  32:    -2.86909810993420   -1.28008e-03   7.61784e-04 TRAH/SHIFT
+   @DF-REKS iter  33:    -2.86916093047435   -6.28205e-05   1.99500e-04 TRAH/SHIFT
+   @DF-REKS iter  34:    -2.86916416474435   -3.23427e-06   8.73698e-05 TRAH/SHIFT
+   @DF-REKS iter  35:    -2.86916453330662   -3.68562e-07   4.76677e-05 TRAH/SHIFT
+   @DF-REKS iter  36:    -2.86916502385565   -4.90549e-07   2.24214e-05 TRAH/SHIFT
+   @DF-REKS iter  37:    -2.86916496704990    5.68058e-08   1.24599e-05 TRAH/SHIFT
+   @DF-REKS iter  38:    -2.86916506140580   -9.43559e-08   6.46580e-06 TRAH/SHIFT
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =    5.9997179270 ; deviation = -2.821e-04 
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Core Doubly Occupied (0):                                             
+
+    
+
+    Active Fractionally Occupied (6):                                     
+
+      Geminal Pairs Scheme: (a,f) & (b,e) & (c,d)  =  (1A,6A) & (2A,5A) & (3A,4A)
+
+       1A   (a) -0.435587    n_a =  1.999996    m_a =  1.999995
+       2A   (b) -0.389737    n_b =  1.999907    m_b =  1.999847
+       3A   (c) -0.332559    n_c =  1.805511    m_c =  1.764247
+       4A   (d) -0.284834    n_d =  0.194489    m_d =  0.235753
+       5A   (e) -0.179717    n_e =  0.000093    m_e =  0.000153
+       6A   (f) -0.095459    n_f =  0.000004    m_f =  0.000005
+
+    Virtual (6):                                                          
+
+       7A      0.883062     8A      0.884100     9A      0.921013  
+      10A      0.929941    11A      0.948612    12A      1.073384  
+
+  @DF-REKS Final Energy:    -2.86916506140580
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              2.8774010830181251
+    One-Electron Energy =                  -8.7871991451128562
+    Two-Electron Energy =                   3.9268673973916903
+    DFT Exchange-Correlation Energy =      -0.8862343967027621
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -2.8691650614058033
+
+   => SA-REKS Energy Decomposition <=
+
+    config             weight       E(config) [Eh]        w * E(config)
+    -------------------------------------------------------------------
+    PPS1             0.200000      -3.106174803226      -0.621234960645
+    OSS1             0.200000      -2.680460000517      -0.536092000103
+    OSS2             0.200000      -2.804280083236      -0.560856016647
+    OSS3             0.200000      -2.955974630453      -0.591194926091
+    |a,b,c,d,e,f|    0.200000      -2.798935789597      -0.559787157919
+    -------------------------------------------------------------------
+    E[SA-REKS]                                          -2.869165061406
+
+
+  SI Eigenproblem: generalized (S != I), dimension 6
+  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.93e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 34090566240)
+  Physical: 6 / 6 states, null-space: 0 (s < sigma)
+  s_min = 2.448090e-05, s_max = 2.933363e+00
+  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
+    E[ 0] =      -3.112593866693   PPS1(+34%) PPS3(+33%) PPS2(+32%)
+    E[ 1] =      -2.957727839198   OSS3(+99%)
+    E[ 2] =      -2.846101666855   PPS2(+68%) PPS3(+17%) PPS1(+16%)
+    E[ 3] =      -2.806977411641   OSS2(+96%)
+    E[ 4] =      -2.676009486958   OSS1(+97%)
+    E[ 5] =     286.885830239343   PPS3(+50%) PPS1(+50%)
+
+  ==> 6SI-5SA-REKS(6,6) State Properties (K=0) <==
+
+    [tag1] Microstate Energies (sorted by energy)
+    --------------------------------------
+      E[|a,b,c,a_,b_,c_| ] =      -3.100547452229 Ha
+      E[|a,b,c,d,a_,b_|  ] =      -3.061140469287 Ha
+      E[|a,b,c,a_,b_,d_| ] =      -3.008555025994 Ha
+      E[|a,b,c,d,a_,c_|  ] =      -2.977606278445 Ha
+      E[|a,b,c,e,a_,b_|  ] =      -2.941653553841 Ha
+      E[|a,b,c,a_,c_,d_| ] =      -2.935137589332 Ha
+      E[|a,b,d,a_,b_,d_| ] =      -2.906936982462 Ha
+      E[|a,b,c,a_,b_,e_| ] =      -2.900381520812 Ha
+      E[|a,b,c,d,a_,d_|  ] =      -2.895023376047 Ha
+      E[|a,b,c,e,a_,c_|  ] =      -2.885273790537 Ha
+      E[|a,b,d,e,a_,b_|  ] =      -2.856265636693 Ha
+      E[|a,b,d,a_,c_,d_| ] =      -2.841638468497 Ha
+      E[|a,b,c,a_,c_,e_| ] =      -2.840649560064 Ha
+      E[|a,b,c,e,b_,c_|  ] =      -2.818179175470 Ha
+      E[|a,b,a_,c_,d_,e_|] =      -2.814429099869 Ha
+      ... 149 more not shown; needs REKS_REPORT_LEVEL 3
+    --------------------------------------
+
+
+    [tag2] Fractional Occupation Numbers (active orbitals)
+    --------------------------------------------------------------------------------------------------
+      Geminal Pairs  Scheme 0: (a,f) & (b,e) & (c,d)
+                     Scheme 1: (a,f) & (b,d) & (c,e)
+                     Scheme 2: (a,e) & (b,f) & (c,d)
+    --------------------------------------------------------------------------------------------------
+      Orbital                 1A          2A          3A          4A          5A          6A 
+      Energy (Ha)      -0.435587   -0.389737   -0.332559   -0.284834   -0.179717   -0.095459 
+      REKS label               a           b           c           d           e           f 
+      n-FON (Scheme0)   1.999996    1.999907    1.805511    0.194489    0.000093    0.000004 
+      m-FON (Scheme0)   1.999995    1.999847    1.764247    0.235753    0.000153    0.000005 
+      n-FON (Scheme1)   1.999996    1.999206    1.999806    0.000794    0.000194    0.000004 
+      n-FON (Scheme2)   1.999999    2.000000    1.805513    0.194487    0.000001    0.000000 
+    --------------------------------------------------------------------------------------------------
+
+    [tag3] Adiabatic State Energies
+    ------------------------
+      SSR State S0        -3.112593866693 Ha
+      SSR State S1        -2.957727839198 Ha
+      SSR State S2        -2.846101666855 Ha
+      SSR State S3        -2.806977411641 Ha
+      SSR State S4        -2.676009486958 Ha
+      SSR State S5       286.885830239343 Ha
+    ------------------------
+
+    [tag4] Excitation Energies (from S0)
+    -----------------------------
+      S0 -> S1 : Delta E =     0.154866 Ha =     4.214119 eV
+      S0 -> S2 : Delta E =     0.266492 Ha =     7.251622 eV
+      S0 -> S3 : Delta E =     0.305616 Ha =     8.316247 eV
+      S0 -> S4 : Delta E =     0.436584 Ha =    11.880066 eV
+      S0 -> S5 : Delta E =   289.998424 Ha =  7891.259129 eV
+    -----------------------------
+
+    [tag5] Transition Dipole Moments (a.u.)
+    --------------------------------
+      Pair                 mu_x         mu_y         mu_z         |mu|
+      S0 -> S1          0.000000     0.000000    -4.237043     4.237043
+      S0 -> S2          0.000000     0.000000     0.001325     0.001325
+      S0 -> S3          0.000000     0.000000    -0.605661     0.605661
+      S0 -> S4          0.000000     0.000000     0.172927     0.172927
+      S0 -> S5          0.000000     0.000000    -0.000044     0.000044
+      S1 -> S2          0.000000     0.000000    -6.377571     6.377571
+      S1 -> S3          0.000000     0.000000    -0.000234     0.000234
+      S1 -> S4          0.000000     0.000000    -0.000083     0.000083
+      S1 -> S5          0.000000     0.000000    -0.027654     0.027654
+      S2 -> S3          0.000000     0.000000     0.816885     0.816885
+      S2 -> S4          0.000000     0.000000     0.075201     0.075201
+      S2 -> S5          0.000000     0.000000     0.000224     0.000224
+      S3 -> S4          0.000000     0.000000    -0.000190     0.000190
+      S3 -> S5          0.000000     0.000000    -1.033230     1.033230
+      S4 -> S5          0.000000     0.000000     0.173170     0.173170
+    --------------------------------
+
+    [tag6] Oscillator Strengths
+    --------------------
+      Pair                    f      dE (eV)
+      S0 -> S1           1.85349       4.2141
+      S0 -> S2           0.00000       7.2516
+      S0 -> S3           0.07474       8.3162
+      S0 -> S4           0.00870      11.8801
+      S0 -> S5           0.00000    7891.2591
+      S1 -> S2           3.02681       3.0375
+      S1 -> S3           0.00000       4.1021
+      S1 -> S4           0.00000       7.6659
+      S1 -> S5           0.14778    7887.0449
+      S2 -> S3           0.01741       1.0646
+      S2 -> S4           0.00064       4.6284
+      S2 -> S5           0.00001    7884.0074
+      S3 -> S4           0.00000       3.5638
+      S3 -> S5         206.17716    7882.9428
+      S4 -> S5           5.78888    7879.3790
+    --------------------
+
+
+  ===================================================================================================================
+    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  6SI-5SA-REKS(6,6)
+  -------------------------------------------------------------------------------------------------------------------
+
+    [tag7] Table A: SI eigenvector composition (full)
+    ------------------------------------------
+      k    E_k (Ha)                      PPS1          OSS1          OSS2          OSS3          PPS2          PPS3
+      0         -3.112593866693     +0.346784     -0.000010     +0.000058     +0.000274     +0.332094     +0.332364
+      1         -2.957727839198     -0.000960     -0.032716     +0.101943     +0.994252     +0.001742     -0.001032
+      2         -2.846101666855     -1.496742     +0.000056     -0.000230     -0.000554     +3.182002     -1.629645
+      3         -2.806977411641     -0.000280     -0.177987     +0.978289     -0.106164     +0.000549     -0.000290
+      4         -2.676009486958     -0.000007     -0.983489     -0.180437     -0.013861     +0.000021     -0.000010
+      5       +286.885830239343   -142.898798     +0.000000     -0.000000     +0.000000     -0.029566   +142.926884
+    ------------------------------------------
+
+    [tag8] Table B: per-state FONs and natural orbitals
+    --------------------------------------------
+      columns = natural orbitals alpha with occupation n_alpha
+      rows = coefficient on each active SCF MO by energy-rank label
+      active SCF MO rows:  a=1A b=2A c=3A d=4A e=5A f=6A
+
+      SSR state 0:
+        n_alpha:        1.999998    1.999901    1.910273    0.089793    0.000033    0.000002
+        MO 1A            -1.0000     +0.0000     +0.0000     +0.0000     +0.0000     -0.0000
+        MO 2A            +0.0000     +1.0000     -0.0000     +0.0000     +0.0000     +0.0000
+        MO 3A            +0.0000     +0.0000     -1.0000     +0.0002     +0.0000     +0.0000
+        MO 4A            +0.0000     +0.0000     -0.0002     -1.0000     +0.0000     +0.0000
+        MO 5A            +0.0000     +0.0000     -0.0000     +0.0000     -1.0000     +0.0000
+        MO 6A            +0.0000     +0.0000     -0.0000     +0.0000     +0.0000     -1.0000
+
+      SSR state 1:
+        n_alpha:        1.998925    1.989456    1.008785    0.991215    0.010544    0.001075
+        MO 1A            -1.0000     +0.0000     -0.0000     +0.0000     -0.0000     -0.0000
+        MO 2A            +0.0000     +1.0000     +0.0000     +0.0000     +0.0000     +0.0000
+        MO 3A            -0.0000     -0.0000     +0.9993     +0.0377     +0.0000     +0.0000
+        MO 4A            +0.0000     -0.0000     +0.0377     -0.9993     -0.0000     -0.0000
+        MO 5A            -0.0000     -0.0000     +0.0000     -0.0000     +1.0000     +0.0000
+        MO 6A            -0.0000     +0.0000     -0.0000     +0.0000     -0.0000     +1.0000
+
+      SSR state 2:
+        n_alpha:        1.999986    1.991756    0.097082    1.908996    0.002168    0.000012
+        MO 1A            +1.0000     +0.0000     +0.0000     +0.0000     +0.0000     +0.0000
+        MO 2A            +0.0000     -1.0000     +0.0000     -0.0000     -0.0000     +0.0000
+        MO 3A            +0.0000     +0.0000     -1.0000     -0.0005     -0.0000     +0.0000
+        MO 4A            +0.0000     -0.0000     -0.0005     +1.0000     +0.0000     +0.0000
+        MO 5A            +0.0000     -0.0000     +0.0000     -0.0000     +1.0000     -0.0000
+        MO 6A            -0.0000     -0.0000     +0.0000     -0.0000     +0.0000     +1.0000
+
+      SSR state 3:
+        n_alpha:        1.968316    1.042944    1.755633    0.244367    0.957056    0.031684
+        MO 1A            -1.0000     +0.0000     +0.0000     -0.0000     -0.0000     -0.0000
+        MO 2A            -0.0000     -1.0000     +0.0000     +0.0000     -0.0008     -0.0000
+        MO 3A            +0.0000     +0.0000     +1.0000     -0.0000     +0.0000     +0.0000
+        MO 4A            +0.0000     +0.0000     -0.0000     -1.0000     -0.0000     +0.0000
+        MO 5A            +0.0000     +0.0008     +0.0000     +0.0000     -1.0000     -0.0000
+        MO 6A            -0.0000     +0.0000     +0.0000     +0.0000     -0.0000     +1.0000
+
+      SSR state 4:
+        n_alpha:        1.032750    1.967295    1.764100    0.235900    0.032705    0.967250
+        MO 1A            -1.0000     +0.0000     +0.0000     +0.0000     +0.0000     -0.0001
+        MO 2A            -0.0000     -1.0000     +0.0000     +0.0000     -0.0000     -0.0000
+        MO 3A            -0.0000     -0.0000     -1.0000     -0.0000     +0.0000     -0.0000
+        MO 4A            +0.0000     +0.0000     +0.0000     -1.0000     +0.0000     +0.0000
+        MO 5A            -0.0000     +0.0000     -0.0000     +0.0000     -1.0000     -0.0000
+        MO 6A            +0.0001     -0.0000     +0.0000     +0.0000     +0.0000     -1.0000
+
+      SSR state 5:
+        n_alpha:        1.907262    0.092918    1.805342    0.194658    1.920530    0.079290
+        MO 1A            -1.0000     +0.0000     +0.0000     +0.0000     +0.0000     -0.0000
+        MO 2A            -0.0000     -1.0000     +0.0000     +0.0000     -0.0000     +0.0000
+        MO 3A            +0.0000     +0.0000     +1.0000     +0.0000     +0.0000     +0.0000
+        MO 4A            +0.0000     +0.0000     -0.0000     +1.0000     +0.0000     +0.0000
+        MO 5A            +0.0000     -0.0000     +0.0000     +0.0000     +1.0000     +0.0000
+        MO 6A            -0.0000     +0.0000     +0.0000     +0.0000     +0.0000     +1.0000
+    --------------------------------------------
+
+    [tag9] Integrity check
+    ---------------
+      state  0: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0000, +2.0000]
+      state  1: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0011, +1.9989]
+      state  2: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0000, +2.0000]
+      state  3: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0317, +1.9683]
+      state  4: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0327, +1.9673]
+      state  5: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0793, +1.9205]
+    ---------------
+  ===================================================================================================================
+  End of 6SI-5SA-REKS(6,6) SSR output.
+  ===================================================================================================================
+
+
+Computation Completed
+
+*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+Module time:
+	user time   =       1.63 seconds =       0.03 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       1.63 seconds =       0.03 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+    gate units: rms == ||g_orb||_F / nmo..................................................PASSED
+    TRAH gate: orbital gradient below D_CONVERGENCE at exit...............................PASSED
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+ Found user provided orbital data. Setting orbital guess to READ 
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              UKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.600000000000     1.007825032230
+         H            0.000000000000     0.000000000000     3.200000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.800000000000     1.007825032230
+         H            0.000000000000     0.000000000000     6.400000000000     1.007825032230
+         H            0.000000000000     0.000000000000     8.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.11880  C =      0.11880 [cm^-1]
+  Rotational constants: A = ************  B =   3561.47093  C =   3561.47093 [MHz]
+  Nuclear repulsion =    2.877401083018125
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 6
+  Nalpha       = 3
+  Nbeta        = 3
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is READ.
+  Energy threshold   = 1.00e-07
+  Density threshold  = 1.00e-05
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 12
+    Number of basis functions: 12
+    Number of Cartesian functions: 12
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             15
+    Spherical Points       =             50
+    Total Points           =           4470
+    Total Blocks           =             52
+    Max Points             =            250
+    Max Functions          =             11
+    Weights Tolerance      =       1.00E-15
+
+   => Loading Basis Set <=
+
+    Name: (6-31G(D) AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.000 GiB; user supplied 0.365 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               373
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):       6.9444
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (6-31G(D) AUX)
+    Blend: CC-PVDZ-JKFIT
+    Number of shells: 54
+    Number of basis functions: 150
+    Number of Cartesian functions: 150
+    Spherical Harmonics?: false
+    Max angular momentum: 2
+
+  Cached 100.0% of DFT collocation blocks in 0.001 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 9.3684059831E-02.
+  Reciprocal condition number of the overlap matrix is 3.5863132529E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Orbitals guess was supplied from a previous computation.
+
+   -------------------------------------------------------
+    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
+   -------------------------------------------------------
+     A         12      12       3       3       3       0
+   -------------------------------------------------------
+    Total      12      12       3       3       3       0
+   -------------------------------------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-UKS iter   0:    -3.10054745222921   -3.10055e+00   1.63949e-03 SHIFT
+   @DF-UKS iter   1:    -3.10122919017631   -6.81738e-04   3.29918e-04 SHIFT
+
+PsiException: Could not converge SCF iterations in 1 iterations.
+
+  Energy and/or wave function did not converge, but proceeding anyway.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Nalpha   =    2.9998075027 ; deviation = -1.925e-04
+      Nbeta    =    2.9998075027 ; deviation = -1.925e-04
+      Ntotal   =    5.9996150053 ; deviation = -3.850e-04 
+
+   @Spin Contamination Metric:  -4.440892099E-16
+   @S^2 Expected:                0.000000000E+00
+   @S^2 Observed:               -4.440892099E-16
+   @S   Expected:                0.000000000E+00
+   @S   Observed:                0.000000000E+00
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Alpha Occupied:                                                       
+
+       1A     -0.434867     2A     -0.389405     3A     -0.317521  
+
+    Alpha Virtual:                                                        
+
+       4A      0.458343     5A      0.567929     6A      0.677086  
+       7A      1.472397     8A      1.473822     9A      1.510491  
+      10A      1.521160    11A      1.541478    12A      1.665967  
+
+    Beta Occupied:                                                        
+
+       1A     -0.434867     2A     -0.389405     3A     -0.317521  
+
+    Beta Virtual:                                                         
+
+       4A      0.458343     5A      0.567929     6A      0.677086  
+       7A      1.472397     8A      1.473822     9A      1.510491  
+      10A      1.521160    11A      1.541478    12A      1.665967  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     3 ]
+    SOCC [     0 ]
+    NA   [     3 ]
+    NB   [     3 ]
+
+  @DF-UKS Final Energy:    -3.10122919017631
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              2.8774010830181251
+    One-Electron Energy =                  -9.0570667575288351
+    Two-Electron Energy =                   3.9402595225805448
+    DFT Exchange-Correlation Energy =      -0.8618230382461490
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -3.1012291901763147
+
+  UHF NO Occupations:
+  HONO-2 :    1  A 2.0000000
+  HONO-1 :    2  A 2.0000000
+  HONO-0 :    3  A 2.0000000
+  LUNO+0 :    4  A 0.0000000
+  LUNO+1 :    5  A 0.0000000
+  LUNO+2 :    6  A 0.0000000
+  LUNO+3 :    7  A 0.0000000
+
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :        -45.3541257           45.3534270           -0.0006987
+ Magnitude           :                                                    0.0006987
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+Module time:
+	user time   =       0.10 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       1.75 seconds =       0.03 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+    E_L |a,b,c,a_,b_,c_| == UKS determinant energy........................................PASSED
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+ Found user provided orbital data. Setting orbital guess to READ 
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              UKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.600000000000     1.007825032230
+         H            0.000000000000     0.000000000000     3.200000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.800000000000     1.007825032230
+         H            0.000000000000     0.000000000000     6.400000000000     1.007825032230
+         H            0.000000000000     0.000000000000     8.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.11880  C =      0.11880 [cm^-1]
+  Rotational constants: A = ************  B =   3561.47093  C =   3561.47093 [MHz]
+  Nuclear repulsion =    2.877401083018125
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 6
+  Nalpha       = 3
+  Nbeta        = 3
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is READ.
+  Energy threshold   = 1.00e-07
+  Density threshold  = 1.00e-05
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 12
+    Number of basis functions: 12
+    Number of Cartesian functions: 12
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             15
+    Spherical Points       =             50
+    Total Points           =           4470
+    Total Blocks           =             52
+    Max Points             =            250
+    Max Functions          =             11
+    Weights Tolerance      =       1.00E-15
+
+   => Loading Basis Set <=
+
+    Name: (6-31G(D) AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.000 GiB; user supplied 0.365 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               373
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):       6.9444
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (6-31G(D) AUX)
+    Blend: CC-PVDZ-JKFIT
+    Number of shells: 54
+    Number of basis functions: 150
+    Number of Cartesian functions: 150
+    Spherical Harmonics?: false
+    Max angular momentum: 2
+
+  Cached 100.0% of DFT collocation blocks in 0.001 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 9.3684059831E-02.
+  Reciprocal condition number of the overlap matrix is 3.5863132529E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Orbitals guess was supplied from a previous computation.
+
+   -------------------------------------------------------
+    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
+   -------------------------------------------------------
+     A         12      12       3       3       3       0
+   -------------------------------------------------------
+    Total      12      12       3       3       3       0
+   -------------------------------------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-UKS iter   0:    -3.00855502599363   -3.00856e+00   3.52015e-03 SHIFT
+   @DF-UKS iter   1:    -3.08996161448180   -8.14066e-02   3.54757e-03 SHIFT
+
+PsiException: Could not converge SCF iterations in 1 iterations.
+
+  Energy and/or wave function did not converge, but proceeding anyway.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Nalpha   =    2.9998097946 ; deviation = -1.902e-04
+      Nbeta    =    2.9998099460 ; deviation = -1.901e-04
+      Ntotal   =    5.9996197407 ; deviation = -3.803e-04 
+
+   @Spin Contamination Metric:   5.268069911E-02
+   @S^2 Expected:                0.000000000E+00
+   @S^2 Observed:                5.268069911E-02
+   @S   Expected:                0.000000000E+00
+   @S   Observed:                0.000000000E+00
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Alpha Occupied:                                                       
+
+       1A     -0.429772     2A     -0.390490     3A     -0.319569  
+
+    Alpha Virtual:                                                        
+
+       4A      0.461712     5A      0.567183     6A      0.681681  
+       7A      1.464469     8A      1.466485     9A      1.518258  
+      10A      1.526448    11A      1.545893    12A      1.671568  
+
+    Beta Occupied:                                                        
+
+       1A     -0.431453     2A     -0.386226     3A     -0.301952  
+
+    Beta Virtual:                                                         
+
+       4A      0.441334     5A      0.566105     6A      0.681914  
+       7A      1.463986     8A      1.465843     9A      1.517885  
+      10A      1.525878    11A      1.546319    12A      1.671487  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     3 ]
+    SOCC [     0 ]
+    NA   [     3 ]
+    NB   [     3 ]
+
+  @DF-UKS Final Energy:    -3.08996161448180
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              2.8774010830181251
+    One-Electron Energy =                  -9.0617691673508496
+    Two-Electron Energy =                   3.9546579179437975
+    DFT Exchange-Correlation Energy =      -0.8602514480928766
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -3.0899616144818038
+
+  UHF NO Occupations:
+  HONO-2 :    1  A 1.9999977
+  HONO-1 :    2  A 1.9881542
+  HONO-0 :    3  A 1.9853300
+  LUNO+0 :    4  A 0.0146700
+  LUNO+1 :    5  A 0.0118458
+  LUNO+2 :    6  A 0.0000023
+  LUNO+3 :    7  A 0.0000000
+
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :        -45.3633374           45.3534270           -0.0099104
+ Magnitude           :                                                    0.0099104
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+Module time:
+	user time   =       0.10 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       1.87 seconds =       0.03 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
+    E_L |a,b,c,a_,b_,d_| == UKS determinant energy........................................PASSED
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+ Found user provided orbital data. Setting orbital guess to READ 
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:11 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              UKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 3:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.600000000000     1.007825032230
+         H            0.000000000000     0.000000000000     3.200000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.800000000000     1.007825032230
+         H            0.000000000000     0.000000000000     6.400000000000     1.007825032230
+         H            0.000000000000     0.000000000000     8.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.11880  C =      0.11880 [cm^-1]
+  Rotational constants: A = ************  B =   3561.47093  C =   3561.47093 [MHz]
+  Nuclear repulsion =    2.877401083018125
+
+  Charge       = 0
+  Multiplicity = 3
+  Electrons    = 6
+  Nalpha       = 4
+  Nbeta        = 2
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is READ.
+  Energy threshold   = 1.00e-07
+  Density threshold  = 1.00e-05
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 12
+    Number of basis functions: 12
+    Number of Cartesian functions: 12
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             15
+    Spherical Points       =             50
+    Total Points           =           4470
+    Total Blocks           =             52
+    Max Points             =            250
+    Max Functions          =             11
+    Weights Tolerance      =       1.00E-15
+
+   => Loading Basis Set <=
+
+    Name: (6-31G(D) AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.000 GiB; user supplied 0.365 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               373
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):       6.9444
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (6-31G(D) AUX)
+    Blend: CC-PVDZ-JKFIT
+    Number of shells: 54
+    Number of basis functions: 150
+    Number of Cartesian functions: 150
+    Spherical Harmonics?: false
+    Max angular momentum: 2
+
+  Cached 100.0% of DFT collocation blocks in 0.001 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 9.3684059831E-02.
+  Reciprocal condition number of the overlap matrix is 3.5863132529E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Orbitals guess was supplied from a previous computation.
+
+   -------------------------------------------------------
+    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
+   -------------------------------------------------------
+     A         12      12       4       2       2       2
+   -------------------------------------------------------
+    Total      12      12       4       2       2       2
+   -------------------------------------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-UKS iter   0:    -3.06114046928705   -3.06114e+00   6.33525e-03 SHIFT
+   @DF-UKS iter   1:    -3.08100883964397   -1.98684e-02   4.09095e-03 SHIFT
+
+PsiException: Could not converge SCF iterations in 1 iterations.
+
+  Energy and/or wave function did not converge, but proceeding anyway.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Nalpha   =    3.9997495192 ; deviation = -2.505e-04
+      Nbeta    =    1.9998728899 ; deviation = -1.271e-04
+      Ntotal   =    5.9996224090 ; deviation = -3.776e-04 
+
+   @Spin Contamination Metric:   3.200057966E-02
+   @S^2 Expected:                2.000000000E+00
+   @S^2 Observed:                2.032000580E+00
+   @S   Expected:                1.000000000E+00
+   @S   Observed:                1.000000000E+00
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Alpha Occupied:                                                       
+
+       1A     -0.468716     2A     -0.430793     3A     -0.382057  
+       4A     -0.283138  
+
+    Alpha Virtual:                                                        
+
+       5A      0.531587     6A      0.640150     7A      1.427381  
+       8A      1.429017     9A      1.492113    10A      1.513911  
+      11A      1.538390    12A      1.653515  
+
+    Beta Occupied:                                                        
+
+       1A     -0.387602     2A     -0.347845  
+
+    Beta Virtual:                                                         
+
+       3A      0.430849     4A      0.524747     5A      0.609647  
+       6A      0.720491     7A      1.520127     8A      1.521515  
+       9A      1.531628    10A      1.537475    11A      1.568467  
+      12A      1.694174  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     2 ]
+    SOCC [     2 ]
+    NA   [     4 ]
+    NB   [     2 ]
+
+  @DF-UKS Final Energy:    -3.08100883964397
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              2.8774010830181251
+    One-Electron Energy =                  -8.9851725587965774
+    Two-Electron Energy =                   3.9098901911504353
+    DFT Exchange-Correlation Energy =      -0.8831275550159557
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -3.0810088396439732
+
+  UHF NO Occupations:
+  HONO-2 :    2  A 1.9911033
+  HONO-1 :    3  A 1.0000000
+  HONO-0 :    4  A 1.0000000
+  LUNO+0 :    5  A 0.0088967
+  LUNO+1 :    6  A 0.0071689
+  LUNO+2 :    7  A 0.0000000
+  LUNO+3 :    8  A 0.0000000
+
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :        -45.3536034           45.3534270           -0.0001764
+ Magnitude           :                                                    0.0001764
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+Module time:
+	user time   =       0.10 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       1.99 seconds =       0.03 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
+    E_L |a,b,c,d,a_,b_| == UKS determinant energy.........................................PASSED
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+ Found user provided orbital data. Setting orbital guess to READ 
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:11 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              UKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.600000000000     1.007825032230
+         H            0.000000000000     0.000000000000     3.200000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.800000000000     1.007825032230
+         H            0.000000000000     0.000000000000     6.400000000000     1.007825032230
+         H            0.000000000000     0.000000000000     8.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.11880  C =      0.11880 [cm^-1]
+  Rotational constants: A = ************  B =   3561.47093  C =   3561.47093 [MHz]
+  Nuclear repulsion =    2.877401083018125
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 6
+  Nalpha       = 3
+  Nbeta        = 3
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is READ.
+  Energy threshold   = 1.00e-07
+  Density threshold  = 1.00e-05
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 12
+    Number of basis functions: 12
+    Number of Cartesian functions: 12
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             15
+    Spherical Points       =             50
+    Total Points           =           4470
+    Total Blocks           =             52
+    Max Points             =            250
+    Max Functions          =             11
+    Weights Tolerance      =       1.00E-15
+
+   => Loading Basis Set <=
+
+    Name: (6-31G(D) AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.000 GiB; user supplied 0.365 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               373
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):       6.9444
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (6-31G(D) AUX)
+    Blend: CC-PVDZ-JKFIT
+    Number of shells: 54
+    Number of basis functions: 150
+    Number of Cartesian functions: 150
+    Spherical Harmonics?: false
+    Max angular momentum: 2
+
+  Cached 100.0% of DFT collocation blocks in 0.001 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 9.3684059831E-02.
+  Reciprocal condition number of the overlap matrix is 3.5863132529E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Orbitals guess was supplied from a previous computation.
+
+   -------------------------------------------------------
+    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
+   -------------------------------------------------------
+     A         12      12       3       3       3       0
+   -------------------------------------------------------
+    Total      12      12       3       3       3       0
+   -------------------------------------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-UKS iter   0:    -2.66504173225547   -2.66504e+00   9.76800e-03 SHIFT
+   @DF-UKS iter   1:    -3.07278617133411   -4.07744e-01   1.06096e-02 SHIFT
+
+PsiException: Could not converge SCF iterations in 1 iterations.
+
+  Energy and/or wave function did not converge, but proceeding anyway.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Nalpha   =    2.9998091015 ; deviation = -1.909e-04
+      Nbeta    =    2.9998091015 ; deviation = -1.909e-04
+      Ntotal   =    5.9996182031 ; deviation = -3.818e-04 
+
+   @Spin Contamination Metric:   0.000000000E+00
+   @S^2 Expected:                0.000000000E+00
+   @S^2 Observed:                0.000000000E+00
+   @S   Expected:                0.000000000E+00
+   @S   Observed:                0.000000000E+00
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Alpha Occupied:                                                       
+
+       1A     -0.417089     2A     -0.391122     3A     -0.295586  
+
+    Alpha Virtual:                                                        
+
+       4A      0.454403     5A      0.559115     6A      0.697520  
+       7A      1.447347     8A      1.449206     9A      1.513991  
+      10A      1.525228    11A      1.588632    12A      1.701125  
+
+    Beta Occupied:                                                        
+
+       1A     -0.417089     2A     -0.391122     3A     -0.295586  
+
+    Beta Virtual:                                                         
+
+       4A      0.454403     5A      0.559115     6A      0.697520  
+       7A      1.447347     8A      1.449206     9A      1.513991  
+      10A      1.525228    11A      1.588632    12A      1.701125  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     3 ]
+    SOCC [     0 ]
+    NA   [     3 ]
+    NB   [     3 ]
+
+  @DF-UKS Final Energy:    -3.07278617133411
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              2.8774010830181251
+    One-Electron Energy =                  -9.0897687804349960
+    Two-Electron Energy =                   4.0027666962292656
+    DFT Exchange-Correlation Energy =      -0.8631851701465001
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -3.0727861713341058
+
+  UHF NO Occupations:
+  HONO-2 :    1  A 2.0000000
+  HONO-1 :    2  A 2.0000000
+  HONO-0 :    3  A 2.0000000
+  LUNO+0 :    4  A 0.0000000
+  LUNO+1 :    5  A 0.0000000
+  LUNO+2 :    6  A 0.0000000
+  LUNO+3 :    7  A 0.0000000
+
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :        -45.3543840           45.3534270           -0.0009570
+ Magnitude           :                                                    0.0009570
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+Module time:
+	user time   =       0.12 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       2.13 seconds =       0.04 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
+    E_L |a,b,e,a_,b_,e_| == UKS determinant energy........................................PASSED
+
+    Psi4 stopped on: Monday, 07 December 2026 03:50PM
+    Psi4 wall time for execution: 0:00:02.18
+
+*** Psi4 exiting successfully. Buy a developer a beer!

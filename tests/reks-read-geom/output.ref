@@ -1,0 +1,2694 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.12a1.dev499 
+
+                         Git: Rev {kk/reks.v22} 2ff3258 dirty
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Monday, 07 December 2026 03:50PM
+
+    Process ID: 10068
+    Host:       constlike
+    PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
+    Memory:     500.0 MiB
+    Threads:    1
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, c̶p̶p̶e̶, d̶d̶x̶,
+                dftd3, d̶f̶t̶d̶4̶, d̶k̶h̶, e̶c̶p̶i̶n̶t̶, e̶i̶n̶s̶u̶m̶s̶, f̶o̶r̶t̶e̶,
+                g̶a̶u̶x̶c̶, g̶c̶p̶, g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶,
+                i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶, i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶,
+                o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, o̶t̶r̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
+                p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶, p̶y̶e̶i̶n̶s̶u̶m̶s̶, qcmanybody, r̶e̶s̶p̶,
+                s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+#! REKS(4,4) READ across geometry at fixed basis (diabatic orbital transport).
+#! Independence principle: a projected READ guess must reproduce the cold (SAD)
+#! energy at the target geometry. Guards proc.py _geometry_follow_projection.
+
+import os
+
+REKS = {
+    "reference": "reks", "scf_type": "pk", "dft_grid_name": "SG1",
+    "reks": [4, 4], "reks_sa_weights": [0.25, 0.25, 0.25, 0.25],
+    "reks_m_fon": 1.99999999, "sa_reks_extra": [[1, 1, 1, 1, 0, 0, 0, 0]],
+    "reks_use_trah": True, "reks_gvb_diis": False,
+    "level_shift": 0.6, "level_shift_cutoff": 0.0, "level_shift_adapt": True,
+    "maxiter": 150, "d_convergence": 6, "e_convergence": 8,
+    "damping_percentage": 0.0, "fail_on_maxiter": False, "reks_report_level": 2,
+}
+
+
+def h4(R):
+    geom = "0 1\n" + "\n".join(f"H 0.0 0.0 {i * R:.6f}" for i in range(4))
+    return psi4.geometry(geom + "\nsymmetry c1\nno_com\nno_reorient\n")
+
+
+def sa_run(R, basis, guess, seed=None):
+    psi4.core.clean()
+    h4(R)
+    opts = dict(REKS)
+    opts["basis"] = basis
+    opts["guess"] = guess
+    psi4.set_options(opts)
+    kwargs = {"return_wfn": True}
+    if seed is not None:
+        kwargs["restart_file"] = seed
+    _, wfn = psi4.energy("bhhlyp", **kwargs)
+    return wfn.energy(), wfn
+
+
+R1, R2 = 2.30, 2.35
+BASIS = "6-31g(d)"
+SEED = os.path.join(os.getcwd(), "seed")
+
+# Seed: cold REKS(4,4) at geometry 1.
+_, seed_wfn = sa_run(R1, BASIS, "sad")
+seed_wfn.to_file(SEED)
+
+# Target geometry 2: cold vs READ (same basis -> diabatic transport).
+E_cold, _ = sa_run(R2, BASIS, "sad")
+E_read, _ = sa_run(R2, BASIS, "read", seed=SEED + ".npy")
+
+compare_values(E_cold, E_read, 7, "REKS(4,4) READ geometry-follow reproduces cold SA energy")  #TEST
+--------------------------------------------------------------------------
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:11 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-4 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                             REKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     2.300000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.600000000000     1.007825032230
+         H            0.000000000000     0.000000000000     6.900000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.22585  C =      0.22585 [cm^-1]
+  Rotational constants: A = ************  B =   6770.93041  C =   6770.93041 [MHz]
+  Nuclear repulsion =    0.997000541842029
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 4
+  Nalpha       = 2
+  Nbeta        = 2
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-08
+  Density threshold  = 1.00e-06
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 8
+    Number of basis functions: 8
+    Number of Cartesian functions: 8
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =          11450
+    Total Blocks           =            136
+    Max Points             =            236
+    Max Functions          =              7
+    Weights Tolerance      =       1.00E-15
+
+   =========================================================================
+
+                                REKS Studio
+
+           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
+             State-Averaged (SA) and State-Interaction (SI)
+
+            Konstantin Komarov, Michael Filatov, Seung Kyu Min
+
+    Ulsan National Institute of Science and Technology (UNIST), South Korea
+   =========================================================================
+
+    REKS Studio Setup
+    -----------------
+      Variant            REKS(4,4)  scheme 0  spin 0  (singlet)
+      Active space       4 electrons in 4 orbitals,  core 0
+      Active MO indices  1A 2A 3A 4A 
+
+    Pairing schemes (GVB(2,2) geminal pairs)
+
+      scheme 0 : (a,d) & (b,c)
+      scheme 1 : (a,c) & (b,d)
+
+        GVB(2,2) wavefunctions for pair (p,q)
+          Singlet closed-shell
+            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
+                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
+            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
+                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
+          Singlet open-shell
+            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
+                         +1/sqrt(2.0) * |q,p_|
+          FON constraint: n_p + n_q = 2.0
+
+    SA pool
+    -------
+
+      K    config weight      definition
+      0    PPS1   0.250000    A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+      1    OSS1   0.250000    A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+      2    OSS2   0.250000    A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+           Extra1 0.250000    A[(core) |a,b,c,d|]
+                  ------------
+                  sum = 1.000000
+
+      E[SA-REKS] = 0.250000 * E(PPS1)
+                 + 0.250000 * E(OSS1)
+                 + 0.250000 * E(OSS2)
+                 + 0.250000 * E(|a,b,c,d|)
+
+    SI pool
+    -------
+
+      cassette  dim  label
+      0         18   18SI-4SA-REKS(4,4)
+
+      K    config     definition
+      0    PPS1       A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+      1    OSS1       A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+      2    OSS2       A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+      3    PPS2       A[(core) Psi_0(a,c) * Psi_0(b,d) ]
+      4    OSS3       A[(core) Psi_1(a,c) * Psi_0(b,d) ]
+      5    OSS4       A[(core) Psi_0(a,c) * Psi_1(b,d) ]
+      6    DES1       A[(core) Psi_2(a,d) * Psi_0(b,c) ]
+      7    DES2       A[(core) Psi_0(a,d) * Psi_2(b,c) ]
+      8    DES3       A[(core) Psi_2(a,c) * Psi_0(b,d) ]
+      9    DES4       A[(core) Psi_0(a,c) * Psi_2(b,d) ]
+      10   OSS_DES1   A[(core) Psi_2(a,d) * Psi_1(b,c) ]
+      11   OSS_DES2   A[(core) Psi_1(a,d) * Psi_2(b,c) ]
+      12   OSS_DES3   A[(core) Psi_2(a,c) * Psi_1(b,d) ]
+      13   OSS_DES4   A[(core) Psi_1(a,c) * Psi_2(b,d) ]
+      14   DDES1      A[(core) Psi_2(a,d) * Psi_2(b,c) ]
+      15   DDES2      A[(core) Psi_2(a,c) * Psi_2(b,d) ]
+      16   DOSS_SPS_0 A[(core) Psi_1(a,d) * Psi_1(b,c) ] <spin-projected>
+      17   DOSS_SPS_1 A[(core) Psi_1(a,c) * Psi_1(b,d) ] <spin-projected>
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   4
+      Number of AO shells:               8
+      Number of primitives:             16
+      Number of atomic orbitals:         8
+      Number of basis functions:         8
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 1332 doubles for integral storage.
+  We computed 565 shell quartets total.
+  Whereas there are 666 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              372
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Cached 100.0% of DFT collocation blocks in 0.002 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 2.2862441384E-01.
+  Reciprocal condition number of the overlap matrix is 1.1742252659E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A          8       8 
+   -------------------------
+    Total       8       8
+   -------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @REKS iter SAD:    -1.65191452100500   -1.65191e+00   0.00000e+00 
+   @REKS iter   1:    -1.80666634785943   -1.54752e-01   1.21781e-02 TRAH/SHIFT
+   @REKS iter   2:    -1.81335534208417   -6.68899e-03   3.80234e-03 TRAH/SHIFT
+   @REKS iter   3:    -1.81574592627384   -2.39058e-03   2.90790e-03 TRAH/SHIFT
+   @REKS iter   4:    -1.82025848829042   -4.51256e-03   1.97383e-03 TRAH/SHIFT
+   @REKS iter   5:    -1.82744117026377   -7.18268e-03   9.48906e-04 TRAH/SHIFT
+   @REKS iter   6:    -1.83300464465539   -5.56347e-03   2.88862e-03 TRAH/SHIFT
+   @REKS iter   7:    -1.83326923881991   -2.64594e-04   9.16733e-04 TRAH/SHIFT
+   @REKS iter   8:    -1.83329304694802   -2.38081e-05   6.06010e-04 TRAH/SHIFT
+   @REKS iter   9:    -1.83331656480126   -2.35179e-05   1.89577e-04 TRAH/SHIFT
+   @REKS iter  10:    -1.83331723660894   -6.71808e-07   2.66720e-05 TRAH/SHIFT
+   @REKS iter  11:    -1.83331725882409   -2.22151e-08   5.61704e-06 TRAH/SHIFT
+   @REKS iter  12:    -1.83331725936341   -5.39324e-10   9.87549e-07 TRAH/SHIFT
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =    4.0000221432 ; deviation = 2.214e-05 
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Core Doubly Occupied (0):                                             
+
+    
+
+    Active Fractionally Occupied (4):                                     
+
+      Geminal Pairs Scheme: (a,d) & (b,c)  =  (1A,4A) & (2A,3A)
+
+       1A   (a) -0.341014    n_a =  1.871259    m_a =  2.000000
+       2A   (b) -0.311030    n_b =  1.543037    m_b =  2.000000
+       3A   (c) -0.288348    n_c =  0.456963    m_c =  0.000000
+       4A   (d) -0.246733    n_d =  0.128741    m_d =  0.000000
+
+    Virtual (4):                                                          
+
+       5A      0.818917     6A      0.829880     7A      0.878408  
+       8A      1.001889  
+
+  @REKS Final Energy:    -1.83331725936341
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              0.9970005418420288
+    One-Electron Energy =                  -4.0193014878697557
+    Two-Electron Energy =                   1.7457683815471161
+    DFT Exchange-Correlation Energy =      -0.5567846948828000
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -1.8333172593634108
+
+   => SA-REKS Energy Decomposition <=
+
+    config         weight       E(config) [Eh]        w * E(config)
+    ---------------------------------------------------------------
+    PPS1         0.250000      -1.911694236308      -0.477923559077
+    OSS1         0.250000      -1.695432377614      -0.423858094403
+    OSS2         0.250000      -1.761339662388      -0.440334915597
+    |a,b,c,d|    0.250000      -1.964802761143      -0.491200690286
+    ---------------------------------------------------------------
+    E[SA-REKS]                                      -1.833317259363
+
+
+  SI Eigenproblem: generalized (S != I), dimension 18
+  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
+  Physical: 16 / 18 states, null-space: 2 (s < sigma)
+  s_min = -3.078242e-16, s_max = 2.000000e+00
+  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
+    E[ 0] =      -2.014529058147   PPS1(+51%) PPS2(+20%) DOSS_SPS_1(+18%)
+    E[ 1] =      -1.965480809669   PPS2(+28%) DOSS_SPS_0(+20%) DES2(+15%) DES3(+11%) DES4( +9%) DDES1( +7%)
+    E[ 2] =      -1.781001372443   OSS2(+89%)
+    E[ 3] =      -1.764141190018   OSS3(+73%) DES1( +6%) OSS_DES3( +6%)
+    E[ 4] =      -1.747083306932   OSS4(+54%) OSS_DES4(+11%) DES2(+10%) OSS_DES3( +7%) DES3( +6%) DES1( +6%)
+    E[ 5] =      -1.731208072480   OSS1(+78%) OSS_DES2(+17%)
+    E[ 6] =      -1.724772805926   DES2(+38%) OSS4(+21%) DES3(+12%) DOSS_SPS_0( +6%) DES4( +6%) DOSS_SPS_1( +5%)
+    E[ 7] =      -1.690102297382   DES1(+51%) DES4(+13%) DES2(+10%) OSS3( +8%) OSS4( +7%)
+    E[ 8] =      -1.656989673368   DES4(+47%) DES3(+45%)
+    E[ 9] =      -1.610442769561   OSS_DES3(+36%) OSS_DES4(+32%) OSS3(+10%) OSS4( +9%)
+    E[10] =      -1.588803711368   OSS_DES2(+67%) OSS_DES1(+20%) OSS1(+13%)
+    E[11] =      -1.517487076885   DOSS_SPS_0(+53%) DDES1(+18%) DOSS_SPS_1( +8%)
+    E[12] =      -1.499154407153   OSS_DES1(+75%) OSS_DES2(+11%) OSS1( +8%) OSS2( +6%)
+    E[13] =      -1.467295780336   OSS_DES3(+24%) OSS_DES4(+23%) DDES2(+21%) DDES1(+17%) DOSS_SPS_1(+13%)
+    E[14] =      -1.427738740227   OSS_DES4(+25%) OSS_DES3(+24%) DOSS_SPS_1(+19%) DDES2(+17%) DDES1( +9%)
+    E[15] =      -1.298136440406   DOSS_SPS_1(+26%) DOSS_SPS_0(+16%) DES1( +9%) DDES1( +9%) DES4( +9%) DES3( +7%) DDES2( +7%)
+    E[16] = 49999999999.999984741211  [null-space]  [c^T S c = -6.10e-17]
+    E[17] = 49999999999.999984741211  [null-space]  [c^T S c = -7.95e-17]
+
+  ==> 18SI-4SA-REKS(4,4) State Properties (K=0) <==
+
+    [tag1] Microstate Energies (sorted by energy)
+    --------------------------------------
+      E[|a,b,c,a_|  ] =      -1.891413745647 Ha
+      E[|a,b,a_,b_| ] =      -1.882481684794 Ha
+      E[|a,b,c,b_|  ] =      -1.846097072883 Ha
+      E[|a,b,d,a_|  ] =      -1.833315750535 Ha
+      E[|a,b,a_,c_| ] =      -1.826376697393 Ha
+      E[|a,b,d,b_|  ] =      -1.810505913144 Ha
+      E[|a,b,c,c_|  ] =      -1.802235213735 Ha
+      E[|a,c,d,a_|  ] =      -1.794632580423 Ha
+      E[|a,b,b_,c_| ] =      -1.785715710831 Ha
+      E[|a,b_,c_,d_|] =      -1.783083686535 Ha
+      E[|a,b,c,d_|  ] =      -1.773268354589 Ha
+      E[|a,c,d,b_|  ] =      -1.772925118361 Ha
+      E[|a,b,a_,d_| ] =      -1.770305760253 Ha
+      E[|a,b,d,c_|  ] =      -1.768409600076 Ha
+      E[|a,c,a_,c_| ] =      -1.765847885662 Ha
+      ... 22 more not shown; needs REKS_REPORT_LEVEL 3
+    --------------------------------------
+
+
+    [tag2] Fractional Occupation Numbers (active orbitals)
+    --------------------------------------------------------------------------
+      Geminal Pairs  Scheme 0: (a,d) & (b,c)
+                     Scheme 1: (a,c) & (b,d)
+    --------------------------------------------------------------------------
+      Orbital                 1A          2A          3A          4A 
+      Energy (Ha)      -0.341014   -0.311030   -0.288348   -0.246733 
+      REKS label               a           b           c           d 
+      n-FON (Scheme0)   1.871259    1.543037    0.456963    0.128741 
+      m-FON (Scheme0)   2.000000    2.000000    0.000000    0.000000 
+      n-FON (Scheme1)   1.775945    1.809926    0.224055    0.190074 
+      m-FON (Scheme1)   1.644470    1.698005    0.355530    0.301995 
+    --------------------------------------------------------------------------
+
+    [tag3] Adiabatic State Energies
+    ------------------------
+      SSR State S0        -2.014529058147 Ha
+      SSR State S1        -1.965480809669 Ha
+      SSR State S2        -1.781001372443 Ha
+      SSR State S3        -1.764141190018 Ha
+      SSR State S4        -1.747083306932 Ha
+      SSR State S5        -1.731208072480 Ha
+      SSR State S6        -1.724772805926 Ha
+      SSR State S7        -1.690102297382 Ha
+      SSR State S8        -1.656989673368 Ha
+      SSR State S9        -1.610442769561 Ha
+      SSR State S10       -1.588803711368 Ha
+      SSR State S11       -1.517487076885 Ha
+      SSR State S12       -1.499154407153 Ha
+      SSR State S13       -1.467295780336 Ha
+      SSR State S14       -1.427738740227 Ha
+      SSR State S15       -1.298136440406 Ha
+
+      Note: 2 of 18 SI configurations linearly dependent (overlap null-space); 2 root(s) removed, 16 physical state(s).
+    ------------------------
+
+    [tag4] Excitation Energies (from S0)
+    -----------------------------
+      S0 -> S1 : Delta E =     0.049048 Ha =     1.334671 eV
+      S0 -> S2 : Delta E =     0.233528 Ha =     6.354612 eV
+      S0 -> S3 : Delta E =     0.250388 Ha =     6.813401 eV
+      S0 -> S4 : Delta E =     0.267446 Ha =     7.277570 eV
+      S0 -> S5 : Delta E =     0.283321 Ha =     7.709557 eV
+      S0 -> S6 : Delta E =     0.289756 Ha =     7.884669 eV
+      S0 -> S7 : Delta E =     0.324427 Ha =     8.828102 eV
+      S0 -> S8 : Delta E =     0.357539 Ha =     9.729142 eV
+      S0 -> S9 : Delta E =     0.404086 Ha =    10.995748 eV
+      S0 -> S10: Delta E =     0.425725 Ha =    11.584577 eV
+      S0 -> S11: Delta E =     0.497042 Ha =    13.525201 eV
+      S0 -> S12: Delta E =     0.515375 Ha =    14.024059 eV
+      S0 -> S13: Delta E =     0.547233 Ha =    14.890976 eV
+      S0 -> S14: Delta E =     0.586790 Ha =    15.967378 eV
+      S0 -> S15: Delta E =     0.716393 Ha =    19.494036 eV
+    -----------------------------
+
+    [tag5] Transition Dipole Moments (a.u.)
+    --------------------------------
+      Pair                 mu_x         mu_y         mu_z         |mu|
+      S0 -> S1          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S2          0.000000     0.000000    -1.699679     1.699679
+      S0 -> S3          0.000000     0.000000     0.000000     0.000000
+      S0 -> S4          0.000000     0.000000     0.000000     0.000000
+      S0 -> S5          0.000000     0.000000    -0.374759     0.374759
+      S0 -> S6          0.000000     0.000000     0.000000     0.000000
+      S0 -> S7          0.000000     0.000000     0.000000     0.000000
+      S0 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S10         0.000000     0.000000     0.376025     0.376025
+      S0 -> S11         0.000000     0.000000     0.000000     0.000000
+      S0 -> S12         0.000000     0.000000    -0.170329     0.170329
+      S0 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S0 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S0 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S2          0.000000     0.000000    -1.471117     1.471117
+      S1 -> S3          0.000000     0.000000     0.000000     0.000000
+      S1 -> S4          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S5          0.000000     0.000000     0.149130     0.149130
+      S1 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S8          0.000000     0.000000     0.000000     0.000000
+      S1 -> S9          0.000000     0.000000     0.000000     0.000000
+      S1 -> S10         0.000000     0.000000     0.873324     0.873324
+      S1 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S12         0.000000     0.000000     0.232799     0.232799
+      S1 -> S13         0.000000     0.000000     0.000000     0.000000
+      S1 -> S14         0.000000     0.000000     0.000000     0.000000
+      S1 -> S15         0.000000     0.000000     0.000000     0.000000
+      S2 -> S3          0.000000     0.000000     3.977936     3.977936
+      S2 -> S4          0.000000     0.000000    -1.034313     1.034313
+      S2 -> S5          0.000000     0.000000     0.000000     0.000000
+      S2 -> S6          0.000000     0.000000    -5.717773     5.717773
+      S2 -> S7          0.000000     0.000000    -2.567039     2.567039
+      S2 -> S8          0.000000     0.000000     1.304693     1.304693
+      S2 -> S9          0.000000     0.000000     0.828541     0.828541
+      S2 -> S10         0.000000     0.000000    -0.000000     0.000000
+      S2 -> S11         0.000000     0.000000     0.252378     0.252378
+      S2 -> S12         0.000000     0.000000    -0.000000     0.000000
+      S2 -> S13         0.000000     0.000000    -0.084306     0.084306
+      S2 -> S14         0.000000     0.000000    -0.009492     0.009492
+      S2 -> S15         0.000000     0.000000     1.235593     1.235593
+      S3 -> S4          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S5          0.000000     0.000000     3.351934     3.351934
+      S3 -> S6          0.000000     0.000000     0.000000     0.000000
+      S3 -> S7          0.000000     0.000000     0.000000     0.000000
+      S3 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S10         0.000000     0.000000    -0.273312     0.273312
+      S3 -> S11         0.000000     0.000000     0.000000     0.000000
+      S3 -> S12         0.000000     0.000000    -0.265874     0.265874
+      S3 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S3 -> S14         0.000000     0.000000     0.000000     0.000000
+      S3 -> S15         0.000000     0.000000     0.000000     0.000000
+      S4 -> S5          0.000000     0.000000    -4.198874     4.198874
+      S4 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S9          0.000000     0.000000     0.000000     0.000000
+      S4 -> S10         0.000000     0.000000     1.617854     1.617854
+      S4 -> S11         0.000000     0.000000     0.000000     0.000000
+      S4 -> S12         0.000000     0.000000    -0.065268     0.065268
+      S4 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S4 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S4 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S5 -> S6          0.000000     0.000000    -0.688384     0.688384
+      S5 -> S7          0.000000     0.000000    -4.110269     4.110269
+      S5 -> S8          0.000000     0.000000     0.975177     0.975177
+      S5 -> S9          0.000000     0.000000     1.699504     1.699504
+      S5 -> S10         0.000000     0.000000     0.000000     0.000000
+      S5 -> S11         0.000000     0.000000    -1.732850     1.732850
+      S5 -> S12         0.000000     0.000000    -0.000000     0.000000
+      S5 -> S13         0.000000     0.000000     0.312005     0.312005
+      S5 -> S14         0.000000     0.000000     0.538144     0.538144
+      S5 -> S15         0.000000     0.000000     0.993201     0.993201
+      S6 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S6 -> S8          0.000000     0.000000     0.000000     0.000000
+      S6 -> S9          0.000000     0.000000     0.000000     0.000000
+      S6 -> S10         0.000000     0.000000    -1.442326     1.442326
+      S6 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S6 -> S12         0.000000     0.000000     0.807557     0.807557
+      S6 -> S13         0.000000     0.000000     0.000000     0.000000
+      S6 -> S14         0.000000     0.000000     0.000000     0.000000
+      S6 -> S15         0.000000     0.000000     0.000000     0.000000
+      S7 -> S8          0.000000     0.000000     0.000000     0.000000
+      S7 -> S9          0.000000     0.000000     0.000000     0.000000
+      S7 -> S10         0.000000     0.000000     0.649483     0.649483
+      S7 -> S11         0.000000     0.000000     0.000000     0.000000
+      S7 -> S12         0.000000     0.000000    -0.763713     0.763713
+      S7 -> S13         0.000000     0.000000     0.000000     0.000000
+      S7 -> S14         0.000000     0.000000     0.000000     0.000000
+      S7 -> S15         0.000000     0.000000     0.000000     0.000000
+      S8 -> S9          0.000000     0.000000     0.000000     0.000000
+      S8 -> S10         0.000000     0.000000     1.069833     1.069833
+      S8 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S8 -> S12         0.000000     0.000000     0.105733     0.105733
+      S8 -> S13         0.000000     0.000000     0.000000     0.000000
+      S8 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S8 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S10         0.000000     0.000000     7.903297     7.903297
+      S9 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S12         0.000000     0.000000     1.725439     1.725439
+      S9 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S10 -> S11         0.000000     0.000000     1.763232     1.763232
+      S10 -> S12         0.000000     0.000000     0.000000     0.000000
+      S10 -> S13         0.000000     0.000000    -0.333706     0.333706
+      S10 -> S14         0.000000     0.000000    -0.861326     0.861326
+      S10 -> S15         0.000000     0.000000    -4.000039     4.000039
+      S11 -> S12         0.000000     0.000000    -7.372148     7.372148
+      S11 -> S13         0.000000     0.000000     0.000000     0.000000
+      S11 -> S14         0.000000     0.000000     0.000000     0.000000
+      S11 -> S15         0.000000     0.000000     0.000000     0.000000
+      S12 -> S13         0.000000     0.000000    -3.362135     3.362135
+      S12 -> S14         0.000000     0.000000    -1.957727     1.957727
+      S12 -> S15         0.000000     0.000000    -1.568368     1.568368
+      S13 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S13 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S14 -> S15         0.000000     0.000000    -0.000000     0.000000
+    --------------------------------
+
+    [tag6] Oscillator Strengths
+    --------------------
+      Pair                    f      dE (eV)
+      S0 -> S1           0.00000       1.3347
+      S0 -> S2           0.44976       6.3546
+      S0 -> S3           0.00000       6.8134
+      S0 -> S4           0.00000       7.2776
+      S0 -> S5           0.02653       7.7096
+      S0 -> S6           0.00000       7.8847
+      S0 -> S7           0.00000       8.8281
+      S0 -> S8           0.00000       9.7291
+      S0 -> S9           0.00000      10.9957
+      S0 -> S10          0.04013      11.5846
+      S0 -> S11          0.00000      13.5252
+      S0 -> S12          0.00997      14.0241
+      S0 -> S13          0.00000      14.8910
+      S0 -> S14          0.00000      15.9674
+      S0 -> S15          0.00000      19.4940
+      S1 -> S2           0.26616       5.0199
+      S1 -> S3           0.00000       5.4787
+      S1 -> S4           0.00000       5.9429
+      S1 -> S5           0.00347       6.3749
+      S1 -> S6           0.00000       6.5500
+      S1 -> S7           0.00000       7.4934
+      S1 -> S8           0.00000       8.3945
+      S1 -> S9           0.00000       9.6611
+      S1 -> S10          0.19153      10.2499
+      S1 -> S11          0.00000      12.1905
+      S1 -> S12          0.01685      12.6894
+      S1 -> S13          0.00000      13.5563
+      S1 -> S14          0.00000      14.6327
+      S1 -> S15          0.00000      18.1594
+      S2 -> S3           0.17786       0.4588
+      S2 -> S4           0.02419       0.9230
+      S2 -> S5           0.00000       1.3549
+      S2 -> S6           1.22552       1.5301
+      S2 -> S7           0.39933       2.4735
+      S2 -> S8           0.14073       3.3745
+      S2 -> S9           0.07806       4.6411
+      S2 -> S10          0.00000       5.2300
+      S2 -> S11          0.01119       7.1706
+      S2 -> S12          0.00000       7.6694
+      S2 -> S13          0.00149       8.5364
+      S2 -> S14          0.00002       9.6128
+      S2 -> S15          0.49146      13.1394
+      S3 -> S4           0.00000       0.4642
+      S3 -> S5           0.24668       0.8962
+      S3 -> S6           0.00000       1.0713
+      S3 -> S7           0.00000       2.0147
+      S3 -> S8           0.00000       2.9157
+      S3 -> S9           0.00000       4.1823
+      S3 -> S10          0.00873       4.7712
+      S3 -> S11          0.00000       6.7118
+      S3 -> S12          0.01249       7.2107
+      S3 -> S13          0.00000       8.0776
+      S3 -> S14          0.00000       9.1540
+      S3 -> S15          0.00000      12.6806
+      S4 -> S5           0.18659       0.4320
+      S4 -> S6           0.00000       0.6071
+      S4 -> S7           0.00000       1.5505
+      S4 -> S8           0.00000       2.4516
+      S4 -> S9           0.00000       3.7182
+      S4 -> S10          0.27619       4.3070
+      S4 -> S11          0.00000       6.2476
+      S4 -> S12          0.00070       6.7465
+      S4 -> S13          0.00000       7.6134
+      S4 -> S14          0.00000       8.6898
+      S4 -> S15          0.00000      12.2165
+      S5 -> S6           0.00203       0.1751
+      S5 -> S7           0.46297       1.1185
+      S5 -> S8           0.04705       2.0196
+      S5 -> S9           0.23254       3.2862
+      S5 -> S10          0.00000       3.8750
+      S5 -> S11          0.42784       5.8156
+      S5 -> S12          0.00000       6.3145
+      S5 -> S13          0.01713       7.1814
+      S5 -> S14          0.05859       8.2578
+      S5 -> S15          0.28480      11.7845
+      S6 -> S7           0.00000       0.9434
+      S6 -> S8           0.00000       1.8445
+      S6 -> S9           0.00000       3.1111
+      S6 -> S10          0.18857       3.6999
+      S6 -> S11          0.00000       5.6405
+      S6 -> S12          0.09809       6.1394
+      S6 -> S13          0.00000       7.0063
+      S6 -> S14          0.00000       8.0827
+      S6 -> S15          0.00000      11.6094
+      S7 -> S8           0.00000       0.9010
+      S7 -> S9           0.00000       2.1676
+      S7 -> S10          0.02849       2.7565
+      S7 -> S11          0.00000       4.6971
+      S7 -> S12          0.07425       5.1960
+      S7 -> S13          0.00000       6.0629
+      S7 -> S14          0.00000       7.1393
+      S7 -> S15          0.00000      10.6659
+      S8 -> S9           0.00000       1.2666
+      S8 -> S10          0.05203       1.8554
+      S8 -> S11          0.00000       3.7961
+      S8 -> S12          0.00118       4.2949
+      S8 -> S13          0.00000       5.1618
+      S8 -> S14          0.00000       6.2382
+      S8 -> S15          0.00000       9.7649
+      S9 -> S10          0.90108       0.5888
+      S9 -> S11          0.00000       2.5295
+      S9 -> S12          0.22088       3.0283
+      S9 -> S13          0.00000       3.8952
+      S9 -> S14          0.00000       4.9716
+      S9 -> S15          0.00000       8.4983
+      S10 -> S11          0.14782       1.9406
+      S10 -> S12          0.00000       2.4395
+      S10 -> S13          0.00902       3.3064
+      S10 -> S14          0.07966       4.3828
+      S10 -> S15          3.10051       7.9095
+      S11 -> S12          0.66424       0.4989
+      S11 -> S13          0.00000       1.3658
+      S11 -> S14          0.00000       2.4422
+      S11 -> S15          0.00000       5.9688
+      S12 -> S13          0.24009       0.8669
+      S12 -> S14          0.18248       1.9433
+      S12 -> S15          0.32964       5.4700
+      S13 -> S14          0.00000       1.0764
+      S13 -> S15          0.00000       4.6031
+      S14 -> S15          0.00000       3.5267
+    --------------------
+
+
+  ===========================================================================================================================================================================================================================================================================================
+    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  18SI-4SA-REKS(4,4)
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    [tag7] Table A: SI eigenvector composition (full)
+    ------------------------------------------
+      k    E_k (Ha)                      PPS1          OSS1          OSS2          PPS2          OSS3          OSS4          DES1          DES2          DES3          DES4      OSS_DES1      OSS_DES2      OSS_DES3      OSS_DES4         DDES1         DDES2    DOSS_SPS_0    DOSS_SPS_1
+      0         -2.014529058147     -0.583727     -0.000000     -0.000000     -0.317196     -0.104734     +0.087798     +0.172335     +0.246652     -0.061008     -0.045880     +0.000000     +0.000000     +0.028897     -0.025507     +0.119374     -0.115589     +0.008108     +0.419876
+      1         -1.965480809669     +0.051966     -0.000000     -0.000000     -0.453587     +0.154395     -0.156697     -0.156173     -0.348540     +0.351861     +0.312484     +0.000000     +0.000000     -0.016929     +0.015973     -0.230547     +0.232945     +0.446730     -0.023233
+      2         -1.781001372443     -0.000000     +0.107484     +0.945211     +0.000000     +0.000000     -0.000000     +0.000000     +0.000000     +0.000000     -0.000000     -0.220069     -0.215854     -0.000000     +0.000000     +0.000000     -0.000000     +0.000000     +0.000000
+      3         -1.764141190018     -0.002829     -0.000000     -0.000000     +0.083328     +0.852312     +0.168086     +0.218983     +0.090579     +0.126337     -0.046164     +0.000000     +0.000000     -0.247931     +0.136188     +0.032432     -0.090156     +0.046420     +0.194926
+      4         -1.747083306932     +0.019856     +0.000000     +0.000000     -0.025441     -0.014773     +0.736869     -0.266178     +0.301017     +0.231532     +0.086640     +0.000000     -0.000000     +0.267334     -0.331920     -0.115170     +0.064719     +0.119865     -0.054009
+      5         -1.731208072480     -0.000000     -0.884156     +0.209773     +0.000000     -0.000000     -0.000000     -0.000000     +0.000000     +0.000000     +0.000000     +0.064644     +0.412413     +0.000000     -0.000000     -0.000000     +0.000000     +0.000000     +0.000000
+      6         -1.724772805926     -0.019215     -0.000000     +0.000000     -0.127594     +0.159232     +0.461022     +0.003256     -0.539234     -0.282875     -0.195141     -0.000000     +0.000000     -0.066640     -0.013311     +0.088516     +0.067374     -0.254803     -0.228170
+      7         -1.690102297382     +0.170402     -0.000000     +0.000000     +0.037698     -0.279853     +0.266275     +0.664144     -0.361339     +0.036391     +0.318859     +0.000000     +0.000000     +0.047261     -0.039507     +0.044793     -0.066505     +0.054480     +0.204335
+      8         -1.656989673368     -0.035518     +0.000000     -0.000000     +0.018057     +0.128397     +0.042951     -0.146109     +0.154929     -0.669087     +0.686182     -0.000000     +0.000000     -0.058116     +0.059022     -0.023216     +0.034855     +0.080447     -0.029761
+      9         -1.610442769561     -0.064865     +0.000000     +0.000000     -0.047102     -0.310472     +0.295211     -0.024682     +0.178536     +0.168276     +0.031559     -0.000000     +0.000000     -0.602382     +0.564127     +0.074888     +0.101713     +0.109221     -0.189275
+      10        -1.588803711368     +0.000000     +0.359995     +0.042890     +0.000000     +0.000000     -0.000000     +0.000000     -0.000000     -0.000000     -0.000000     -0.443786     +0.819523     +0.000000     -0.000000     -0.000000     -0.000000     -0.000000     +0.000000
+      11        -1.517487076885     -0.133042     +0.000000     +0.000000     +0.131518     +0.021395     -0.025018     +0.249390     +0.057601     -0.160351     -0.200882     +0.000000     +0.000000     +0.024297     -0.207325     +0.358493     +0.040373     +0.728369     -0.276373
+      12        -1.499154407153     -0.000000     -0.277704     -0.246438     +0.000000     +0.000000     -0.000000     +0.000000     +0.000000     -0.000000     -0.000000     -0.866282     -0.334221     +0.000000     -0.000000     +0.000000     -0.000000     +0.000000     -0.000000
+      13        -1.467295780336     +0.050211     -0.000000     -0.000000     +0.002358     +0.045088     +0.054870     -0.031484     +0.001550     +0.066972     +0.047539     -0.000000     -0.000000     +0.491285     +0.481292     +0.305733     +0.350733     +0.008161     +0.357049
+      14        -1.427738740227     +0.084493     -0.000000     -0.000000     -0.009459     -0.063292     -0.048394     -0.090619     -0.012499     +0.069465     +0.087003     -0.000000     -0.000000     -0.492744     -0.504333     +0.214910     +0.319468     -0.105363     +0.431275
+      15        -1.298136440406     -0.203722     -0.000000     +0.000000     -0.194282     +0.124463     -0.134507     +0.308343     +0.201481     +0.266863     +0.299178     -0.000000     -0.000000     +0.090980     -0.133934     +0.285822     +0.249322     -0.394792     -0.511724
+    ------------------------------------------
+
+    [tag8] Table B: per-state FONs and natural orbitals
+    --------------------------------------------
+      columns = natural orbitals alpha with occupation n_alpha
+      rows = coefficient on each active SCF MO by energy-rank label
+      active SCF MO rows:  a=1A b=2A c=3A d=4A
+
+      SSR state 0:
+        n_alpha:        1.564105    1.275472    0.724494    0.435929
+        MO 1A            -0.9870     +0.0000     -0.1605     -0.0000
+        MO 2A            +0.0000     +0.9886     -0.0000     +0.1509
+        MO 3A            -0.1605     +0.0000     +0.9870     +0.0000
+        MO 4A            -0.0000     -0.1509     -0.0000     +0.9886
+
+      SSR state 1:
+        n_alpha:        1.187698    1.106792    0.973921    0.731588
+        MO 1A            -0.9829     -0.0000     +0.1842     -0.0000
+        MO 2A            +0.0000     -0.9978     -0.0000     +0.0661
+        MO 3A            -0.1842     +0.0000     -0.9829     +0.0000
+        MO 4A            -0.0000     +0.0661     +0.0000     +0.9978
+
+      SSR state 2:
+        n_alpha:        1.844935    0.964953    1.035047    0.155065
+        MO 1A            +1.0000     -0.0000     +0.0000     -0.0000
+        MO 2A            -0.0000     -1.0000     -0.0000     -0.0000
+        MO 3A            +0.0000     +0.0000     -1.0000     +0.0000
+        MO 4A            +0.0000     -0.0000     +0.0000     +1.0000
+
+      SSR state 3:
+        n_alpha:        0.626676    1.710776    1.307543    0.355005
+        MO 1A            +0.7852     +0.0000     +0.6192     +0.0000
+        MO 2A            -0.0000     +0.9903     -0.0000     -0.1393
+        MO 3A            -0.6192     -0.0000     +0.7852     +0.0000
+        MO 4A            -0.0000     +0.1393     -0.0000     +0.9903
+
+      SSR state 4:
+        n_alpha:        1.573099    0.712730    0.349883    1.364288
+        MO 1A            +0.9879     +0.0000     +0.1553     -0.0000
+        MO 2A            -0.0000     +0.7118     -0.0000     -0.7023
+        MO 3A            -0.1553     +0.0000     +0.9879     +0.0000
+        MO 4A            -0.0000     -0.7023     +0.0000     -0.7118
+
+      SSR state 5:
+        n_alpha:        1.039830    1.611543    0.388457    0.960170
+        MO 1A            -1.0000     +0.0000     +0.0000     -0.0000
+        MO 2A            +0.0000     +1.0000     +0.0000     +0.0000
+        MO 3A            -0.0000     +0.0000     -1.0000     +0.0000
+        MO 4A            -0.0000     +0.0000     +0.0000     +1.0000
+
+      SSR state 6:
+        n_alpha:        1.424652    1.264833    0.919321    0.391195
+        MO 1A            -0.9215     -0.0000     +0.3884     -0.0000
+        MO 2A            -0.0000     +0.8186     +0.0000     +0.5743
+        MO 3A            +0.3884     -0.0000     +0.9215     +0.0000
+        MO 4A            -0.0000     -0.5743     -0.0000     +0.8186
+
+      SSR state 7:
+        n_alpha:        0.958466    0.954458    0.759889    1.327186
+        MO 1A            -0.9531     -0.0000     +0.3025     -0.0000
+        MO 2A            -0.0000     +0.7723     -0.0000     +0.6353
+        MO 3A            +0.3025     +0.0000     +0.9531     +0.0000
+        MO 4A            +0.0000     -0.6353     +0.0000     +0.7723
+
+      SSR state 8:
+        n_alpha:        1.128479    0.928617    0.880622    1.062282
+        MO 1A            -0.7811     +0.0000     +0.6244     +0.0000
+        MO 2A            +0.0000     +0.7705     -0.0000     +0.6375
+        MO 3A            +0.6244     +0.0000     +0.7811     -0.0000
+        MO 4A            +0.0000     -0.6375     +0.0000     +0.7705
+
+      SSR state 9:
+        n_alpha:        0.482569    0.407076    1.598441    1.511915
+        MO 1A            +0.9656     +0.0000     +0.2601     +0.0000
+        MO 2A            -0.0000     +0.9143     +0.0000     -0.4050
+        MO 3A            -0.2601     -0.0000     +0.9656     +0.0000
+        MO 4A            -0.0000     +0.4050     -0.0000     +0.9143
+
+      SSR state 10:
+        n_alpha:        0.804888    0.458061    1.541939    1.195112
+        MO 1A            +1.0000     -0.0000     +0.0000     +0.0000
+        MO 2A            +0.0000     +1.0000     -0.0000     +0.0000
+        MO 3A            -0.0000     +0.0000     +1.0000     +0.0000
+        MO 4A            +0.0000     -0.0000     +0.0000     -1.0000
+
+      SSR state 11:
+        n_alpha:        0.764748    0.857556    0.966032    1.411665
+        MO 1A            +0.9753     -0.0000     -0.2207     +0.0000
+        MO 2A            +0.0000     +0.8783     +0.0000     +0.4781
+        MO 3A            +0.2207     -0.0000     +0.9753     +0.0000
+        MO 4A            -0.0000     -0.4781     -0.0000     +0.8783
+
+      SSR state 12:
+        n_alpha:        0.310347    0.965442    1.034558    1.689653
+        MO 1A            +1.0000     +0.0000     -0.0000     -0.0000
+        MO 2A            -0.0000     +1.0000     +0.0000     +0.0000
+        MO 3A            -0.0000     +0.0000     -1.0000     -0.0000
+        MO 4A            +0.0000     +0.0000     -0.0000     +1.0000
+
+      SSR state 13:
+        n_alpha:        0.079007    0.090242    1.904691    1.926060
+        MO 1A            +0.8504     +0.0000     +0.5261     -0.0000
+        MO 2A            -0.0000     +0.8532     +0.0000     +0.5216
+        MO 3A            -0.5261     -0.0000     +0.8504     -0.0000
+        MO 4A            +0.0000     -0.5216     +0.0000     +0.8532
+
+      SSR state 14:
+        n_alpha:        0.028808    0.029077    1.971310    1.970805
+        MO 1A            +0.8137     -0.0000     +0.5812     +0.0000
+        MO 2A            +0.0000     +0.8224     +0.0000     -0.5689
+        MO 3A            +0.5812     -0.0000     -0.8137     -0.0000
+        MO 4A            +0.0000     +0.5689     -0.0000     +0.8224
+
+      SSR state 15:
+        n_alpha:        1.004539    1.002411    0.821009    1.172041
+        MO 1A            +0.7460     -0.0000     +0.6659     -0.0000
+        MO 2A            +0.0000     +0.8964     -0.0000     +0.4433
+        MO 3A            -0.6659     +0.0000     +0.7460     +0.0000
+        MO 4A            -0.0000     -0.4433     +0.0000     +0.8964
+    --------------------------------------------
+
+    [tag9] Integrity check
+    ---------------
+      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4359, +1.5641]
+      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7316, +1.1877]
+      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1551, +1.8449]
+      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3550, +1.7108]
+      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3499, +1.5731]
+      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3885, +1.6115]
+      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3912, +1.4247]
+      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7599, +1.3272]
+      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8806, +1.1285]
+      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4071, +1.5984]
+      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4581, +1.5419]
+      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7647, +1.4117]
+      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3103, +1.6897]
+      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0790, +1.9261]
+      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0288, +1.9713]
+      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8210, +1.1720]
+    ---------------
+  ===========================================================================================================================================================================================================================================================================================
+  End of 18SI-4SA-REKS(4,4) SSR output.
+  ===========================================================================================================================================================================================================================================================================================
+
+
+Computation Completed
+
+*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+Module time:
+	user time   =       0.44 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       0.44 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:12 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-4 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                             REKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     2.350000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.700000000000     1.007825032230
+         H            0.000000000000     0.000000000000     7.050000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.21635  C =      0.21635 [cm^-1]
+  Rotational constants: A = ************  B =   6485.87087  C =   6485.87087 [MHz]
+  Nuclear repulsion =    0.975787764356028
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 4
+  Nalpha       = 2
+  Nbeta        = 2
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-08
+  Density threshold  = 1.00e-06
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 8
+    Number of basis functions: 8
+    Number of Cartesian functions: 8
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =          11450
+    Total Blocks           =            136
+    Max Points             =            235
+    Max Functions          =              7
+    Weights Tolerance      =       1.00E-15
+
+   =========================================================================
+
+                                REKS Studio
+
+           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
+             State-Averaged (SA) and State-Interaction (SI)
+
+            Konstantin Komarov, Michael Filatov, Seung Kyu Min
+
+    Ulsan National Institute of Science and Technology (UNIST), South Korea
+   =========================================================================
+
+    REKS Studio Setup
+    -----------------
+      Variant            REKS(4,4)  scheme 0  spin 0  (singlet)
+      Active space       4 electrons in 4 orbitals,  core 0
+      Active MO indices  1A 2A 3A 4A 
+
+    Pairing schemes (GVB(2,2) geminal pairs)
+
+      scheme 0 : (a,d) & (b,c)
+      scheme 1 : (a,c) & (b,d)
+
+        GVB(2,2) wavefunctions for pair (p,q)
+          Singlet closed-shell
+            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
+                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
+            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
+                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
+          Singlet open-shell
+            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
+                         +1/sqrt(2.0) * |q,p_|
+          FON constraint: n_p + n_q = 2.0
+
+    SA pool
+    -------
+
+      K    config weight      definition
+      0    PPS1   0.250000    A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+      1    OSS1   0.250000    A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+      2    OSS2   0.250000    A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+           Extra1 0.250000    A[(core) |a,b,c,d|]
+                  ------------
+                  sum = 1.000000
+
+      E[SA-REKS] = 0.250000 * E(PPS1)
+                 + 0.250000 * E(OSS1)
+                 + 0.250000 * E(OSS2)
+                 + 0.250000 * E(|a,b,c,d|)
+
+    SI pool
+    -------
+
+      cassette  dim  label
+      0         18   18SI-4SA-REKS(4,4)
+
+      K    config     definition
+      0    PPS1       A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+      1    OSS1       A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+      2    OSS2       A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+      3    PPS2       A[(core) Psi_0(a,c) * Psi_0(b,d) ]
+      4    OSS3       A[(core) Psi_1(a,c) * Psi_0(b,d) ]
+      5    OSS4       A[(core) Psi_0(a,c) * Psi_1(b,d) ]
+      6    DES1       A[(core) Psi_2(a,d) * Psi_0(b,c) ]
+      7    DES2       A[(core) Psi_0(a,d) * Psi_2(b,c) ]
+      8    DES3       A[(core) Psi_2(a,c) * Psi_0(b,d) ]
+      9    DES4       A[(core) Psi_0(a,c) * Psi_2(b,d) ]
+      10   OSS_DES1   A[(core) Psi_2(a,d) * Psi_1(b,c) ]
+      11   OSS_DES2   A[(core) Psi_1(a,d) * Psi_2(b,c) ]
+      12   OSS_DES3   A[(core) Psi_2(a,c) * Psi_1(b,d) ]
+      13   OSS_DES4   A[(core) Psi_1(a,c) * Psi_2(b,d) ]
+      14   DDES1      A[(core) Psi_2(a,d) * Psi_2(b,c) ]
+      15   DDES2      A[(core) Psi_2(a,c) * Psi_2(b,d) ]
+      16   DOSS_SPS_0 A[(core) Psi_1(a,d) * Psi_1(b,c) ] <spin-projected>
+      17   DOSS_SPS_1 A[(core) Psi_1(a,c) * Psi_1(b,d) ] <spin-projected>
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   4
+      Number of AO shells:               8
+      Number of primitives:             16
+      Number of atomic orbitals:         8
+      Number of basis functions:         8
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 1332 doubles for integral storage.
+  We computed 545 shell quartets total.
+  Whereas there are 666 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              372
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Cached 100.0% of DFT collocation blocks in 0.002 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 2.3435648657E-01.
+  Reciprocal condition number of the overlap matrix is 1.2183591948E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A          8       8 
+   -------------------------
+    Total       8       8
+   -------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @REKS iter SAD:    -1.64950707235634   -1.64951e+00   0.00000e+00 
+   @REKS iter   1:    -1.80798456401919   -1.58477e-01   1.21293e-02 TRAH/SHIFT
+   @REKS iter   2:    -1.81163906441381   -3.65450e-03   3.76337e-03 TRAH/SHIFT
+   @REKS iter   3:    -1.81389242856077   -2.25336e-03   2.87466e-03 TRAH/SHIFT
+   @REKS iter   4:    -1.81814162298335   -4.24919e-03   1.95116e-03 TRAH/SHIFT
+   @REKS iter   5:    -1.82476072259180   -6.61910e-03   9.91476e-04 TRAH/SHIFT
+   @REKS iter   6:    -1.82927790765083   -4.51719e-03   2.94456e-03 TRAH/SHIFT
+   @REKS iter   7:    -1.82964508616001   -3.67179e-04   9.41094e-04 TRAH/SHIFT
+   @REKS iter   8:    -1.82969456928945   -4.94831e-05   5.72253e-04 TRAH/SHIFT
+   @REKS iter   9:    -1.82971584308449   -2.12738e-05   1.50701e-04 TRAH/SHIFT
+   @REKS iter  10:    -1.82971633114076   -4.88056e-07   2.08328e-05 TRAH/SHIFT
+   @REKS iter  11:    -1.82971634394250   -1.28017e-08   3.92638e-06 TRAH/SHIFT
+   @REKS iter  12:    -1.82971634419124   -2.48738e-10   6.13465e-07 TRAH/SHIFT
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =    3.9999940027 ; deviation = -5.997e-06 
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Core Doubly Occupied (0):                                             
+
+    
+
+    Active Fractionally Occupied (4):                                     
+
+      Geminal Pairs Scheme: (a,d) & (b,c)  =  (1A,4A) & (2A,3A)
+
+       1A   (a) -0.337798    n_a =  1.839504    m_a =  2.000000
+       2A   (b) -0.309170    n_b =  1.522438    m_b =  2.000000
+       3A   (c) -0.289077    n_c =  0.477562    m_c =  0.000000
+       4A   (d) -0.251476    n_d =  0.160496    m_d =  0.000000
+
+    Virtual (4):                                                          
+
+       5A      0.811717     6A      0.826784     7A      0.879805  
+       8A      1.000984  
+
+  @REKS Final Energy:    -1.82971634419124
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              0.9757877643560284
+    One-Electron Energy =                  -3.9750530434240487
+    Two-Electron Energy =                   1.7258069304560988
+    DFT Exchange-Correlation Energy =      -0.5562579955793217
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -1.8297163441912434
+
+   => SA-REKS Energy Decomposition <=
+
+    config         weight       E(config) [Eh]        w * E(config)
+    ---------------------------------------------------------------
+    PPS1         0.250000      -1.905079690593      -0.476269922648
+    OSS1         0.250000      -1.693069784793      -0.423267446198
+    OSS2         0.250000      -1.753975665745      -0.438493916436
+    |a,b,c,d|    0.250000      -1.966740235634      -0.491685058909
+    ---------------------------------------------------------------
+    E[SA-REKS]                                      -1.829716344191
+
+
+  SI Eigenproblem: generalized (S != I), dimension 18
+  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
+  Physical: 16 / 18 states, null-space: 2 (s < sigma)
+  s_min = -8.908357e-17, s_max = 2.000000e+00
+  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
+    E[ 0] =      -2.012489330590   PPS1(+51%) DOSS_SPS_1(+18%) PPS2(+18%)
+    E[ 1] =      -1.966877987442   PPS2(+30%) DOSS_SPS_0(+20%) DES2(+13%) DES3(+10%) DES4( +8%) DDES1( +7%)
+    E[ 2] =      -1.775305781507   OSS2(+88%) OSS_DES2( +6%) OSS_DES1( +5%)
+    E[ 3] =      -1.761652114079   OSS3(+72%) DES1( +7%) OSS_DES3( +7%)
+    E[ 4] =      -1.746435346734   OSS4(+52%) DES2(+12%) OSS_DES4(+11%) OSS_DES3( +7%) DES1( +6%) DES3( +6%)
+    E[ 5] =      -1.730216903455   OSS1(+77%) OSS_DES2(+17%) OSS2( +5%)
+    E[ 6] =      -1.723080547493   DES2(+38%) OSS4(+22%) DES3(+12%) DES4( +6%) DOSS_SPS_0( +6%) DOSS_SPS_1( +5%)
+    E[ 7] =      -1.691700623745   DES1(+50%) DES4(+15%) DES2( +9%) OSS3( +9%) OSS4( +8%)
+    E[ 8] =      -1.659613128792   DES4(+46%) DES3(+45%)
+    E[ 9] =      -1.614641580393   OSS_DES3(+35%) OSS_DES4(+32%) OSS3(+10%) OSS4( +9%)
+    E[10] =      -1.593065942915   OSS_DES2(+64%) OSS_DES1(+23%) OSS1(+13%)
+    E[11] =      -1.517767992816   DOSS_SPS_0(+54%) DDES1(+19%) DOSS_SPS_1( +7%)
+    E[12] =      -1.502499725221   OSS_DES1(+71%) OSS_DES2(+13%) OSS1( +9%) OSS2( +7%)
+    E[13] =      -1.469697544768   OSS_DES3(+23%) OSS_DES4(+22%) DDES2(+22%) DDES1(+16%) DOSS_SPS_1(+15%)
+    E[14] =      -1.429462098652   OSS_DES4(+26%) OSS_DES3(+26%) DOSS_SPS_1(+18%) DDES2(+16%) DDES1( +8%)
+    E[15] =      -1.301153776414   DOSS_SPS_1(+26%) DOSS_SPS_0(+16%) DDES1( +9%) DES1( +8%) DES4( +8%) DDES2( +8%) DES3( +7%)
+    E[16] = 49999999999.999977111816  [null-space]  [c^T S c = 6.82e-17]
+    E[17] = 49999999999.999977111816  [null-space]  [c^T S c = 2.81e-17]
+
+  ==> 18SI-4SA-REKS(4,4) State Properties (K=0) <==
+
+    [tag1] Microstate Energies (sorted by energy)
+    --------------------------------------
+      E[|a,b,c,a_|  ] =      -1.884876341068 Ha
+      E[|a,b,a_,b_| ] =      -1.872924243024 Ha
+      E[|a,b,c,b_|  ] =      -1.841246616561 Ha
+      E[|a,b,d,a_|  ] =      -1.830280064655 Ha
+      E[|a,b,a_,c_| ] =      -1.819425996684 Ha
+      E[|a,b,d,b_|  ] =      -1.809051140182 Ha
+      E[|a,b,c,c_|  ] =      -1.799886516448 Ha
+      E[|a,c,d,a_|  ] =      -1.794298570200 Ha
+      E[|a,b_,c_,d_|] =      -1.784122577090 Ha
+      E[|a,b,b_,c_| ] =      -1.780500252318 Ha
+      E[|a,b,c,d_|  ] =      -1.774071608340 Ha
+      E[|a,c,d,b_|  ] =      -1.773945964438 Ha
+      E[|a,b,d,c_|  ] =      -1.769333397651 Ha
+      E[|a,b,a_,d_| ] =      -1.766833347474 Ha
+      E[|a,c,a_,c_| ] =      -1.761956178014 Ha
+      ... 22 more not shown; needs REKS_REPORT_LEVEL 3
+    --------------------------------------
+
+
+    [tag2] Fractional Occupation Numbers (active orbitals)
+    --------------------------------------------------------------------------
+      Geminal Pairs  Scheme 0: (a,d) & (b,c)
+                     Scheme 1: (a,c) & (b,d)
+    --------------------------------------------------------------------------
+      Orbital                 1A          2A          3A          4A 
+      Energy (Ha)      -0.337798   -0.309170   -0.289077   -0.251476 
+      REKS label               a           b           c           d 
+      n-FON (Scheme0)   1.839504    1.522438    0.477562    0.160496 
+      m-FON (Scheme0)   2.000000    2.000000    0.000000    0.000000 
+      n-FON (Scheme1)   1.752322    1.782336    0.247678    0.217664 
+      m-FON (Scheme1)   1.621569    1.670390    0.378431    0.329610 
+    --------------------------------------------------------------------------
+
+    [tag3] Adiabatic State Energies
+    ------------------------
+      SSR State S0        -2.012489330590 Ha
+      SSR State S1        -1.966877987442 Ha
+      SSR State S2        -1.775305781507 Ha
+      SSR State S3        -1.761652114079 Ha
+      SSR State S4        -1.746435346734 Ha
+      SSR State S5        -1.730216903455 Ha
+      SSR State S6        -1.723080547493 Ha
+      SSR State S7        -1.691700623745 Ha
+      SSR State S8        -1.659613128792 Ha
+      SSR State S9        -1.614641580393 Ha
+      SSR State S10       -1.593065942915 Ha
+      SSR State S11       -1.517767992816 Ha
+      SSR State S12       -1.502499725221 Ha
+      SSR State S13       -1.469697544768 Ha
+      SSR State S14       -1.429462098652 Ha
+      SSR State S15       -1.301153776414 Ha
+
+      Note: 2 of 18 SI configurations linearly dependent (overlap null-space); 2 root(s) removed, 16 physical state(s).
+    ------------------------
+
+    [tag4] Excitation Energies (from S0)
+    -----------------------------
+      S0 -> S1 : Delta E =     0.045611 Ha =     1.241148 eV
+      S0 -> S2 : Delta E =     0.237184 Ha =     6.454093 eV
+      S0 -> S3 : Delta E =     0.250837 Ha =     6.825628 eV
+      S0 -> S4 : Delta E =     0.266054 Ha =     7.239698 eV
+      S0 -> S5 : Delta E =     0.282272 Ha =     7.681024 eV
+      S0 -> S6 : Delta E =     0.289409 Ha =     7.875214 eV
+      S0 -> S7 : Delta E =     0.320789 Ha =     8.729105 eV
+      S0 -> S8 : Delta E =     0.352876 Ha =     9.602251 eV
+      S0 -> S9 : Delta E =     0.397848 Ha =    10.825989 eV
+      S0 -> S10: Delta E =     0.419423 Ha =    11.413092 eV
+      S0 -> S11: Delta E =     0.494721 Ha =    13.462053 eV
+      S0 -> S12: Delta E =     0.509990 Ha =    13.877524 eV
+      S0 -> S13: Delta E =     0.542792 Ha =    14.770117 eV
+      S0 -> S14: Delta E =     0.583027 Ha =    15.864979 eV
+      S0 -> S15: Delta E =     0.711336 Ha =    19.356427 eV
+    -----------------------------
+
+    [tag5] Transition Dipole Moments (a.u.)
+    --------------------------------
+      Pair                 mu_x         mu_y         mu_z         |mu|
+      S0 -> S1          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S2          0.000000     0.000000    -1.610285     1.610285
+      S0 -> S3          0.000000     0.000000     0.000000     0.000000
+      S0 -> S4          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S5          0.000000     0.000000     0.410454     0.410454
+      S0 -> S6          0.000000     0.000000     0.000000     0.000000
+      S0 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S8          0.000000     0.000000     0.000000     0.000000
+      S0 -> S9          0.000000     0.000000     0.000000     0.000000
+      S0 -> S10         0.000000     0.000000     0.359359     0.359359
+      S0 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S0 -> S12         0.000000     0.000000     0.193585     0.193585
+      S0 -> S13         0.000000     0.000000     0.000000     0.000000
+      S0 -> S14         0.000000     0.000000     0.000000     0.000000
+      S0 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S2          0.000000     0.000000    -1.459923     1.459923
+      S1 -> S3          0.000000     0.000000     0.000000     0.000000
+      S1 -> S4          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S5          0.000000     0.000000    -0.067831     0.067831
+      S1 -> S6          0.000000     0.000000     0.000000     0.000000
+      S1 -> S7          0.000000     0.000000     0.000000     0.000000
+      S1 -> S8          0.000000     0.000000     0.000000     0.000000
+      S1 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S10         0.000000     0.000000     0.940381     0.940381
+      S1 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S12         0.000000     0.000000    -0.201213     0.201213
+      S1 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S15         0.000000     0.000000     0.000000     0.000000
+      S2 -> S3          0.000000     0.000000     3.888691     3.888691
+      S2 -> S4          0.000000     0.000000     0.751468     0.751468
+      S2 -> S5          0.000000     0.000000    -0.000000     0.000000
+      S2 -> S6          0.000000     0.000000     5.840570     5.840570
+      S2 -> S7          0.000000     0.000000     2.576877     2.576877
+      S2 -> S8          0.000000     0.000000    -1.443060     1.443060
+      S2 -> S9          0.000000     0.000000    -0.852341     0.852341
+      S2 -> S10         0.000000     0.000000     0.000000     0.000000
+      S2 -> S11         0.000000     0.000000    -0.327819     0.327819
+      S2 -> S12         0.000000     0.000000    -0.000000     0.000000
+      S2 -> S13         0.000000     0.000000     0.065581     0.065581
+      S2 -> S14         0.000000     0.000000    -0.001345     0.001345
+      S2 -> S15         0.000000     0.000000    -1.262601     1.262601
+      S3 -> S4          0.000000     0.000000     0.000000     0.000000
+      S3 -> S5          0.000000     0.000000    -3.477011     3.477011
+      S3 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S8          0.000000     0.000000     0.000000     0.000000
+      S3 -> S9          0.000000     0.000000     0.000000     0.000000
+      S3 -> S10         0.000000     0.000000    -0.347082     0.347082
+      S3 -> S11         0.000000     0.000000     0.000000     0.000000
+      S3 -> S12         0.000000     0.000000     0.259297     0.259297
+      S3 -> S13         0.000000     0.000000     0.000000     0.000000
+      S3 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S3 -> S15         0.000000     0.000000     0.000000     0.000000
+      S4 -> S5          0.000000     0.000000    -4.136764     4.136764
+      S4 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S7          0.000000     0.000000     0.000000     0.000000
+      S4 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S10         0.000000     0.000000    -1.615188     1.615188
+      S4 -> S11         0.000000     0.000000     0.000000     0.000000
+      S4 -> S12         0.000000     0.000000    -0.087507     0.087507
+      S4 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S4 -> S14         0.000000     0.000000     0.000000     0.000000
+      S4 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S5 -> S6          0.000000     0.000000    -0.922765     0.922765
+      S5 -> S7          0.000000     0.000000    -4.395805     4.395805
+      S5 -> S8          0.000000     0.000000     1.211478     1.211478
+      S5 -> S9          0.000000     0.000000     1.877812     1.877812
+      S5 -> S10         0.000000     0.000000    -0.000000     0.000000
+      S5 -> S11         0.000000     0.000000    -1.614239     1.614239
+      S5 -> S12         0.000000     0.000000    -0.000000     0.000000
+      S5 -> S13         0.000000     0.000000     0.370480     0.370480
+      S5 -> S14         0.000000     0.000000     0.548614     0.548614
+      S5 -> S15         0.000000     0.000000     1.050267     1.050267
+      S6 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S6 -> S8          0.000000     0.000000     0.000000     0.000000
+      S6 -> S9          0.000000     0.000000     0.000000     0.000000
+      S6 -> S10         0.000000     0.000000     1.319760     1.319760
+      S6 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S6 -> S12         0.000000     0.000000     0.803156     0.803156
+      S6 -> S13         0.000000     0.000000     0.000000     0.000000
+      S6 -> S14         0.000000     0.000000     0.000000     0.000000
+      S6 -> S15         0.000000     0.000000     0.000000     0.000000
+      S7 -> S8          0.000000     0.000000     0.000000     0.000000
+      S7 -> S9          0.000000     0.000000     0.000000     0.000000
+      S7 -> S10         0.000000     0.000000    -0.783496     0.783496
+      S7 -> S11         0.000000     0.000000     0.000000     0.000000
+      S7 -> S12         0.000000     0.000000    -0.766244     0.766244
+      S7 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S7 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S7 -> S15         0.000000     0.000000     0.000000     0.000000
+      S8 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S8 -> S10         0.000000     0.000000    -1.064027     1.064027
+      S8 -> S11         0.000000     0.000000     0.000000     0.000000
+      S8 -> S12         0.000000     0.000000     0.122686     0.122686
+      S8 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S8 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S8 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S10         0.000000     0.000000    -8.147407     8.147407
+      S9 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S12         0.000000     0.000000     1.594945     1.594945
+      S9 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S10 -> S11         0.000000     0.000000    -1.658980     1.658980
+      S10 -> S12         0.000000     0.000000    -0.000000     0.000000
+      S10 -> S13         0.000000     0.000000     0.523844     0.523844
+      S10 -> S14         0.000000     0.000000     0.928792     0.928792
+      S10 -> S15         0.000000     0.000000     4.074193     4.074193
+      S11 -> S12         0.000000     0.000000    -7.711714     7.711714
+      S11 -> S13         0.000000     0.000000     0.000000     0.000000
+      S11 -> S14         0.000000     0.000000     0.000000     0.000000
+      S11 -> S15         0.000000     0.000000     0.000000     0.000000
+      S12 -> S13         0.000000     0.000000    -3.279433     3.279433
+      S12 -> S14         0.000000     0.000000    -1.753772     1.753772
+      S12 -> S15         0.000000     0.000000    -1.371296     1.371296
+      S13 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S13 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S14 -> S15         0.000000     0.000000    -0.000000     0.000000
+    --------------------------------
+
+    [tag6] Oscillator Strengths
+    --------------------
+      Pair                    f      dE (eV)
+      S0 -> S1           0.00000       1.2411
+      S0 -> S2           0.41001       6.4541
+      S0 -> S3           0.00000       6.8256
+      S0 -> S4           0.00000       7.2397
+      S0 -> S5           0.03170       7.6810
+      S0 -> S6           0.00000       7.8752
+      S0 -> S7           0.00000       8.7291
+      S0 -> S8           0.00000       9.6023
+      S0 -> S9           0.00000      10.8260
+      S0 -> S10          0.03611      11.4131
+      S0 -> S11          0.00000      13.4621
+      S0 -> S12          0.01274      13.8775
+      S0 -> S13          0.00000      14.7701
+      S0 -> S14          0.00000      15.8650
+      S0 -> S15          0.00000      19.3564
+      S1 -> S2           0.27221       5.2129
+      S1 -> S3           0.00000       5.5845
+      S1 -> S4           0.00000       5.9985
+      S1 -> S5           0.00073       6.4399
+      S1 -> S6           0.00000       6.6341
+      S1 -> S7           0.00000       7.4880
+      S1 -> S8           0.00000       8.3611
+      S1 -> S9           0.00000       9.5848
+      S1 -> S10          0.22038      10.1719
+      S1 -> S11          0.00000      12.2209
+      S1 -> S12          0.01253      12.6364
+      S1 -> S13          0.00000      13.5290
+      S1 -> S14          0.00000      14.6238
+      S1 -> S15          0.00000      18.1153
+      S2 -> S3           0.13765       0.3715
+      S2 -> S4           0.01087       0.7856
+      S2 -> S5           0.00000       1.2269
+      S2 -> S6           1.18768       1.4211
+      S2 -> S7           0.37011       2.2750
+      S2 -> S8           0.16061       3.1482
+      S2 -> S9           0.07781       4.3719
+      S2 -> S10          0.00000       4.9590
+      S2 -> S11          0.01845       7.0080
+      S2 -> S12          0.00000       7.4234
+      S2 -> S13          0.00088       8.3160
+      S2 -> S14          0.00000       9.4109
+      S2 -> S15          0.50392      12.9023
+      S3 -> S4           0.00000       0.4141
+      S3 -> S5           0.25336       0.8554
+      S3 -> S6           0.00000       1.0496
+      S3 -> S7           0.00000       1.9035
+      S3 -> S8           0.00000       2.7766
+      S3 -> S9           0.00000       4.0004
+      S3 -> S10          0.01354       4.5875
+      S3 -> S11          0.00000       6.6364
+      S3 -> S12          0.01162       7.0519
+      S3 -> S13          0.00000       7.9445
+      S3 -> S14          0.00000       9.0394
+      S3 -> S15          0.00000      12.5308
+      S4 -> S5           0.18503       0.4413
+      S4 -> S6           0.00000       0.6355
+      S4 -> S7           0.00000       1.4894
+      S4 -> S8           0.00000       2.3626
+      S4 -> S9           0.00000       3.5863
+      S4 -> S10          0.26674       4.1734
+      S4 -> S11          0.00000       6.2224
+      S4 -> S12          0.00125       6.6378
+      S4 -> S13          0.00000       7.5304
+      S4 -> S14          0.00000       8.6253
+      S4 -> S15          0.00000      12.1167
+      S5 -> S6           0.00405       0.1942
+      S5 -> S7           0.49617       1.0481
+      S5 -> S8           0.06908       1.9212
+      S5 -> S9           0.27169       3.1450
+      S5 -> S10          0.00000       3.7321
+      S5 -> S11          0.36906       5.7810
+      S5 -> S12          0.00000       6.1965
+      S5 -> S13          0.02384       7.0891
+      S5 -> S14          0.06035       8.1840
+      S5 -> S15          0.31552      11.6754
+      S6 -> S7           0.00000       0.8539
+      S6 -> S8           0.00000       1.7270
+      S6 -> S9           0.00000       2.9508
+      S6 -> S10          0.15097       3.5379
+      S6 -> S11          0.00000       5.5868
+      S6 -> S12          0.09486       6.0023
+      S6 -> S13          0.00000       6.8949
+      S6 -> S14          0.00000       7.9898
+      S6 -> S15          0.00000      11.4812
+      S7 -> S8           0.00000       0.8731
+      S7 -> S9           0.00000       2.0969
+      S7 -> S10          0.04037       2.6840
+      S7 -> S11          0.00000       4.7329
+      S7 -> S12          0.07406       5.1484
+      S7 -> S13          0.00000       6.0410
+      S7 -> S14          0.00000       7.1359
+      S7 -> S15          0.00000      10.6273
+      S8 -> S9           0.00000       1.2237
+      S8 -> S10          0.05023       1.8108
+      S8 -> S11          0.00000       3.8598
+      S8 -> S12          0.00158       4.2753
+      S8 -> S13          0.00000       5.1679
+      S8 -> S14          0.00000       6.2627
+      S8 -> S15          0.00000       9.7542
+      S9 -> S10          0.95480       0.5871
+      S9 -> S11          0.00000       2.6361
+      S9 -> S12          0.19018       3.0515
+      S9 -> S13          0.00000       3.9441
+      S9 -> S14          0.00000       5.0390
+      S9 -> S15          0.00000       8.5304
+      S10 -> S11          0.13816       2.0490
+      S10 -> S12          0.00000       2.4644
+      S10 -> S13          0.02257       3.3570
+      S10 -> S14          0.09409       4.4519
+      S10 -> S15          3.23031       7.9433
+      S11 -> S12          0.60534       0.4155
+      S11 -> S13          0.00000       1.3081
+      S11 -> S14          0.00000       2.4029
+      S11 -> S15          0.00000       5.8944
+      S12 -> S13          0.23518       0.8926
+      S12 -> S14          0.14976       1.9875
+      S12 -> S15          0.25241       5.4789
+      S13 -> S14          0.00000       1.0949
+      S13 -> S15          0.00000       4.5863
+      S14 -> S15          0.00000       3.4914
+    --------------------
+
+
+  ===========================================================================================================================================================================================================================================================================================
+    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  18SI-4SA-REKS(4,4)
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    [tag7] Table A: SI eigenvector composition (full)
+    ------------------------------------------
+      k    E_k (Ha)                      PPS1          OSS1          OSS2          PPS2          OSS3          OSS4          DES1          DES2          DES3          DES4      OSS_DES1      OSS_DES2      OSS_DES3      OSS_DES4         DDES1         DDES2    DOSS_SPS_0    DOSS_SPS_1
+      0         -2.012489330590     +0.590118     +0.000000     +0.000000     +0.300575     +0.103114     -0.087684     -0.173577     -0.242632     +0.066305     +0.051890     -0.000000     -0.000000     -0.027700     +0.024686     -0.135181     +0.127550     -0.000639     -0.429076
+      1         -1.966877987442     -0.047699     +0.000000     +0.000000     +0.473091     -0.146490     +0.149544     +0.150696     +0.322180     -0.340910     -0.306165     -0.000000     -0.000000     +0.014343     -0.014113     +0.242404     -0.244364     -0.451936     +0.010635
+      2         -1.775305781507     +0.000000     -0.122681     -0.935734     -0.000000     -0.000000     -0.000000     -0.000000     -0.000000     -0.000000     +0.000000     +0.232615     +0.235037     +0.000000     -0.000000     -0.000000     +0.000000     -0.000000     -0.000000
+      3         -1.761652114079     -0.000316     +0.000000     +0.000000     -0.084584     -0.845989     -0.168252     -0.234132     -0.066568     -0.130185     +0.042800     -0.000000     -0.000000     +0.256404     -0.147683     -0.034996     +0.091313     -0.042199     -0.188192
+      4         -1.746435346734     +0.017727     +0.000000     -0.000000     -0.024128     +0.007335     +0.722307     -0.275473     +0.327989     +0.224719     +0.078868     +0.000000     -0.000000     +0.272051     -0.336952     -0.112604     +0.061857     +0.112121     -0.047809
+      5         -1.730216903455     +0.000000     -0.876723     +0.234306     +0.000000     -0.000000     -0.000000     -0.000000     +0.000000     +0.000000     +0.000000     +0.060073     +0.415750     +0.000000     -0.000000     -0.000000     -0.000000     +0.000000     +0.000000
+      6         -1.723080547493     -0.021936     -0.000000     +0.000000     -0.129108     +0.151994     +0.470920     -0.007919     -0.533142     -0.284449     -0.190362     +0.000000     +0.000000     -0.061095     -0.017929     +0.081419     +0.072975     -0.235481     -0.224866
+      7         -1.691700623745     +0.160359     -0.000000     +0.000000     +0.032837     -0.293348     +0.284294     +0.655894     -0.354136     +0.026468     +0.337624     +0.000000     +0.000000     +0.054541     -0.048523     +0.037905     -0.055919     +0.057475     +0.176084
+      8         -1.659613128792     -0.036270     +0.000000     -0.000000     +0.016374     +0.136419     +0.032281     -0.159759     +0.168262     -0.668401     +0.679877     +0.000000     -0.000000     -0.065152     +0.065222     -0.022322     +0.030718     +0.071147     -0.026087
+      9         -1.614641580393     -0.063524     +0.000000     -0.000000     -0.051113     -0.319908     +0.303838     -0.043846     +0.184590     +0.170605     +0.027450     -0.000000     +0.000000     -0.595403     +0.564139     +0.067425     +0.102173     +0.097499     -0.180397
+      10        -1.593065942915     -0.000000     -0.355267     -0.034240     -0.000000     -0.000000     +0.000000     +0.000000     +0.000000     +0.000000     +0.000000     +0.482875     -0.799653     -0.000000     +0.000000     +0.000000     +0.000000     +0.000000     -0.000000
+      11        -1.517767992816     -0.141794     +0.000000     +0.000000     +0.138199     +0.019755     -0.022539     +0.232833     +0.064075     -0.150712     -0.185072     +0.000000     +0.000000     +0.017194     -0.191085     +0.374657     +0.050753     +0.733073     -0.263702
+      12        -1.502499725221     -0.000000     -0.300152     -0.261402     +0.000000     -0.000000     +0.000000     +0.000000     +0.000000     -0.000000     -0.000000     -0.842089     -0.363957     +0.000000     -0.000000     +0.000000     -0.000000     +0.000000     -0.000000
+      13        -1.469697544768     +0.058419     -0.000000     -0.000000     -0.001678     +0.041783     +0.053640     -0.036841     -0.001450     +0.071111     +0.054582     -0.000000     -0.000000     +0.478042     +0.470659     +0.300782     +0.359508     -0.009834     +0.381820
+      14        -1.429462098652     +0.088668     +0.000000     +0.000000     -0.013327     -0.064082     -0.048469     -0.086545     -0.013712     +0.069739     +0.085825     -0.000000     -0.000000     -0.507652     -0.514480     +0.199456     +0.310885     -0.114101     +0.428063
+      15        -1.301153776414     -0.216270     +0.000000     -0.000000     -0.206114     +0.125727     -0.135017     +0.291831     +0.196107     +0.259882     +0.288828     -0.000000     +0.000000     +0.085351     -0.126247     +0.293019     +0.260449     -0.396947     -0.514511
+    ------------------------------------------
+
+    [tag8] Table B: per-state FONs and natural orbitals
+    --------------------------------------------
+      columns = natural orbitals alpha with occupation n_alpha
+      rows = coefficient on each active SCF MO by energy-rank label
+      active SCF MO rows:  a=1A b=2A c=3A d=4A
+
+      SSR state 0:
+        n_alpha:        1.523418    1.251041    0.748839    0.476703
+        MO 1A            -0.9859     -0.0000     +0.1675     -0.0000
+        MO 2A            +0.0000     -0.9874     +0.0000     +0.1583
+        MO 3A            -0.1675     -0.0000     -0.9859     +0.0000
+        MO 4A            -0.0000     +0.1583     +0.0000     +0.9874
+
+      SSR state 1:
+        n_alpha:        1.174256    1.113865    0.959246    0.752633
+        MO 1A            -0.9886     +0.0000     +0.1504     -0.0000
+        MO 2A            +0.0000     -0.9985     +0.0000     +0.0549
+        MO 3A            -0.1504     -0.0000     -0.9886     +0.0000
+        MO 4A            -0.0000     +0.0549     +0.0000     +0.9985
+
+      SSR state 2:
+        n_alpha:        1.821426    0.959800    1.040200    0.178574
+        MO 1A            +1.0000     -0.0000     -0.0000     -0.0000
+        MO 2A            -0.0000     -1.0000     +0.0000     -0.0000
+        MO 3A            +0.0000     +0.0000     +1.0000     +0.0000
+        MO 4A            +0.0000     -0.0000     -0.0000     +1.0000
+
+      SSR state 3:
+        n_alpha:        0.615800    1.707207    1.303792    0.373202
+        MO 1A            -0.7896     +0.0000     -0.6136     +0.0000
+        MO 2A            +0.0000     +0.9901     +0.0000     -0.1406
+        MO 3A            +0.6136     -0.0000     -0.7896     -0.0000
+        MO 4A            +0.0000     +0.1406     +0.0000     +0.9901
+
+      SSR state 4:
+        n_alpha:        1.553380    0.723531    0.377604    1.345484
+        MO 1A            +0.9905     -0.0000     +0.1378     +0.0000
+        MO 2A            -0.0000     -0.7260     -0.0000     +0.6877
+        MO 3A            -0.1378     -0.0000     +0.9905     -0.0000
+        MO 4A            -0.0000     +0.6877     +0.0000     +0.7260
+
+      SSR state 5:
+        n_alpha:        1.051294    1.595692    0.404308    0.948706
+        MO 1A            +1.0000     +0.0000     +0.0000     -0.0000
+        MO 2A            -0.0000     +1.0000     +0.0000     -0.0000
+        MO 3A            +0.0000     +0.0000     -1.0000     +0.0000
+        MO 4A            +0.0000     +0.0000     +0.0000     +1.0000
+
+      SSR state 6:
+        n_alpha:        1.410062    1.286981    0.909194    0.393763
+        MO 1A            +0.9225     +0.0000     -0.3859     -0.0000
+        MO 2A            +0.0000     +0.8105     -0.0000     +0.5857
+        MO 3A            -0.3859     -0.0000     -0.9225     -0.0000
+        MO 4A            +0.0000     -0.5857     -0.0000     +0.8105
+
+      SSR state 7:
+        n_alpha:        0.996213    0.909702    0.750544    1.343540
+        MO 1A            -0.9634     -0.0000     +0.2681     -0.0000
+        MO 2A            -0.0000     +0.7521     +0.0000     +0.6590
+        MO 3A            +0.2681     +0.0000     +0.9634     +0.0000
+        MO 4A            +0.0000     -0.6590     +0.0000     +0.7521
+
+      SSR state 8:
+        n_alpha:        1.136255    0.940283    0.874344    1.049118
+        MO 1A            -0.7561     -0.0000     +0.6545     +0.0000
+        MO 2A            -0.0000     +0.7180     +0.0000     +0.6961
+        MO 3A            +0.6545     +0.0000     +0.7561     -0.0000
+        MO 4A            +0.0000     -0.6961     +0.0000     +0.7180
+
+      SSR state 9:
+        n_alpha:        0.498309    0.413255    1.586907    1.501529
+        MO 1A            +0.9700     +0.0000     +0.2432     +0.0000
+        MO 2A            -0.0000     +0.9190     +0.0000     -0.3942
+        MO 3A            -0.2432     -0.0000     +0.9700     +0.0000
+        MO 4A            -0.0000     +0.3942     -0.0000     +0.9190
+
+      SSR state 10:
+        n_alpha:        0.767999    0.486851    1.513149    1.232001
+        MO 1A            -1.0000     +0.0000     +0.0000     +0.0000
+        MO 2A            -0.0000     -1.0000     -0.0000     +0.0000
+        MO 3A            +0.0000     -0.0000     +1.0000     +0.0000
+        MO 4A            -0.0000     +0.0000     +0.0000     -1.0000
+
+      SSR state 11:
+        n_alpha:        0.762477    0.863180    0.988094    1.386249
+        MO 1A            +0.9791     -0.0000     -0.2033     +0.0000
+        MO 2A            +0.0000     +0.8887     +0.0000     +0.4584
+        MO 3A            +0.2033     -0.0000     +0.9791     +0.0000
+        MO 4A            -0.0000     -0.4584     -0.0000     +0.8887
+
+      SSR state 12:
+        n_alpha:        0.359280    0.957657    1.042343    1.640720
+        MO 1A            -1.0000     +0.0000     -0.0000     -0.0000
+        MO 2A            +0.0000     +1.0000     -0.0000     +0.0000
+        MO 3A            -0.0000     +0.0000     +1.0000     +0.0000
+        MO 4A            -0.0000     -0.0000     -0.0000     +1.0000
+
+      SSR state 13:
+        n_alpha:        0.070260    0.079679    1.916521    1.933541
+        MO 1A            +0.8416     +0.0000     +0.5402     -0.0000
+        MO 2A            -0.0000     +0.8451     +0.0000     +0.5346
+        MO 3A            -0.5402     -0.0000     +0.8416     -0.0000
+        MO 4A            +0.0000     -0.5346     +0.0000     +0.8451
+
+      SSR state 14:
+        n_alpha:        0.028286    0.028693    1.971848    1.971173
+        MO 1A            +0.8057     -0.0000     +0.5923     +0.0000
+        MO 2A            +0.0000     +0.8123     +0.0000     -0.5832
+        MO 3A            +0.5923     -0.0000     -0.8057     -0.0000
+        MO 4A            +0.0000     +0.5832     -0.0000     +0.8123
+
+      SSR state 15:
+        n_alpha:        1.007660    0.999264    0.836692    1.156384
+        MO 1A            +0.7439     -0.0000     +0.6682     +0.0000
+        MO 2A            +0.0000     +0.8931     +0.0000     +0.4498
+        MO 3A            -0.6682     +0.0000     +0.7439     -0.0000
+        MO 4A            -0.0000     -0.4498     -0.0000     +0.8931
+    --------------------------------------------
+
+    [tag9] Integrity check
+    ---------------
+      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4767, +1.5234]
+      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7526, +1.1743]
+      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1786, +1.8214]
+      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3732, +1.7072]
+      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3776, +1.5534]
+      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4043, +1.5957]
+      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3938, +1.4101]
+      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7505, +1.3435]
+      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8743, +1.1363]
+      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4133, +1.5869]
+      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4869, +1.5131]
+      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7625, +1.3862]
+      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3593, +1.6407]
+      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0703, +1.9335]
+      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0283, +1.9718]
+      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8367, +1.1564]
+    ---------------
+  ===========================================================================================================================================================================================================================================================================================
+  End of 18SI-4SA-REKS(4,4) SSR output.
+  ===========================================================================================================================================================================================================================================================================================
+
+
+Computation Completed
+
+*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+Module time:
+	user time   =       0.43 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.89 seconds =       0.01 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+ Found user provided orbital data. Setting orbital guess to READ 
+ Copying restart file </Users/stan/Codebase/psi4_dir/main/build/tests/reks-read-geom/seed.npy> to </private/tmp/claude-502/psi_scratch/output.default.10068.180.npy> for internal processing
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:12 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-4 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                             REKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     2.350000000000     1.007825032230
+         H            0.000000000000     0.000000000000     4.700000000000     1.007825032230
+         H            0.000000000000     0.000000000000     7.050000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.21635  C =      0.21635 [cm^-1]
+  Rotational constants: A = ************  B =   6485.87087  C =   6485.87087 [MHz]
+  Nuclear repulsion =    0.975787764356028
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 4
+  Nalpha       = 2
+  Nbeta        = 2
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is READ.
+  Energy threshold   = 1.00e-08
+  Density threshold  = 1.00e-06
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G(D)
+    Blend: 6-31G(D)
+    Number of shells: 8
+    Number of basis functions: 8
+    Number of Cartesian functions: 8
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =          11450
+    Total Blocks           =            136
+    Max Points             =            235
+    Max Functions          =              7
+    Weights Tolerance      =       1.00E-15
+
+   =========================================================================
+
+                                REKS Studio
+
+           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
+             State-Averaged (SA) and State-Interaction (SI)
+
+            Konstantin Komarov, Michael Filatov, Seung Kyu Min
+
+    Ulsan National Institute of Science and Technology (UNIST), South Korea
+   =========================================================================
+
+    REKS Studio Setup
+    -----------------
+      Variant            REKS(4,4)  scheme 0  spin 0  (singlet)
+      Active space       4 electrons in 4 orbitals,  core 0
+      Active MO indices  1A 2A 3A 4A 
+
+    Pairing schemes (GVB(2,2) geminal pairs)
+
+      scheme 0 : (a,d) & (b,c)
+      scheme 1 : (a,c) & (b,d)
+
+        GVB(2,2) wavefunctions for pair (p,q)
+          Singlet closed-shell
+            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
+                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
+            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
+                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
+          Singlet open-shell
+            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
+                         +1/sqrt(2.0) * |q,p_|
+          FON constraint: n_p + n_q = 2.0
+
+    SA pool
+    -------
+
+      K    config weight      definition
+      0    PPS1   0.250000    A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+      1    OSS1   0.250000    A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+      2    OSS2   0.250000    A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+           Extra1 0.250000    A[(core) |a,b,c,d|]
+                  ------------
+                  sum = 1.000000
+
+      E[SA-REKS] = 0.250000 * E(PPS1)
+                 + 0.250000 * E(OSS1)
+                 + 0.250000 * E(OSS2)
+                 + 0.250000 * E(|a,b,c,d|)
+
+    SI pool
+    -------
+
+      cassette  dim  label
+      0         18   18SI-4SA-REKS(4,4)
+
+      K    config     definition
+      0    PPS1       A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+      1    OSS1       A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+      2    OSS2       A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+      3    PPS2       A[(core) Psi_0(a,c) * Psi_0(b,d) ]
+      4    OSS3       A[(core) Psi_1(a,c) * Psi_0(b,d) ]
+      5    OSS4       A[(core) Psi_0(a,c) * Psi_1(b,d) ]
+      6    DES1       A[(core) Psi_2(a,d) * Psi_0(b,c) ]
+      7    DES2       A[(core) Psi_0(a,d) * Psi_2(b,c) ]
+      8    DES3       A[(core) Psi_2(a,c) * Psi_0(b,d) ]
+      9    DES4       A[(core) Psi_0(a,c) * Psi_2(b,d) ]
+      10   OSS_DES1   A[(core) Psi_2(a,d) * Psi_1(b,c) ]
+      11   OSS_DES2   A[(core) Psi_1(a,d) * Psi_2(b,c) ]
+      12   OSS_DES3   A[(core) Psi_2(a,c) * Psi_1(b,d) ]
+      13   OSS_DES4   A[(core) Psi_1(a,c) * Psi_2(b,d) ]
+      14   DDES1      A[(core) Psi_2(a,d) * Psi_2(b,c) ]
+      15   DDES2      A[(core) Psi_2(a,c) * Psi_2(b,d) ]
+      16   DOSS_SPS_0 A[(core) Psi_1(a,d) * Psi_1(b,c) ] <spin-projected>
+      17   DOSS_SPS_1 A[(core) Psi_1(a,c) * Psi_1(b,d) ] <spin-projected>
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-4 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10068.180.npy, following orbitals to the new
+  geometry (diabatic transport: fixed MO coefficients + block Lowdin).
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   4
+      Number of AO shells:               8
+      Number of primitives:             16
+      Number of atomic orbitals:         8
+      Number of basis functions:         8
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 1332 doubles for integral storage.
+  We computed 545 shell quartets total.
+  Whereas there are 666 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              372
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Cached 100.0% of DFT collocation blocks in 0.002 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 2.3435648657E-01.
+  Reciprocal condition number of the overlap matrix is 1.2183591948E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+
+  REKS READ: restoring n-FON from saved wavefunction:
+    n[0] = 1.871259136449
+    n[1] = 1.543037440625
+  REKS READ: restoring m-FON from saved wavefunction:
+    m[0] = 1.999999990000
+    m[1] = 1.999999990000
+   -------------------------------------------------------
+    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
+   -------------------------------------------------------
+     A          8       8       0       0       0       0
+   -------------------------------------------------------
+    Total       8       8       2       2       2       0
+   -------------------------------------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @REKS iter   0:    -1.82966442291870   -1.82966e+00   1.29210e-15 SHIFT
+   @REKS iter   1:    -1.82966442291870    0.00000e+00   8.30104e-04 TRAH/SHIFT
+   @REKS iter   2:    -1.82971402345091   -4.96005e-05   4.04293e-04 TRAH/SHIFT
+   @REKS iter   3:    -1.82971543136450   -1.40791e-06   2.67228e-04 TRAH/SHIFT
+   @REKS iter   4:    -1.82971594757954   -5.16215e-07   1.83736e-04 TRAH/SHIFT
+   @REKS iter   5:    -1.82971622949402   -2.81914e-07   1.00694e-04 TRAH/SHIFT
+   @REKS iter   6:    -1.82971632541833   -9.59243e-08   4.07156e-05 TRAH/SHIFT
+   @REKS iter   7:    -1.82971634254861   -1.71303e-08   1.18350e-05 TRAH/SHIFT
+   @REKS iter   8:    -1.82971634411680   -1.56819e-09   2.59918e-06 TRAH/SHIFT
+   @REKS iter   9:    -1.82971634419944   -8.26439e-11   4.86464e-07 TRAH/SHIFT
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =    3.9999940030 ; deviation = -5.997e-06 
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Core Doubly Occupied (0):                                             
+
+    
+
+    Active Fractionally Occupied (4):                                     
+
+      Geminal Pairs Scheme: (a,d) & (b,c)  =  (1A,4A) & (2A,3A)
+
+       1A   (a) -0.337798    n_a =  1.839504    m_a =  2.000000
+       2A   (b) -0.309169    n_b =  1.522436    m_b =  2.000000
+       3A   (c) -0.289076    n_c =  0.477564    m_c =  0.000000
+       4A   (d) -0.251476    n_d =  0.160496    m_d =  0.000000
+
+    Virtual (4):                                                          
+
+       5A      0.811718     6A      0.826784     7A      0.879805  
+       8A      1.000984  
+
+  @REKS Final Energy:    -1.82971634419944
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              0.9757877643560284
+    One-Electron Energy =                  -3.9750541079374537
+    Two-Electron Energy =                   1.7258081918104493
+    DFT Exchange-Correlation Energy =      -0.5562581924284674
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -1.8297163441994431
+
+   => SA-REKS Energy Decomposition <=
+
+    config         weight       E(config) [Eh]        w * E(config)
+    ---------------------------------------------------------------
+    PPS1         0.250000      -1.905079683368      -0.476269920842
+    OSS1         0.250000      -1.693069748753      -0.423267437188
+    OSS2         0.250000      -1.753975614423      -0.438493903606
+    |a,b,c,d|    0.250000      -1.966740330254      -0.491685082564
+    ---------------------------------------------------------------
+    E[SA-REKS]                                      -1.829716344199
+
+
+  SI Eigenproblem: generalized (S != I), dimension 18
+  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
+  Physical: 16 / 18 states, null-space: 2 (s < sigma)
+  s_min = -2.708908e-16, s_max = 2.000000e+00
+  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
+    E[ 0] =      -2.012489362381   PPS1(+51%) DOSS_SPS_1(+18%) PPS2(+18%)
+    E[ 1] =      -1.966878130300   PPS2(+30%) DOSS_SPS_0(+20%) DES2(+13%) DES3(+10%) DES4( +8%) DDES1( +7%)
+    E[ 2] =      -1.775305739525   OSS2(+88%) OSS_DES2( +6%) OSS_DES1( +5%)
+    E[ 3] =      -1.761652007765   OSS3(+72%) DES1( +7%) OSS_DES3( +7%)
+    E[ 4] =      -1.746434682519   OSS4(+52%) DES2(+12%) OSS_DES4(+11%) OSS_DES3( +7%) DES1( +6%) DES3( +6%)
+    E[ 5] =      -1.730216887390   OSS1(+77%) OSS_DES2(+17%) OSS2( +5%)
+    E[ 6] =      -1.723081259025   DES2(+38%) OSS4(+22%) DES3(+12%) DES4( +6%) DOSS_SPS_0( +6%) DOSS_SPS_1( +5%)
+    E[ 7] =      -1.691700052858   DES1(+50%) DES4(+15%) DES2( +9%) OSS3( +9%) OSS4( +8%)
+    E[ 8] =      -1.659613242987   DES4(+46%) DES3(+45%)
+    E[ 9] =      -1.614641910066   OSS_DES3(+35%) OSS_DES4(+32%) OSS3(+10%) OSS4( +9%)
+    E[10] =      -1.593065917308   OSS_DES2(+64%) OSS_DES1(+23%) OSS1(+13%)
+    E[11] =      -1.517767495739   DOSS_SPS_0(+54%) DDES1(+19%) DOSS_SPS_1( +7%)
+    E[12] =      -1.502499646508   OSS_DES1(+71%) OSS_DES2(+13%) OSS1( +9%) OSS2( +7%)
+    E[13] =      -1.469692257196   OSS_DES3(+23%) OSS_DES4(+22%) DDES2(+22%) DDES1(+16%) DOSS_SPS_1(+15%)
+    E[14] =      -1.429467421984   OSS_DES4(+26%) OSS_DES3(+26%) DOSS_SPS_1(+18%) DDES2(+16%) DDES1( +8%)
+    E[15] =      -1.301153675313   DOSS_SPS_1(+26%) DOSS_SPS_0(+16%) DDES1( +9%) DES1( +8%) DES4( +8%) DDES2( +8%) DES3( +7%)
+    E[16] = 50000000000.000000000000  [null-space]  [c^T S c = -2.22e-17]
+    E[17] = 50000000000.000000000000  [null-space]  [c^T S c = -2.47e-17]
+
+  ==> 18SI-4SA-REKS(4,4) State Properties (K=0) <==
+
+    [tag1] Microstate Energies (sorted by energy)
+    --------------------------------------
+      E[|a,b,c,a_|  ] =      -1.884876354602 Ha
+      E[|a,b,a_,b_| ] =      -1.872924215712 Ha
+      E[|a,b,c,b_|  ] =      -1.841246941854 Ha
+      E[|a,b,d,a_|  ] =      -1.830279772058 Ha
+      E[|a,b,a_,c_| ] =      -1.819425977789 Ha
+      E[|a,b,d,b_|  ] =      -1.809051093149 Ha
+      E[|a,b,c,c_|  ] =      -1.799886165735 Ha
+      E[|a,c,d,a_|  ] =      -1.794298963931 Ha
+      E[|a,b_,c_,d_|] =      -1.784122933534 Ha
+      E[|a,b,b_,c_| ] =      -1.780500785290 Ha
+      E[|a,b,c,d_|  ] =      -1.774071250250 Ha
+      E[|a,c,d,b_|  ] =      -1.773945867503 Ha
+      E[|a,b,d,c_|  ] =      -1.769333453108 Ha
+      E[|a,b,a_,d_| ] =      -1.766832754484 Ha
+      E[|a,c,a_,c_| ] =      -1.761956124443 Ha
+      ... 22 more not shown; needs REKS_REPORT_LEVEL 3
+    --------------------------------------
+
+
+    [tag2] Fractional Occupation Numbers (active orbitals)
+    --------------------------------------------------------------------------
+      Geminal Pairs  Scheme 0: (a,d) & (b,c)
+                     Scheme 1: (a,c) & (b,d)
+    --------------------------------------------------------------------------
+      Orbital                 1A          2A          3A          4A 
+      Energy (Ha)      -0.337798   -0.309169   -0.289076   -0.251476 
+      REKS label               a           b           c           d 
+      n-FON (Scheme0)   1.839504    1.522436    0.477564    0.160496 
+      m-FON (Scheme0)   2.000000    2.000000    0.000000    0.000000 
+      n-FON (Scheme1)   1.752323    1.782334    0.247677    0.217666 
+      m-FON (Scheme1)   1.621571    1.670388    0.378429    0.329612 
+    --------------------------------------------------------------------------
+
+    [tag3] Adiabatic State Energies
+    ------------------------
+      SSR State S0        -2.012489362381 Ha
+      SSR State S1        -1.966878130300 Ha
+      SSR State S2        -1.775305739525 Ha
+      SSR State S3        -1.761652007765 Ha
+      SSR State S4        -1.746434682519 Ha
+      SSR State S5        -1.730216887390 Ha
+      SSR State S6        -1.723081259025 Ha
+      SSR State S7        -1.691700052858 Ha
+      SSR State S8        -1.659613242987 Ha
+      SSR State S9        -1.614641910066 Ha
+      SSR State S10       -1.593065917308 Ha
+      SSR State S11       -1.517767495739 Ha
+      SSR State S12       -1.502499646508 Ha
+      SSR State S13       -1.469692257196 Ha
+      SSR State S14       -1.429467421984 Ha
+      SSR State S15       -1.301153675313 Ha
+
+      Note: 2 of 18 SI configurations linearly dependent (overlap null-space); 2 root(s) removed, 16 physical state(s).
+    ------------------------
+
+    [tag4] Excitation Energies (from S0)
+    -----------------------------
+      S0 -> S1 : Delta E =     0.045611 Ha =     1.241145 eV
+      S0 -> S2 : Delta E =     0.237184 Ha =     6.454095 eV
+      S0 -> S3 : Delta E =     0.250837 Ha =     6.825632 eV
+      S0 -> S4 : Delta E =     0.266055 Ha =     7.239717 eV
+      S0 -> S5 : Delta E =     0.282272 Ha =     7.681025 eV
+      S0 -> S6 : Delta E =     0.289408 Ha =     7.875196 eV
+      S0 -> S7 : Delta E =     0.320789 Ha =     8.729122 eV
+      S0 -> S8 : Delta E =     0.352876 Ha =     9.602248 eV
+      S0 -> S9 : Delta E =     0.397847 Ha =    10.825981 eV
+      S0 -> S10: Delta E =     0.419423 Ha =    11.413093 eV
+      S0 -> S11: Delta E =     0.494722 Ha =    13.462068 eV
+      S0 -> S12: Delta E =     0.509990 Ha =    13.877527 eV
+      S0 -> S13: Delta E =     0.542797 Ha =    14.770262 eV
+      S0 -> S14: Delta E =     0.583022 Ha =    15.864835 eV
+      S0 -> S15: Delta E =     0.711336 Ha =    19.356430 eV
+    -----------------------------
+
+    [tag5] Transition Dipole Moments (a.u.)
+    --------------------------------
+      Pair                 mu_x         mu_y         mu_z         |mu|
+      S0 -> S1          0.000000     0.000000     0.000000     0.000000
+      S0 -> S2          0.000000     0.000000     1.610282     1.610282
+      S0 -> S3          0.000000     0.000000     0.000000     0.000000
+      S0 -> S4          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S5          0.000000     0.000000    -0.410456     0.410456
+      S0 -> S6          0.000000     0.000000     0.000000     0.000000
+      S0 -> S7          0.000000     0.000000     0.000000     0.000000
+      S0 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S9          0.000000     0.000000     0.000000     0.000000
+      S0 -> S10         0.000000     0.000000     0.359357     0.359357
+      S0 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S0 -> S12         0.000000     0.000000     0.193585     0.193585
+      S0 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S0 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S0 -> S15         0.000000     0.000000     0.000000     0.000000
+      S1 -> S2          0.000000     0.000000    -1.459923     1.459923
+      S1 -> S3          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S4          0.000000     0.000000     0.000000     0.000000
+      S1 -> S5          0.000000     0.000000    -0.067832     0.067832
+      S1 -> S6          0.000000     0.000000     0.000000     0.000000
+      S1 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S8          0.000000     0.000000     0.000000     0.000000
+      S1 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S10         0.000000     0.000000    -0.940385     0.940385
+      S1 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S12         0.000000     0.000000     0.201214     0.201214
+      S1 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S1 -> S14         0.000000     0.000000     0.000000     0.000000
+      S1 -> S15         0.000000     0.000000     0.000000     0.000000
+      S2 -> S3          0.000000     0.000000    -3.888637     3.888637
+      S2 -> S4          0.000000     0.000000    -0.751260     0.751260
+      S2 -> S5          0.000000     0.000000    -0.000000     0.000000
+      S2 -> S6          0.000000     0.000000    -5.840583     5.840583
+      S2 -> S7          0.000000     0.000000    -2.577064     2.577064
+      S2 -> S8          0.000000     0.000000    -1.442890     1.442890
+      S2 -> S9          0.000000     0.000000    -0.852395     0.852395
+      S2 -> S10         0.000000     0.000000     0.000000     0.000000
+      S2 -> S11         0.000000     0.000000    -0.327817     0.327817
+      S2 -> S12         0.000000     0.000000    -0.000000     0.000000
+      S2 -> S13         0.000000     0.000000     0.065607     0.065607
+      S2 -> S14         0.000000     0.000000    -0.001370     0.001370
+      S2 -> S15         0.000000     0.000000    -1.262596     1.262596
+      S3 -> S4          0.000000     0.000000     0.000000     0.000000
+      S3 -> S5          0.000000     0.000000     3.477216     3.477216
+      S3 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S9          0.000000     0.000000     0.000000     0.000000
+      S3 -> S10         0.000000     0.000000    -0.347195     0.347195
+      S3 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S3 -> S12         0.000000     0.000000     0.259318     0.259318
+      S3 -> S13         0.000000     0.000000     0.000000     0.000000
+      S3 -> S14         0.000000     0.000000     0.000000     0.000000
+      S3 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S4 -> S5          0.000000     0.000000     4.136538     4.136538
+      S4 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S7          0.000000     0.000000     0.000000     0.000000
+      S4 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S10         0.000000     0.000000    -1.615139     1.615139
+      S4 -> S11         0.000000     0.000000    -0.000000     0.000000
+      S4 -> S12         0.000000     0.000000    -0.087540     0.087540
+      S4 -> S13         0.000000     0.000000     0.000000     0.000000
+      S4 -> S14         0.000000     0.000000     0.000000     0.000000
+      S4 -> S15         0.000000     0.000000     0.000000     0.000000
+      S5 -> S6          0.000000     0.000000     0.922729     0.922729
+      S5 -> S7          0.000000     0.000000     4.395931     4.395931
+      S5 -> S8          0.000000     0.000000     1.211157     1.211157
+      S5 -> S9          0.000000     0.000000     1.877862     1.877862
+      S5 -> S10         0.000000     0.000000     0.000000     0.000000
+      S5 -> S11         0.000000     0.000000    -1.614236     1.614236
+      S5 -> S12         0.000000     0.000000     0.000000     0.000000
+      S5 -> S13         0.000000     0.000000     0.370521     0.370521
+      S5 -> S14         0.000000     0.000000     0.548609     0.548609
+      S5 -> S15         0.000000     0.000000     1.050259     1.050259
+      S6 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S6 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S6 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S6 -> S10         0.000000     0.000000     1.319792     1.319792
+      S6 -> S11         0.000000     0.000000     0.000000     0.000000
+      S6 -> S12         0.000000     0.000000     0.803144     0.803144
+      S6 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S6 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S6 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S7 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S7 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S7 -> S10         0.000000     0.000000    -0.783436     0.783436
+      S7 -> S11         0.000000     0.000000     0.000000     0.000000
+      S7 -> S12         0.000000     0.000000    -0.766230     0.766230
+      S7 -> S13         0.000000     0.000000     0.000000     0.000000
+      S7 -> S14         0.000000     0.000000     0.000000     0.000000
+      S7 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S8 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S8 -> S10         0.000000     0.000000     1.063692     1.063692
+      S8 -> S11         0.000000     0.000000     0.000000     0.000000
+      S8 -> S12         0.000000     0.000000    -0.122548     0.122548
+      S8 -> S13         0.000000     0.000000     0.000000     0.000000
+      S8 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S8 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S10         0.000000     0.000000     8.147456     8.147456
+      S9 -> S11         0.000000     0.000000     0.000000     0.000000
+      S9 -> S12         0.000000     0.000000    -1.594938     1.594938
+      S9 -> S13         0.000000     0.000000     0.000000     0.000000
+      S9 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S9 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S10 -> S11         0.000000     0.000000     1.658966     1.658966
+      S10 -> S12         0.000000     0.000000     0.000000     0.000000
+      S10 -> S13         0.000000     0.000000    -0.523929     0.523929
+      S10 -> S14         0.000000     0.000000    -0.928782     0.928782
+      S10 -> S15         0.000000     0.000000    -4.074187     4.074187
+      S11 -> S12         0.000000     0.000000     7.711804     7.711804
+      S11 -> S13         0.000000     0.000000    -0.000000     0.000000
+      S11 -> S14         0.000000     0.000000    -0.000000     0.000000
+      S11 -> S15         0.000000     0.000000     0.000000     0.000000
+      S12 -> S13         0.000000     0.000000     3.279219     3.279219
+      S12 -> S14         0.000000     0.000000     1.753800     1.753800
+      S12 -> S15         0.000000     0.000000     1.371293     1.371293
+      S13 -> S14         0.000000     0.000000     0.000000     0.000000
+      S13 -> S15         0.000000     0.000000    -0.000000     0.000000
+      S14 -> S15         0.000000     0.000000     0.000000     0.000000
+    --------------------------------
+
+    [tag6] Oscillator Strengths
+    --------------------
+      Pair                    f      dE (eV)
+      S0 -> S1           0.00000       1.2411
+      S0 -> S2           0.41001       6.4541
+      S0 -> S3           0.00000       6.8256
+      S0 -> S4           0.00000       7.2397
+      S0 -> S5           0.03170       7.6810
+      S0 -> S6           0.00000       7.8752
+      S0 -> S7           0.00000       8.7291
+      S0 -> S8           0.00000       9.6022
+      S0 -> S9           0.00000      10.8260
+      S0 -> S10          0.03611      11.4131
+      S0 -> S11          0.00000      13.4621
+      S0 -> S12          0.01274      13.8775
+      S0 -> S13          0.00000      14.7703
+      S0 -> S14          0.00000      15.8648
+      S0 -> S15          0.00000      19.3564
+      S1 -> S2           0.27221       5.2130
+      S1 -> S3           0.00000       5.5845
+      S1 -> S4           0.00000       5.9986
+      S1 -> S5           0.00073       6.4399
+      S1 -> S6           0.00000       6.6341
+      S1 -> S7           0.00000       7.4880
+      S1 -> S8           0.00000       8.3611
+      S1 -> S9           0.00000       9.5848
+      S1 -> S10          0.22038      10.1719
+      S1 -> S11          0.00000      12.2209
+      S1 -> S12          0.01253      12.6364
+      S1 -> S13          0.00000      13.5291
+      S1 -> S14          0.00000      14.6237
+      S1 -> S15          0.00000      18.1153
+      S2 -> S3           0.13764       0.3715
+      S2 -> S4           0.01086       0.7856
+      S2 -> S5           0.00000       1.2269
+      S2 -> S6           1.18767       1.4211
+      S2 -> S7           0.37016       2.2750
+      S2 -> S8           0.16058       3.1482
+      S2 -> S9           0.07782       4.3719
+      S2 -> S10          0.00000       4.9590
+      S2 -> S11          0.01845       7.0080
+      S2 -> S12          0.00000       7.4234
+      S2 -> S13          0.00088       8.3162
+      S2 -> S14          0.00000       9.4107
+      S2 -> S15          0.50391      12.9023
+      S3 -> S4           0.00000       0.4141
+      S3 -> S5           0.25339       0.8554
+      S3 -> S6           0.00000       1.0496
+      S3 -> S7           0.00000       1.9035
+      S3 -> S8           0.00000       2.7766
+      S3 -> S9           0.00000       4.0003
+      S3 -> S10          0.01355       4.5875
+      S3 -> S11          0.00000       6.6364
+      S3 -> S12          0.01162       7.0519
+      S3 -> S13          0.00000       7.9446
+      S3 -> S14          0.00000       9.0392
+      S3 -> S15          0.00000      12.5308
+      S4 -> S5           0.18500       0.4413
+      S4 -> S6           0.00000       0.6355
+      S4 -> S7           0.00000       1.4894
+      S4 -> S8           0.00000       2.3625
+      S4 -> S9           0.00000       3.5863
+      S4 -> S10          0.26673       4.1734
+      S4 -> S11          0.00000       6.2224
+      S4 -> S12          0.00125       6.6378
+      S4 -> S13          0.00000       7.5305
+      S4 -> S14          0.00000       8.6251
+      S4 -> S15          0.00000      12.1167
+      S5 -> S6           0.00405       0.1942
+      S5 -> S7           0.49620       1.0481
+      S5 -> S8           0.06905       1.9212
+      S5 -> S9           0.27171       3.1450
+      S5 -> S10          0.00000       3.7321
+      S5 -> S11          0.36906       5.7810
+      S5 -> S12          0.00000       6.1965
+      S5 -> S13          0.02384       7.0892
+      S5 -> S14          0.06034       8.1838
+      S5 -> S15          0.31552      11.6754
+      S6 -> S7           0.00000       0.8539
+      S6 -> S8           0.00000       1.7271
+      S6 -> S9           0.00000       2.9508
+      S6 -> S10          0.15098       3.5379
+      S6 -> S11          0.00000       5.5869
+      S6 -> S12          0.09486       6.0023
+      S6 -> S13          0.00000       6.8951
+      S6 -> S14          0.00000       7.9896
+      S6 -> S15          0.00000      11.4812
+      S7 -> S8           0.00000       0.8731
+      S7 -> S9           0.00000       2.0969
+      S7 -> S10          0.04036       2.6840
+      S7 -> S11          0.00000       4.7329
+      S7 -> S12          0.07405       5.1484
+      S7 -> S13          0.00000       6.0411
+      S7 -> S14          0.00000       7.1357
+      S7 -> S15          0.00000      10.6273
+      S8 -> S9           0.00000       1.2237
+      S8 -> S10          0.05020       1.8108
+      S8 -> S11          0.00000       3.8598
+      S8 -> S12          0.00157       4.2753
+      S8 -> S13          0.00000       5.1680
+      S8 -> S14          0.00000       6.2626
+      S8 -> S15          0.00000       9.7542
+      S9 -> S10          0.95482       0.5871
+      S9 -> S11          0.00000       2.6361
+      S9 -> S12          0.19018       3.0515
+      S9 -> S13          0.00000       3.9443
+      S9 -> S14          0.00000       5.0389
+      S9 -> S15          0.00000       8.5304
+      S10 -> S11          0.13816       2.0490
+      S10 -> S12          0.00000       2.4644
+      S10 -> S13          0.02258       3.3572
+      S10 -> S14          0.09408       4.4517
+      S10 -> S15          3.23030       7.9433
+      S11 -> S12          0.60534       0.4155
+      S11 -> S13          0.00000       1.3082
+      S11 -> S14          0.00000       2.4028
+      S11 -> S15          0.00000       5.8944
+      S12 -> S13          0.23519       0.8927
+      S12 -> S14          0.14976       1.9873
+      S12 -> S15          0.25241       5.4789
+      S13 -> S14          0.00000       1.0946
+      S13 -> S15          0.00000       4.5862
+      S14 -> S15          0.00000       3.4916
+    --------------------
+
+
+  ===========================================================================================================================================================================================================================================================================================
+    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  18SI-4SA-REKS(4,4)
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    [tag7] Table A: SI eigenvector composition (full)
+    ------------------------------------------
+      k    E_k (Ha)                      PPS1          OSS1          OSS2          PPS2          OSS3          OSS4          DES1          DES2          DES3          DES4      OSS_DES1      OSS_DES2      OSS_DES3      OSS_DES4         DDES1         DDES2    DOSS_SPS_0    DOSS_SPS_1
+      0         -2.012489362381     -0.590119     -0.000000     -0.000000     -0.300575     +0.103109     -0.087690     +0.173577     +0.242633     -0.066304     -0.051891     +0.000000     +0.000000     -0.027700     +0.024688     +0.135181     -0.127550     +0.000638     +0.429076
+      1         -1.966878130300     -0.047698     +0.000000     +0.000000     +0.473091     +0.146491     -0.149542     +0.150695     +0.322180     -0.340908     -0.306167     +0.000000     -0.000000     -0.014344     +0.014113     +0.242404     -0.244364     -0.451936     +0.010634
+      2         -1.775305739525     +0.000000     -0.122681     -0.935734     +0.000000     +0.000000     +0.000000     +0.000000     -0.000000     -0.000000     +0.000000     +0.232615     +0.235037     +0.000000     -0.000000     +0.000000     +0.000000     -0.000000     +0.000000
+      3         -1.761652007765     +0.000316     -0.000000     -0.000000     +0.084587     -0.845997     -0.168226     +0.234139     +0.066546     +0.130162     -0.042807     +0.000000     +0.000000     +0.256417     -0.147698     +0.035005     -0.091313     +0.042195     +0.188183
+      4         -1.746434682519     -0.017726     -0.000000     +0.000000     +0.024122     +0.007379     +0.722308     +0.275473     -0.327996     -0.224732     -0.078849     -0.000000     +0.000000     +0.272038     -0.336947     +0.112602     -0.061855     -0.112125     +0.047808
+      5         -1.730216887390     -0.000000     -0.876723     +0.234306     +0.000000     +0.000000     +0.000000     -0.000000     +0.000000     +0.000000     +0.000000     +0.060073     +0.415750     -0.000000     +0.000000     -0.000000     -0.000000     +0.000000     +0.000000
+      6         -1.723081259025     +0.021939     +0.000000     -0.000000     +0.129108     +0.151985     +0.470908     +0.007940     +0.533134     +0.284453     +0.190373     -0.000000     -0.000000     -0.061087     -0.017931     -0.081420     -0.072979     +0.235481     +0.224877
+      7         -1.691700052858     -0.160361     +0.000000     -0.000000     -0.032833     -0.293341     +0.284321     -0.655896     +0.354149     -0.026488     -0.337597     -0.000000     -0.000000     +0.054544     -0.048535     -0.037906     +0.055919     -0.057468     -0.176080
+      8         -1.659613242987     -0.036263     +0.000000     +0.000000     +0.016376     -0.136417     -0.032285     -0.159738     +0.168247     -0.668408     +0.679887     +0.000000     -0.000000     +0.065116     -0.065188     -0.022322     +0.030711     +0.071147     -0.026077
+      9         -1.614641910066     -0.063526     +0.000000     +0.000000     -0.051112     +0.319901     -0.303842     -0.043852     +0.184596     +0.170574     +0.027482     -0.000000     +0.000000     +0.595402     -0.564146     +0.067425     +0.102176     +0.097502     -0.180397
+      10        -1.593065917308     +0.000000     +0.355267     +0.034240     +0.000000     -0.000000     +0.000000     +0.000000     -0.000000     -0.000000     +0.000000     -0.482876     +0.799652     -0.000000     +0.000000     -0.000000     -0.000000     -0.000000     +0.000000
+      11        -1.517767495739     -0.141792     -0.000000     -0.000000     +0.138199     -0.019749     +0.022545     +0.232833     +0.064075     -0.150708     -0.185072     -0.000000     -0.000000     -0.017213     +0.191065     +0.374665     +0.050762     +0.733074     -0.263694
+      12        -1.502499646508     -0.000000     +0.300152     +0.261402     +0.000000     +0.000000     +0.000000     +0.000000     +0.000000     +0.000000     -0.000000     +0.842088     +0.363958     -0.000000     -0.000000     +0.000000     +0.000000     +0.000000     +0.000000
+      13        -1.469692257196     +0.058425     -0.000000     -0.000000     -0.001681     -0.041781     -0.053640     -0.036849     -0.001453     +0.071116     +0.054589     -0.000000     -0.000000     -0.478043     -0.470660     +0.300770     +0.359506     -0.009856     +0.381835
+      14        -1.429467421984     +0.088665     -0.000000     +0.000000     -0.013327     +0.064081     +0.048471     -0.086543     -0.013710     +0.069738     +0.085825     +0.000000     -0.000000     +0.507656     +0.514482     +0.199460     +0.310885     -0.114098     +0.428055
+      15        -1.301153675313     -0.216270     +0.000000     -0.000000     -0.206114     -0.125727     +0.135016     +0.291832     +0.196107     +0.259883     +0.288826     +0.000000     -0.000000     -0.085355     +0.126243     +0.293019     +0.260448     -0.396947     -0.514512
+    ------------------------------------------
+
+    [tag8] Table B: per-state FONs and natural orbitals
+    --------------------------------------------
+      columns = natural orbitals alpha with occupation n_alpha
+      rows = coefficient on each active SCF MO by energy-rank label
+      active SCF MO rows:  a=1A b=2A c=3A d=4A
+
+      SSR state 0:
+        n_alpha:        1.523418    1.251039    0.748840    0.476702
+        MO 1A            -0.9859     -0.0000     -0.1675     -0.0000
+        MO 2A            +0.0000     -0.9874     +0.0000     -0.1583
+        MO 3A            +0.1675     -0.0000     -0.9859     +0.0000
+        MO 4A            -0.0000     -0.1583     +0.0000     +0.9874
+
+      SSR state 1:
+        n_alpha:        1.174259    1.113862    0.959242    0.752636
+        MO 1A            +0.9886     +0.0000     +0.1504     -0.0000
+        MO 2A            +0.0000     -0.9985     +0.0000     -0.0549
+        MO 3A            -0.1504     -0.0000     +0.9886     -0.0000
+        MO 4A            +0.0000     -0.0549     +0.0000     +0.9985
+
+      SSR state 2:
+        n_alpha:        1.821426    0.959800    1.040200    0.178574
+        MO 1A            +1.0000     +0.0000     +0.0000     -0.0000
+        MO 2A            +0.0000     -1.0000     -0.0000     -0.0000
+        MO 3A            -0.0000     +0.0000     -1.0000     +0.0000
+        MO 4A            +0.0000     -0.0000     +0.0000     +1.0000
+
+      SSR state 3:
+        n_alpha:        0.615844    1.707233    1.303735    0.373188
+        MO 1A            -0.7897     +0.0000     +0.6136     +0.0000
+        MO 2A            -0.0000     +0.9901     -0.0000     +0.1406
+        MO 3A            -0.6136     -0.0000     -0.7897     -0.0000
+        MO 4A            +0.0000     -0.1406     -0.0000     +0.9901
+
+      SSR state 4:
+        n_alpha:        1.553363    0.723551    0.377630    1.345457
+        MO 1A            +0.9905     -0.0000     +0.1378     +0.0000
+        MO 2A            +0.0000     +0.7260     -0.0000     -0.6877
+        MO 3A            +0.1378     +0.0000     -0.9905     +0.0000
+        MO 4A            -0.0000     +0.6877     +0.0000     +0.7260
+
+      SSR state 5:
+        n_alpha:        1.051294    1.595692    0.404308    0.948706
+        MO 1A            -1.0000     +0.0000     +0.0000     -0.0000
+        MO 2A            +0.0000     +1.0000     +0.0000     -0.0000
+        MO 3A            -0.0000     +0.0000     -1.0000     -0.0000
+        MO 4A            -0.0000     +0.0000     -0.0000     +1.0000
+
+      SSR state 6:
+        n_alpha:        1.410052    1.286988    0.909194    0.393766
+        MO 1A            +0.9225     -0.0000     +0.3859     -0.0000
+        MO 2A            -0.0000     +0.8105     -0.0000     -0.5857
+        MO 3A            +0.3859     -0.0000     -0.9225     +0.0000
+        MO 4A            +0.0000     +0.5857     +0.0000     +0.8105
+
+      SSR state 7:
+        n_alpha:        0.996222    0.909692    0.750548    1.343539
+        MO 1A            +0.9634     +0.0000     +0.2681     -0.0000
+        MO 2A            -0.0000     +0.7521     -0.0000     -0.6591
+        MO 3A            +0.2681     +0.0000     -0.9634     -0.0000
+        MO 4A            -0.0000     +0.6591     +0.0000     +0.7521
+
+      SSR state 8:
+        n_alpha:        1.136275    0.940285    0.874322    1.049118
+        MO 1A            +0.7561     +0.0000     +0.6545     +0.0000
+        MO 2A            +0.0000     +0.7180     -0.0000     -0.6961
+        MO 3A            +0.6545     +0.0000     -0.7561     +0.0000
+        MO 4A            -0.0000     +0.6961     +0.0000     +0.7180
+
+      SSR state 9:
+        n_alpha:        0.498306    0.413254    1.586915    1.501524
+        MO 1A            +0.9700     -0.0000     -0.2433     +0.0000
+        MO 2A            +0.0000     +0.9190     +0.0000     +0.3942
+        MO 3A            +0.2433     -0.0000     +0.9700     -0.0000
+        MO 4A            -0.0000     -0.3942     +0.0000     +0.9190
+
+      SSR state 10:
+        n_alpha:        0.767999    0.486851    1.513149    1.232001
+        MO 1A            +1.0000     +0.0000     -0.0000     +0.0000
+        MO 2A            -0.0000     +1.0000     -0.0000     -0.0000
+        MO 3A            +0.0000     +0.0000     +1.0000     -0.0000
+        MO 4A            +0.0000     +0.0000     -0.0000     -1.0000
+
+      SSR state 11:
+        n_alpha:        0.762458    0.863194    0.988108    1.386240
+        MO 1A            +0.9791     +0.0000     -0.2034     -0.0000
+        MO 2A            +0.0000     -0.8887     +0.0000     -0.4584
+        MO 3A            -0.2034     -0.0000     -0.9791     +0.0000
+        MO 4A            +0.0000     -0.4584     +0.0000     +0.8887
+
+      SSR state 12:
+        n_alpha:        0.359281    0.957657    1.042343    1.640719
+        MO 1A            +1.0000     +0.0000     +0.0000     +0.0000
+        MO 2A            +0.0000     -1.0000     +0.0000     +0.0000
+        MO 3A            +0.0000     +0.0000     +1.0000     +0.0000
+        MO 4A            -0.0000     -0.0000     -0.0000     +1.0000
+
+      SSR state 13:
+        n_alpha:        0.070247    0.079664    1.916537    1.933552
+        MO 1A            +0.8416     -0.0000     -0.5402     -0.0000
+        MO 2A            +0.0000     +0.8451     +0.0000     -0.5346
+        MO 3A            +0.5402     -0.0000     +0.8416     +0.0000
+        MO 4A            +0.0000     +0.5346     -0.0000     +0.8451
+
+      SSR state 14:
+        n_alpha:        0.028287    0.028694    1.971847    1.971172
+        MO 1A            +0.8057     +0.0000     +0.5923     +0.0000
+        MO 2A            -0.0000     +0.8123     -0.0000     +0.5832
+        MO 3A            -0.5923     -0.0000     +0.8057     +0.0000
+        MO 4A            +0.0000     -0.5832     -0.0000     +0.8123
+
+      SSR state 15:
+        n_alpha:        1.007657    0.999265    0.836694    1.156384
+        MO 1A            -0.7439     +0.0000     -0.6683     +0.0000
+        MO 2A            -0.0000     -0.8931     +0.0000     -0.4498
+        MO 3A            -0.6683     +0.0000     +0.7439     +0.0000
+        MO 4A            -0.0000     -0.4498     +0.0000     +0.8931
+    --------------------------------------------
+
+    [tag9] Integrity check
+    ---------------
+      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4767, +1.5234]
+      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7526, +1.1743]
+      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1786, +1.8214]
+      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3732, +1.7072]
+      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3776, +1.5534]
+      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4043, +1.5957]
+      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3938, +1.4101]
+      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7505, +1.3435]
+      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8743, +1.1363]
+      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4133, +1.5869]
+      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4869, +1.5131]
+      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7625, +1.3862]
+      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3593, +1.6407]
+      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0702, +1.9336]
+      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0283, +1.9718]
+      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8367, +1.1564]
+    ---------------
+  ===========================================================================================================================================================================================================================================================================================
+  End of 18SI-4SA-REKS(4,4) SSR output.
+  ===========================================================================================================================================================================================================================================================================================
+
+
+Computation Completed
+
+*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+Module time:
+	user time   =       0.34 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       1.25 seconds =       0.02 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+    REKS(4,4) READ geometry-follow reproduces cold SA energy..............................PASSED
+
+    Psi4 stopped on: Monday, 07 December 2026 03:50PM
+    Psi4 wall time for execution: 0:00:01.30
+
+*** Psi4 exiting successfully. Buy a developer a beer!

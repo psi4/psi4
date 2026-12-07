@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev437 
+                               Psi4 1.12a1.dev499 
 
-                         Git: Rev {kk/reks.v22} 72b1cd2 dirty
+                         Git: Rev {kk/reks.v22} 2ff3258 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,18 +32,18 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Monday, 05 October 2026 12:18AM
+    Psi4 started on: Monday, 07 December 2026 03:50PM
 
-    Process ID: 35575
-    Host:       constlike.local
+    Process ID: 9993
+    Host:       constlike
     PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
     Threads:    1
-    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶p̶p̶e̶, d̶d̶x̶, dftd3,
-                d̶f̶t̶d̶4̶, d̶k̶h̶, e̶c̶p̶i̶n̶t̶, e̶i̶n̶s̶u̶m̶s̶, f̶o̶r̶t̶e̶, g̶a̶u̶x̶c̶,
-                g̶c̶p̶, g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶,
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, c̶p̶p̶e̶, d̶d̶x̶,
+                dftd3, d̶f̶t̶d̶4̶, d̶k̶h̶, e̶c̶p̶i̶n̶t̶, e̶i̶n̶s̶u̶m̶s̶, f̶o̶r̶t̶e̶,
+                g̶a̶u̶x̶c̶, g̶c̶p̶, g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶,
                 i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶, i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶,
-                o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
+                o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, o̶t̶r̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
                 p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶, p̶y̶e̶i̶n̶s̶u̶m̶s̶, qcmanybody, r̶e̶s̶p̶,
                 s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
 
@@ -373,16 +373,18 @@ for label, opts, wants, call in DRIVER_CASES:
     run_case(label, dict({'reks': [2, 2]}, **opts), wants, H2_FRAME, 1, call)
 --------------------------------------------------------------------------
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:06 2026
 
    => Loading Basis Set <=
 
@@ -497,16 +499,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     01_threelem_multisa: message carries 'must have exactly 2 elements [N, M], got 3'.....PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -621,16 +625,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     02_flat_sa_two_labels: message carries '2 label(s) for 1 typed SA block(s)'...........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -745,16 +751,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     03_three_blocks_two_labels: message carries '2 label(s) for 3 typed SA block(s)'......PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -873,16 +881,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     04_sa_missing_manifold: message carries 'has no 2S=10 spin manifold (available 2S: 0, 2, 4)'PASSED
     04_sa_missing_manifold: message carries 'SA block 0 -> 2S=0 (explicit)'...............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -998,16 +1008,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     05_mult_mismatch_h4: message carries 'REKS supports only REKS(N,N)'...................PASSED
     05_mult_mismatch_h4: message carries 'got reks [4, 4], multiplicity 3'................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -1122,16 +1134,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     06_si_three_groups_two_labels: message carries '2 label(s) for 3 SI group(s)'.........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -1246,16 +1260,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     07_si_index_range: message carries 'config index (local) 100 is out of range [0, 11) for SI group 1 (2S=2)'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -1370,16 +1386,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     08_si_cross_sector_idx: message carries 'config index (local) 18 is out of range [0, 18) for SI group 0 (2S=0)'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -1494,16 +1512,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     09a_arity0: message carries 'must have exactly 2 elements [N, M], got 0'..............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -1618,16 +1638,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     09b_arity1: message carries 'must have exactly 2 elements [N, M], got 1'..............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -1742,16 +1764,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     09c_arity4: message carries 'must have exactly 2 elements [N, M], got 4'..............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -1878,16 +1902,18 @@ Did you mean?
 
     12_initial_m_fon: message carries 'REKS_INITIAL_M_FON is not a valid option'..........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2002,16 +2028,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     13_sa_len_mismatch: message carries '3 label(s) for 2 typed SA block(s)'..............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2126,16 +2154,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     14_si_len_mismatch: message carries '3 label(s) for 2 SI group(s)'....................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2250,16 +2280,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     15_dup_label: message carries 'pairwise distinct; 2S=2 is repeated'...................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2374,16 +2406,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     16_si_missing_manifold: message carries 'has no 2S=6 spin manifold (available 2S: 0, 2, 4)'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:03 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2498,16 +2532,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     17_mixed_depth: message carries 'SA_REKS_CONFIGS: mixed nesting depth: element 0 has depth 1 but element 1 has depth 2'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2623,16 +2659,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     18_sa_ladder_overrun: message carries 'has 3 spin manifolds, got 4 SA blocks'.........PASSED
     18_sa_ladder_overrun: message carries 'Ladder mode maps block i to the i-th available manifold'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2747,16 +2785,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     19_si_ladder_overrun: message carries 'has 3 spin manifolds, got 4 SI groups'.........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2871,16 +2911,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     20a_sa_2spin_no_configs: message carries '2 labels but SA_REKS_CONFIGS is absent'.....PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -2995,16 +3037,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     20b_si_2spin_no_configs: message carries '2 labels but SI_REKS_CONFIGS is absent'.....PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -3120,16 +3164,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     21a_sa_empty_plus_2spin: message carries '1 label(s) for 0 typed SA block(s)'.........PASSED
     21a_sa_empty_plus_2spin: message carries 'OMIT sa_reks_configs and set sa_reks_2spin [x]'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -3245,16 +3291,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     21b_si_empty_plus_2spin: message carries '1 label(s) for 0 SI group(s)'...............PASSED
     21b_si_empty_plus_2spin: message carries 'OMIT si_reks_configs and set si_reks_2spin [x]'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -3369,16 +3417,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     22_si_depth_2level: message carries 'got a 2-level list of cassettes'.................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -3493,16 +3543,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     23a_scalar_in_group: message carries 'must be a list of SI cassettes'.................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -3617,16 +3669,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     23b_si_mixed_depth: message carries 'SI_REKS_CONFIGS: mixed nesting depth: element 0 has depth 2 but element 1 has depth 1'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -3741,16 +3795,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     24a_sa_alias_both: message carries "Specify only one of 'SA_REKS_2SPIN' and 'REKS_SA_2SPIN'"PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:07 2026
 
    => Loading Basis Set <=
 
@@ -3865,16 +3921,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     24b_si_alias_both: message carries "Specify only one of 'SI_REKS_2SPIN' and 'REKS_SI_2SPIN'"PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -3989,16 +4047,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     25_weights_len: message carries 'expected 3 weights (SA_REKS_CONFIGS=3 + SA_REKS_EXTRA=0), got 2'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4113,16 +4173,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     26_empty_ensemble: message carries 'The REKS SA ensemble is empty'....................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4237,16 +4299,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     27a_sa_2spin_empty: message carries 'SA_REKS_2SPIN: set but empty; omit it or list one 2S value per block/group'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4361,16 +4425,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     27b_si_2spin_empty: message carries 'SI_REKS_2SPIN: set but empty'....................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4484,16 +4550,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     28_mult_mismatch_h2: message carries 'got reks [2, 2], multiplicity 3'................PASSED
     28_mult_mismatch_h2: message carries 'Keep multiplicity 1 and select spin manifolds with SA_REKS_2SPIN'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4608,16 +4676,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     29_report_empty: message carries 'SI_REKS_REPORT_STATES: set but empty'...............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:04 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4732,16 +4802,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     30_report_no_cassettes: message carries 'SI_REKS_REPORT_STATES: set but the run has no SI cassettes'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4856,16 +4928,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     31_report_len: message carries '2 value(s) for 1 SI cassette(s); list exactly one per cassette'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -4980,16 +5054,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     32_report_zero: message carries 'entry 0 is 0; each value must be at least 1'.........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5104,16 +5180,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     33_report_over_dim: message carries 'entry 0 is 3 but SI cassette 0 has dimension 2'..PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5228,16 +5306,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     34_report_alias_both: message carries "Specify only one of 'SI_REKS_REPORT_STATES' and 'REKS_SI_REPORT_STATES'"PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5308,16 +5388,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     35_report_level: message carries 'REKS_REPORT_LEVEL must be'..........................PASSED
     35_report_level: message carries 'got 9'..............................................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5387,16 +5469,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     36_interp_delta: message carries 'REKS_FON_INTERP_DELTA must be >= 0'.................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5467,16 +5551,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     37_gate_streak: message carries 'REKS_GVB_GATE_STREAK must be >= 1'...................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5590,16 +5676,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     38_symmetry: message carries 'multiplicity 1, 8 irreps'...............................PASSED
     38_symmetry: message carries "add 'symmetry c1'"......................................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5712,16 +5800,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     39_reks_absent: message carries 'REKS active space not specified'.....................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5836,16 +5926,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     40_not_installed: message carries '[2,2]'.............................................PASSED
     40_not_installed: message carries 'PSI4_REKS_CATALOG'.................................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -5959,16 +6051,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     40b_n_ne_m: message carries 'REKS supports only REKS(N,N) with N even and N >= 2'.....PASSED
     40b_n_ne_m: message carries 'got reks [2, 4]'.........................................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6084,16 +6178,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     40c_odd_n: message carries 'REKS supports only REKS(N,N) with N even and N >= 2'......PASSED
     40c_odd_n: message carries 'got reks [3, 3]'..........................................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6163,16 +6259,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     40d_overlap_cutoff_zero: message carries 'SI_REKS_OVERLAP_CUTOFF is 0.000000; it must be positive'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6285,16 +6383,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     41_core_negative: message carries "active electrons N=4 exceed the molecule's 2 total electrons"PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6407,16 +6507,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     42_basis_too_small: message carries 'core (1) + active orbitals M=2 = 3 exceed the 2 molecular orbitals'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6531,16 +6633,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     43_sa_depth: message carries 'SA_REKS_CONFIGS: element 0 is nested too deeply (depth 2, maximum 1'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6655,16 +6759,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     44_2spin_negative: message carries 'SA_REKS_2SPIN: entries are 2S >= 0; got -2'.......PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6779,16 +6885,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     45_sa_index_range: message carries 'SA_REKS_CONFIGS: config index (local) 100 is out of range [0, 18) for SA block 0 (2S=0)'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -6903,16 +7011,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     46_sa_duplicate: message carries 'duplicate config (local) 0 in SA block 0 (2S=0)'....PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -7027,16 +7137,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     47_sa_unknown_token: message carries "Unknown REKS config token 'nosuchconfig'".......PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:08 2026
 
    => Loading Basis Set <=
 
@@ -7151,16 +7263,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     48_sa_exclude: message carries "'exclude:sps' is not allowed in an SA block"..........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:05 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7275,16 +7389,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     49_si_scalar: message carries 'SI_REKS_CONFIGS: scalar elements are not a cassette form'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7351,16 +7467,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     50_token_scheme_range: message carries "'single-scheme-9': scheme 9 is outside [0,"...PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7427,16 +7545,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     51_token_no_match: message carries "'zzz*' matches no configuration of"...............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7503,16 +7623,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     52_token_class_none: message carries "scheme class 'D3' has no scheme among the"......PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7579,16 +7701,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     53_token_bad_arg: message carries 'takes scheme indices (non-negative integers) and scheme classes'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7655,16 +7779,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     54_token_twice: message carries 'scheme 0 is reached twice'...........................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7778,16 +7904,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     55_extra_len: message carries 'SA_REKS_EXTRA[0]: expected 4 occupation entries'.......PASSED
     55_extra_len: message carries 'got 3'.................................................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -7900,16 +8028,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     56_extra_value: message carries 'SA_REKS_EXTRA[0][0] = 2: occupations must be 0 or 1'.PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8022,16 +8152,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     57_extra_electrons: message carries 'determinant has 3 electrons but the active space holds N=2'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8147,16 +8279,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     58_weights_negative: message carries 'SA_REKS_WEIGHTS[2] = -0.1'......................PASSED
     58_weights_negative: message carries 'weights must be non-negative'...................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8269,16 +8403,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     59_weights_sum: message carries 'SA_REKS_WEIGHTS: weights sum to 0.9'.................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8393,16 +8529,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     60_report_si_labeled_2level: message carries 'entry 0 is 5 but SI cassette 0 has dimension 2'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8517,16 +8655,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     61_report_si_implicit_2level: message carries 'entry 0 is 3 but SI cassette 0 has dimension 2'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8641,16 +8781,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     62_report_si_default_labeled: message carries 'entry 0 is 0; each value must be at least 1'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8765,16 +8907,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     63_sa_default_labeled_weights: message carries 'SA_REKS_WEIGHTS: expected'............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:06 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -8883,13 +9027,15 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
   ==> Iterations <==
 
+  The orbital optimizer module is Internal, second-order off
+
                         Total Energy        Delta E     RMS |[F,P]|
 
    @RHF iter SAD:    -0.74183377434168   -7.41834e-01   0.00000e+00 
-   @RHF iter   1:    -0.97928354823179   -2.37450e-01   3.78855e-03 DIIS/ADIIS
-   @RHF iter   2:    -0.97946469474617   -1.81147e-04   6.12163e-04 DIIS/ADIIS
+   @RHF iter   1:    -0.97928354823179   -2.37450e-01   3.78855e-03 ADIIS/DIIS
+   @RHF iter   2:    -0.97946469474617   -1.81147e-04   6.12163e-04 ADIIS/DIIS
    @RHF iter   3:    -0.97946954674185   -4.85200e-06   1.63561e-06 DIIS
-   @RHF iter   4:    -0.97946954677648   -3.46326e-11   2.90249e-10 DIIS
+   @RHF iter   4:    -0.97946954677648   -3.46333e-11   2.90250e-10 DIIS
   Energy and wave function converged.
 
 
@@ -8917,9 +9063,9 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
    => Energetics <=
 
     Nuclear Repulsion Energy =              0.3307357566687500
-    One-Electron Energy =                  -1.7735339258540876
-    Two-Electron Energy =                   0.4633286224088585
-    Total Energy =                         -0.9794695467764790
+    One-Electron Energy =                  -1.7735339258540879
+    Two-Electron Energy =                   0.4633286224088586
+    Total Energy =                         -0.9794695467764793
 
 Computation Completed
 
@@ -8943,26 +9089,28 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike.local at Mon Oct  5 00:18:07 2026
+*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
 Module time:
-	user time   =       0.29 seconds =       0.00 minutes
-	system time =       0.11 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.26 seconds =       0.00 minutes
+	system time =       0.04 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.54 seconds =       0.06 minutes
-	system time =       0.20 seconds =       0.00 minutes
-	total time  =          4 seconds =       0.07 minutes
+	user time   =       2.77 seconds =       0.05 minutes
+	system time =       0.09 seconds =       0.00 minutes
+	total time  =          3 seconds =       0.05 minutes
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:07 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:09 2026
 
    => Loading Basis Set <=
 
@@ -9071,13 +9219,15 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
   ==> Iterations <==
 
+  The orbital optimizer module is Internal, second-order off
+
                         Total Energy        Delta E     RMS |[F,P]|
 
    @RHF iter SAD:    -0.76597542895392   -7.65975e-01   0.00000e+00 
-   @RHF iter   1:    -0.98521728380313   -2.19242e-01   1.03717e-03 DIIS/ADIIS
-   @RHF iter   2:    -0.98636659665154   -1.14931e-03   2.04860e-04 DIIS/ADIIS
+   @RHF iter   1:    -0.98521728380313   -2.19242e-01   1.03717e-03 ADIIS/DIIS
+   @RHF iter   2:    -0.98636659665154   -1.14931e-03   2.04860e-04 ADIIS/DIIS
    @RHF iter   3:    -0.98641588865958   -4.92920e-05   9.39326e-06 DIIS
-   @RHF iter   4:    -0.98641596423176   -7.55722e-08   6.86742e-07 DIIS
+   @RHF iter   4:    -0.98641596423177   -7.55722e-08   6.86742e-07 DIIS
   Energy and wave function converged.
 
 
@@ -9108,14 +9258,14 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     NA   [     1 ]
     NB   [     1 ]
 
-  @RHF Final Energy:    -0.98641596423176
+  @RHF Final Energy:    -0.98641596423177
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              0.3307357566687500
-    One-Electron Energy =                  -1.7784642196849476
-    Two-Electron Energy =                   0.4613124987844350
-    Total Energy =                         -0.9864159642317625
+    One-Electron Energy =                  -1.7784642196849543
+    Two-Electron Energy =                   0.4613124987844388
+    Total Energy =                         -0.9864159642317654
 
 Computation Completed
 
@@ -9132,34 +9282,36 @@ Properties computed using the SCF density matrix
  ------------------------------------------------------------------------------------
 
  L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
- Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole X            :          0.0000000            0.0000000            0.0000000
  Dipole Y            :          0.0000000            0.0000000            0.0000000
  Dipole Z            :         -3.0235618            3.0235618            0.0000000
  Magnitude           :                                                    0.0000000
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike.local at Mon Oct  5 00:18:07 2026
+*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
 Module time:
-	user time   =       0.08 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.11 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.65 seconds =       0.06 minutes
-	system time =       0.21 seconds =       0.00 minutes
-	total time  =          4 seconds =       0.07 minutes
+	user time   =       2.92 seconds =       0.05 minutes
+	system time =       0.09 seconds =       0.00 minutes
+	total time  =          3 seconds =       0.05 minutes
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
   PCM or DDX continuum solvation does not make use of molecular symmetry: further calculations in C1 point group.
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:07 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9170,17 +9322,19 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d01_pcm: message carries 'Not supported for REFERENCE REKS: PCM.'.....................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
   PCM or DDX continuum solvation does not make use of molecular symmetry: further calculations in C1 point group.
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:07 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9191,18 +9345,20 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d02_ddx: message carries 'Not supported for REFERENCE REKS: DDX.'.....................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
   PE does not make use of molecular symmetry: further calculations in C1 point group.
   PE geometry must align with POTFILE keyword: resetting coordinates with fixed origin and orientation.
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:07 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9213,16 +9369,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d02b_pe: message carries 'Not supported for REFERENCE REKS: PE.'......................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:07 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9233,16 +9391,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d03_double_hybrid: message carries 'Not supported for REFERENCE REKS: double-hybrid functional B2PLYP.'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9253,16 +9413,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d04_mom: message carries 'Not supported for REFERENCE REKS: MOM_START.'...............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9273,16 +9435,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d05_frac: message carries 'Not supported for REFERENCE REKS: FRAC_START.'.............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9293,16 +9457,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d06_damping: message carries 'Not supported for REFERENCE REKS: DAMPING_PERCENTAGE.'..PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9313,16 +9479,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d07_stability: message carries 'Not supported for REFERENCE REKS: STABILITY_ANALYSIS.'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9333,16 +9501,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d08_tdscf: message carries 'Not supported for REFERENCE REKS: TDSCF_STATES.'..........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9353,16 +9523,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d09_vv10: message carries 'Not supported for REFERENCE REKS: VV10 nonlocal correlation (WB97X-V).'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9373,16 +9545,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d09b_grac: message carries 'Not supported for REFERENCE REKS: DFT_GRAC_SHIFT.'........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9393,29 +9567,31 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d10_all_listed: message carries 'Not supported for REFERENCE REKS: MOM_START, DAMPING_PERCENTAGE.'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
     d11_post_scf: message carries 'REFERENCE REKS is a complete calculation and is not a reference for post-SCF'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
 gradient() will perform analytic gradient computation.
     d12_gradient_analytic: message carries 'not available for target derivative level'....PASSED
     d12_gradient_analytic: message carries 'REFERENCE=REKS'...............................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
 gradient() will perform analytic gradient computation.
     d13_hessian_analytic: message carries 'not available for target derivative level'.....PASSED
     d13_hessian_analytic: message carries 'REFERENCE=REKS'................................PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9536,16 +9712,18 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d14_read_no_file: message carries 'REKS GUESS=READ: no saved orbitals to read'........PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9666,18 +9844,20 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d15_window_needs_read: message carries 'GUESS_ACTIVE_WINDOW reorders the orbitals taken from the READ guess and needs GUESS READ'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <reks_inputval_rhf.npy> to </var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/output.default.35575.180.npy> for internal processing
+ Copying restart file <reks_inputval_rhf.npy> to </private/tmp/claude-502/psi_scratch/output.default.9993.180.npy> for internal processing
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9805,18 +9985,20 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d16_window_length: message carries 'GUESS_ACTIVE_WINDOW lists 1 orbitals but the active space holds 2'PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <reks_inputval_rhf.npy> to </var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/output.default.35575.180.npy> for internal processing
+ Copying restart file <reks_inputval_rhf.npy> to </private/tmp/claude-502/psi_scratch/output.default.9993.180.npy> for internal processing
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -9944,18 +10126,20 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d17_window_token: message carries "GUESS_ACTIVE_WINDOW bad token: 'LUMOX'"............PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <reks_inputval_rhf.npy> to </var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/output.default.35575.180.npy> for internal processing
+ Copying restart file <reks_inputval_rhf.npy> to </private/tmp/claude-502/psi_scratch/output.default.9993.180.npy> for internal processing
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -10083,18 +10267,20 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d18_window_range: message carries "entry 'LUMO+20' resolves to MO 21, outside the 4 orbitals"PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <reks_inputval_rhf.npy> to </var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/output.default.35575.180.npy> for internal processing
+ Copying restart file <reks_inputval_rhf.npy> to </private/tmp/claude-502/psi_scratch/output.default.9993.180.npy> for internal processing
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -10222,18 +10408,20 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
 
     d19_window_repeat: message carries 'GUESS_ACTIVE_WINDOW names MO [0] more than once'..PASSED
 
-Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
+Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <reks_inputval_rhf_tz.npy> to </var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/output.default.35575.180.npy> for internal processing
+ Copying restart file <reks_inputval_rhf_tz.npy> to </private/tmp/claude-502/psi_scratch/output.default.9993.180.npy> for internal processing
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
-    Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on constlike.local
-*** at Mon Oct  5 00:18:08 2026
+*** tstart() called on constlike
+*** at Mon Dec  7 15:50:10 2026
 
    => Loading Basis Set <=
 
@@ -10362,7 +10550,7 @@ Scratch directory: /var/folders/tp/7jzk1kyd2pb3d2xjvky58g600000gn/T//psiscr/
     d20_read_puream: message carries 'the saved orbitals have 28 basis-function rows'.....PASSED
     d20_read_puream: message carries 'Use the PUREAM of the source calculation'...........PASSED
 
-    Psi4 stopped on: Monday, 05 October 2026 12:18AM
-    Psi4 wall time for execution: 0:00:05.65
+    Psi4 stopped on: Monday, 07 December 2026 03:50PM
+    Psi4 wall time for execution: 0:00:03.85
 
 *** Psi4 exiting successfully. Buy a developer a beer!
