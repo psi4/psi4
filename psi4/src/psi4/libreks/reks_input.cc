@@ -49,7 +49,7 @@ namespace reks {
 
 namespace {
 
-// REKS input templates for the Python API and the PSithon (.dat) front-ends.
+// REKS input templates for the Python API and the PSIthon (.dat) front-ends.
 std::string input_usage_examples() {
     return
 "\n"
@@ -66,7 +66,7 @@ std::string input_usage_examples() {
 "      })\n"
 "      psi4.energy('scf')\n"
 "\n"
-"  PSithon (.dat) input:\n"
+"  PSIthon (.dat) input:\n"
 "      set {\n"
 "          reference        reks\n"
 "          reks             [ 4, 4 ]\n"
@@ -76,10 +76,11 @@ std::string input_usage_examples() {
 "      }\n"
 "      energy('scf')\n"
 "\n"
-"  Optional: sa_reks_configs and si_reks_configs default to the default SA-REKS\n"
-"  ensemble and SSR pool of the catalogue; sa_reks_weights defaults to equal\n"
-"  weights; sa_reks_extra appends determinants [alpha(M)|beta(M)] to the SA-REKS\n"
-"  ensemble only.\n"
+"  Optional: sa_reks_configs defaults to the default SA-REKS ensemble of the\n"
+"  catalogue and si_reks_configs to one SSR pool of all configurations of the\n"
+"  run's lowest spin sector; sa_reks_weights defaults to equal weights;\n"
+"  sa_reks_extra appends determinants [alpha(M)|beta(M)] to the SA-REKS ensemble\n"
+"  only.\n"
 "\n"
 "  Tokens (in place of indices/names): 'full' selects every configuration of the\n"
 "  spin sector; a configuration type ('PPS', 'OSS', ...) selects every\n"
@@ -91,12 +92,12 @@ std::string input_usage_examples() {
 "  ('single-scheme-1-2-3' selects the union of the three) or scheme classes\n"
 "  relative to scheme 0: 'T' (one transposition of antibonding partners), 'D<k>'\n"
 "  (k disjoint transpositions), 'C<l>' (an l-cycle), e.g.\n"
-"  si_reks_configs [[['mixed-scheme', 'single-scheme-0-T-D2']]]. Quote them, and\n"
-"  in a PSithon input write the indices behind '-' or '_', since the PSithon array\n"
+"  si_reks_configs [[['mixed-scheme', 'single-scheme-0-T']]]. Quote them, and\n"
+"  in a PSIthon input write the indices behind '-' or '_', since the PSIthon array\n"
 "  parser splits an element on ':'.\n"
 "  'sps' selects the SPS configurations; a pattern with '*' or '?' selects the\n"
-"  names it matches. In an SSR pool, 'exclude:X' removes the configurations that X\n"
-"  selects, e.g. si_reks_configs [[['full', 'exclude:sps']]].\n";
+"  names it matches. In an SSR pool, 'exclude:X' (PSIthon: exclude-X) removes the\n"
+"  configurations that X selects, e.g. si_reks_configs [[['full', 'exclude:sps']]].\n";
 }
 
 }  // namespace
@@ -524,7 +525,7 @@ std::vector<int> resolve_config_entry(const reks::studio::Catalog& cat,
     return {K};
 }
 
-// "exclude:X" (also 'exclude-X' / 'exclude_X', since the PSithon array parser
+// "exclude:X" (also 'exclude-X' / 'exclude_X', since the PSIthon array parser
 // splits an element on ':') -> X, else empty.
 std::string exclude_payload(const std::string& tok) {
     const std::string key = "exclude";
