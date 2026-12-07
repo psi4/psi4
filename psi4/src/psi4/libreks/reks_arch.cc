@@ -35,6 +35,7 @@
 #include "reks_math.h"
 
 #include "psi4/libpsi4util/exception.h"
+#include "psi4/libpsi4util/libpsi4util.h"
 #include "psi4/libpsi4util/process.h"
 
 #include <algorithm>
@@ -952,9 +953,7 @@ static std::pair<int, int> name_scan_range(const Catalog& s) {
 }
 
 int find_config_index(const Catalog& s, const std::string& name) {
-    std::string upper = name;
-    std::transform(upper.begin(), upper.end(), upper.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    const std::string upper = to_upper_copy(name);
     const auto [begin, end] = name_scan_range(s);
     for (int K = begin; K < end; ++K) {
         const char* nm = s.si_config_name(K);
@@ -1023,9 +1022,7 @@ struct ConfigSignature {
 // marker of the two-orbital convention.
 static bool config_signature_of(const std::string& type_name, ConfigSignature& sig) {
     sig = ConfigSignature{};
-    std::string up = type_name;
-    std::transform(up.begin(), up.end(), up.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    const std::string up = to_upper_copy(type_name);
     for (size_t pos = 0; pos <= up.size();) {
         const size_t sep  = up.find('_', pos);
         const size_t stop = (sep == std::string::npos) ? up.size() : sep;
@@ -1226,9 +1223,7 @@ static std::map<int, std::vector<int>> scheme_cycle_types(const Catalog& s) {
 }
 
 std::vector<int> expand_config_token(const Catalog& s, const std::string& token) {
-    std::string up = token;
-    std::transform(up.begin(), up.end(), up.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    const std::string up = to_upper_copy(token);
 
     // The spin-projected base, and name patterns.
     const bool is_pattern =

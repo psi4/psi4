@@ -100,6 +100,10 @@ void build_jk_cache(
     SharedMatrix                  G_out,
     bool                          pair_k_demand);
 
+/// G = 2 J - alpha K - beta wK: the K term for an x-hybrid functional, the wK term when wK is given.
+void form_closed_shell_G(const SharedMatrix& G, const SharedMatrix& J, const SharedMatrix& K,
+                         const SharedMatrix& wK, const psi::SuperFunctional& functional);
+
 /// Grid-direct XC per L, no AO V_xc^L: active rows over [mo_lo, mo_lo + mo_width) and diagonal (need_diag) of
 /// C^T V_xc^L C, tr(rho^L V_xc^L), E_xc_L; V_acc_xc = sum_L C_L V_xc^L if want_v_acc.
 void build_microstate_xc(

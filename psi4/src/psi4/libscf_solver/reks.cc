@@ -1268,16 +1268,7 @@ reks::report::ReportFrame REKS::report_frame() const {
 }
 
 void REKS::build_fon_blocks() {
-    // fon_blocks_ = {(s, gen, 0, count) : count = |geminals_active(s, gen)| > 0}, ordered by (s, gen);
-    // offsets are assigned later.
-    fon_blocks_.clear();
-    for (int s = 0; s < sa_cassette_.n_sectors(); ++s)
-        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const int count = static_cast<int>(sa_cassette_.geminals_active(s, gen).size());
-            if (count == 0) continue;
-            fon_blocks_.push_back(reks::studio::FonBlock{s, gen, 0, count});
-        }
-
+    fon_blocks_ = reks::studio::fon_blocks_of(sa_cassette_, 0);
     if (trah_) trah_->resize_fon_blocks(fon_blocks_);
 }
 
@@ -2362,7 +2353,7 @@ void REKS::compute_si() {
     if (!call_sheet_.si_only_bitmask.empty()) {
         reks::scf::build_base_densities(sa_cassette_, call_sheet_.si_only_bitmask,
                                         reel_, Ncore_, active_mo_indices_,
-                                        reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_,
+                                        reks::studio::fock_frame_C(reel_, Ca_),
                                         H_);
     }
 
@@ -2480,14 +2471,7 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
     const int nso = Ca_->rowspi()[0];
 
     // Same MOs used to build F_MO and Lagrangians.
-    auto C_source = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
-    auto C_active = std::make_shared<Matrix>("C_active", nso, N);
-    for (int i = 0; i < N; ++i) {
-        const int mo = active_mo_indices[i];
-        for (int mu = 0; mu < nso; ++mu) {
-            C_active->set(mu, i, C_source->get(mu, mo));
-        }
-    }
+    auto C_active = reks::studio::active_orbital_columns(reel_, Ca_, active_mo_indices);
     double** Ca = C_active->pointer();
 
     // slot_meta tags each column's role (diag/plus/minus) for the tile-fill step below.
@@ -2720,16 +2704,9 @@ void REKS::form_G() {
         jk_->compute();
         timer_off("REKS: jk_compute (sad)");
         J_->copy(jk_->J()[0]);
-        G_->copy(J_);
-        G_->scale(2.0);
-        if (functional_->is_x_hybrid()) {
-            K_->copy(jk_->K()[0]);
-            G_->axpy(-functional_->x_alpha(), K_);
-        }
-        if (functional_->is_x_lrc()) {
-            wK_->copy(jk_->wK()[0]);
-            G_->axpy(-functional_->x_beta(), wK_);
-        }
+        if (functional_->is_x_hybrid()) K_->copy(jk_->K()[0]);
+        if (functional_->is_x_lrc()) wK_->copy(jk_->wK()[0]);
+        reks::scf::form_closed_shell_G(G_, J_, K_, functional_->is_x_lrc() ? wK_ : nullptr, *functional_);
         if (functional_->needs_xc() && rv_potential_) {
             rv_potential_->set_D({Da_});
             timer_on("REKS: xc_compute (sad)");
@@ -3072,16 +3049,19 @@ void REKS::form_F() {
 // with the landed frame's ||g_orb||_F on a GVB-DIIS landing at MAXITER.
 SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     auto result = HF::form_FDSmSDF(Fso, Dso);
+    // result <- result * target / rms(result); a zero result is filled with target.
+    auto rescale_rms = [&result](double target, double current_rms) {
+        if (current_rms > 1e-15)
+            result->scale(target / current_rms);
+        else
+            result->set(target);
+    };
 
     if (trah_live() && iteration_ > 0) {
         const double true_rms = gorb_rms(trah_gorb_norm_);
         set_scalar_variable("REKS GORB FRO", trah_gorb_norm_);
         set_scalar_variable("REKS GATE RMS", true_rms);
-        const double current_rms = result->rms();
-        if (current_rms > 1e-15)
-            result->scale(true_rms / current_rms);
-        else
-            result->set(true_rms);
+        rescale_rms(true_rms, result->rms());
     }
 
     // TRAH: rms floored at ||V - I||_F / nmo of the same-role canonicalizer the orbitals still owe.
@@ -3101,10 +3081,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
         const double canon_rms = gorb_rms(canon_residual);
         const double current_rms = result->rms();
         if (canon_rms > current_rms) {
-            if (current_rms > 1e-15)
-                result->scale(canon_rms / current_rms);
-            else
-                result->set(canon_rms);
+            rescale_rms(canon_rms, current_rms);
             if (reports(4)) {
                 outfile->Printf("  [CANON] iter=%d Dnorm %.2e -> %.2e (frame still rotating)\n",
                                 iteration_, current_rms, canon_rms);
@@ -3248,7 +3225,6 @@ void REKS::form_C_step(double shift) {
                                   active_mo_indices_,
                                   sa_cassette_,
                                   reel_,
-                                  fon_blocks_,
                                   reks_fon_lower_,
                                   reks_fon_min_,
                                   nullptr,

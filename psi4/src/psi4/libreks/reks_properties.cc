@@ -67,15 +67,11 @@ DipoleIntegralCache build_dipole_integral_cache(const report::ReportFrame& frame
     auto mints = std::make_shared<MintsHelper>(basisset);
     std::vector<SharedMatrix> ao_dip = mints->ao_dipole();  // [0]=x, [1]=y, [2]=z
 
-    for (int A = 0; A < molecule->natom(); ++A) {
-        double Z = molecule->Z(A);
-        dip.mu_nuc[0] += Z * molecule->x(A);
-        dip.mu_nuc[1] += Z * molecule->y(A);
-        dip.mu_nuc[2] += Z * molecule->z(A);
-    }
+    const Vector3 mu_nuc = molecule->nuclear_dipole();
+    for (int axis = 0; axis < 3; ++axis) dip.mu_nuc[axis] = mu_nuc[axis];
 
     // AO -> MO dipole over Ca_fock_transform, the orbitals frame.active indexes.
-    auto C = frame.reel.Ca_fock_transform ? frame.reel.Ca_fock_transform : frame.Ca;
+    auto C = studio::fock_frame_C(frame.reel, frame.Ca);
     int nso = C->rowspi()[0];
     int nmo = C->colspi()[0];
 
@@ -371,9 +367,9 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         record_k_only("SSR 1-RDM ADIABATIC", rho_mat);
     }
 
-    // MOs (Ca_fock_transform, else frame.Ca) + Ncore.
+    // Fock-frame MOs + Ncore.
     {
-        auto C_path_b = frame.reel.Ca_fock_transform ? frame.reel.Ca_fock_transform : frame.Ca;
+        auto C_path_b = studio::fock_frame_C(frame.reel, frame.Ca);
         record("REKS C PATH B", C_path_b);
         auto ncore_mat = std::make_shared<Matrix>("REKS NCORE" + suf, 1, 1);
         ncore_mat->set(0, 0, 0, static_cast<double>(frame.Ncore));
@@ -623,19 +619,8 @@ void register_natural_wfn_variables(Wavefunction& wfn, const report::ReportFrame
     }
 
     // Per-state matrices: rho (active), U (active), C * U (AO).
-    auto C_full = frame.reel.Ca_fock_transform ? frame.reel.Ca_fock_transform : frame.Ca;
-    const int nso = C_full->rowspi()[0];
-
-    auto C_active = std::make_shared<Matrix>("C_active", nso, N);
-    {
-        double** Cp = C_full->pointer(0);
-        for (int p = 0; p < N; ++p) {
-            const int mo = frame.active[p];
-            for (int mu = 0; mu < nso; ++mu) {
-                C_active->set(0, mu, p, Cp[mu][mo]);
-            }
-        }
-    }
+    auto C_active = studio::active_orbital_columns(frame.reel, frame.Ca, frame.active);
+    const int nso = C_active->rowspi()[0];
 
     for (int k = 0; k < n_rep; ++k) {
         const std::string suf_S = " STATE=" + std::to_string(k);

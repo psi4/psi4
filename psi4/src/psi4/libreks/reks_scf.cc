@@ -306,24 +306,22 @@ void build_jk_cache(
 
     // Closed-shell C_occ slot: alias jk's J/K/wK outputs (not cloned).
     if (build_c_occ) {
-        const double alpha = functional.x_alpha();
         J_at_c_occ = J_ref[c_occ_slot];
         if (have_K) K_at_c_occ = jk.K()[c_occ_slot];
         else        K_at_c_occ.reset();
         if (have_wK) wK_at_c_occ = jk.wK()[c_occ_slot];
         else         wK_at_c_occ.reset();
-
-        // G_out = 2 J - alpha K - beta wK.
-        G_out->zero();
-        G_out->axpy(2.0, J_at_c_occ);
-        if (functional.is_x_hybrid()) {
-            G_out->axpy(-alpha, K_at_c_occ);
-        }
-        if (have_wK) {
-            G_out->axpy(-functional.x_beta(), wK_at_c_occ);
-        }
+        form_closed_shell_G(G_out, J_at_c_occ, K_at_c_occ, wK_at_c_occ, functional);
     }
     timer_off("REKS: build_jk_cache");
+}
+
+void form_closed_shell_G(const SharedMatrix& G, const SharedMatrix& J, const SharedMatrix& K,
+                         const SharedMatrix& wK, const psi::SuperFunctional& functional) {
+    G->zero();
+    G->axpy(2.0, J);
+    if (functional.is_x_hybrid()) G->axpy(-functional.x_alpha(), K);
+    if (wK) G->axpy(-functional.x_beta(), wK);
 }
 
 FockExchangePolicy fock_exchange_policy(const studio::Reel& reel,

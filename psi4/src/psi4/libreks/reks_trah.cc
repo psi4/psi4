@@ -59,7 +59,6 @@ namespace {
 /// g = [g_orb; g_fon(b)...], H = [[H_oo, H_of(b)...], [H_fo(b), H_ff(b)]] (row-major, N = n_rot + sum_b count):
 /// kappa first, FON block b at [offset, offset + count); FON x FON entries of different blocks are zero.
 struct CombinedGradient {
-    std::vector<studio::FonBlock> fon_blocks;   ///< (s, gen) order
     std::vector<double> g;
     std::vector<double> H;
     /// Diagnostics, filled only when want_diagnostics.
@@ -268,8 +267,9 @@ std::vector<double> compute_orbital_hessian_exact(
     return H_oo;
 }
 
-/// Gradient and Hessian in the CombinedGradient layout; want_diagnostics fills the raw Hessian arrays,
-/// the exact H_oo among them only when active_eri (every active pair k <= l) is given.
+/// Gradient and Hessian in the CombinedGradient layout over fon_blocks (offsets after the n_rot
+/// rotations, N = joint size); want_diagnostics fills the raw Hessian arrays, the exact H_oo among them
+/// only when active_eri (every active pair k <= l) is given.
 CombinedGradient combined_gradient(SharedMatrix                       F_gen,
                          studio::Reel&                        reel,
                          const studio::Cassette&              sa_cassette,
@@ -278,30 +278,19 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
                          const std::vector<double>&         E_L,
                          const std::vector<double>&         C_L,
                          const std::vector<int>&            active,
+                         const std::vector<studio::FonBlock>& fon_blocks,
+                         int                                N,
                          bool                               want_diagnostics,
                          const ActiveEriTiles*              active_eri,
                          double                             x_alpha) {
     const int n_act  = static_cast<int>(active.size());
     const int n_rot  = n_act * (n_act - 1) / 2;
 
-    // Non-empty FON blocks in (s, gen) order, offsets after the n_rot rotations.
     CombinedGradient result;
-    int acc_off = n_rot;
-    for (int s = 0; s < sa_cassette.n_sectors(); ++s) {
-        const int n_gen = sa_cassette.n_generations();
-        for (int gen = 0; gen < n_gen; ++gen) {
-            const int cnt =
-                static_cast<int>(sa_cassette.geminals_active(s, gen).size());
-            if (cnt == 0) continue;
-            result.fon_blocks.push_back(studio::FonBlock{s, gen, acc_off, cnt});
-            acc_off += cnt;
-        }
-    }
-    const int N = acc_off;
     result.g.assign(N, 0.0);
     result.H.assign(N * N, 0.0);
-    result.fon_hess_evals.assign(result.fon_blocks.size(), {});
-    result.fon_hess_block.assign(result.fon_blocks.size(), {});
+    result.fon_hess_evals.assign(fon_blocks.size(), {});
+    result.fon_hess_block.assign(fon_blocks.size(), {});
 
     auto g_orb = extract_orbital_gradient(F_gen, active);
     for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
@@ -325,10 +314,9 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
     }
 
     // Per block: g_fon(b), H_ff(b), H_of(b) from the block's sector FON snapshot.
-    for (size_t bi = 0; bi < result.fon_blocks.size(); ++bi) {
-        const studio::FonBlock& blk = result.fon_blocks[bi];
+    for (size_t bi = 0; bi < fon_blocks.size(); ++bi) {
+        const studio::FonBlock& blk = fon_blocks[bi];
         const int nf  = blk.count;
-        if (nf == 0) continue;
         const int off = blk.offset;
         const int gen = blk.gen;
         const studio::FONSnapshot& fons = reel.fon_state[blk.s];
@@ -385,9 +373,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
     int n_act = static_cast<int>(ctx.active.size());
     int n_rot = n_act * (n_act - 1) / 2;
     // Joint vector [n_rot | FON blocks in (s, gen) order], block b at [offset, offset + count).
-    std::vector<reks::studio::FonBlock> blocks = ctx.fon_blocks;
-    int N = n_rot;
-    for (auto& blk : blocks) { blk.offset = N; N += blk.count; }
+    const std::vector<reks::studio::FonBlock> blocks = reks::studio::fon_blocks_of(ctx.sa_cassette, n_rot);
+    const int N = blocks.empty() ? n_rot : blocks.back().offset + blocks.back().count;
     // FON floor per generation: REKS_<G>_FON if >= 0, else 0.
     auto fon_lower = [&](int gen) {
         return ctx.fon_lower[gen] >= 0.0 ? ctx.fon_lower[gen] : 0.0;
@@ -572,7 +559,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
 
     auto gh = combined_gradient(ctx.F_gen, ctx.reel, ctx.sa_cassette,
                                 ctx.reel.F_MO_arows_a_L, ctx.reel.F_MO_arows_b_L,
-                                ctx.reel.E_L, ctx.reel.C_L, ctx.active,
+                                ctx.reel.E_L, ctx.reel.C_L, ctx.active, blocks, N,
                                 reports(4), ctx.hess_eri,
                                 ctx.x_alpha);
 
@@ -700,7 +687,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
             std::vector<double> lambda_fon(blocks.size(), 0.0);
             for (size_t bi = 0; bi < blocks.size(); ++bi) {
                 const int nf = blocks[bi].count;
-                if (nf == 0) continue;
                 const int off = blocks[bi].offset;
                 double h_mean = 0.0;
                 for (int k = 0; k < nf; ++k)
@@ -1339,7 +1325,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
                             denom_total > 1e-15 ? dot_total / denom_total : 0.0,
                             denom_orb   > 1e-15 ? dot_orb   / denom_orb   : 0.0);
             for (const auto& blk : blocks) {
-                if (blk.count == 0) continue;
                 double dot = 0.0, sn = 0.0, gn = 0.0;
                 for (int i = blk.offset; i < blk.offset + blk.count; ++i) {
                     dot += step_result.step[i] * gh.g[i];
@@ -1449,8 +1434,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
 
         // Per (sector, generation) block: FON-Hessian eigenvalue spectrum, then the block matrix.
-        for (size_t bi = 0; bi < gh.fon_blocks.size(); ++bi) {
-            const auto& fblk = gh.fon_blocks[bi];
+        for (size_t bi = 0; bi < blocks.size(); ++bi) {
+            const auto& fblk = blocks[bi];
             const std::string chan = reks::studio::fon_channel_name(fblk.gen, fblk.s);
             if (!gh.fon_hess_evals[bi].empty()) {
                 outfile->Printf("  [TRAH] iter=%d H_%sf evals:", it, chan.c_str());
@@ -1496,7 +1481,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
 
         for (size_t bi = 0; bi < blocks.size(); ++bi) {
             const auto& blk = blocks[bi];
-            if (blk.count == 0) continue;
             outfile->Printf("  [TRAH] iter=%d %s-FON:", it,
                             reks::studio::fon_channel_name(blk.gen, blk.s).c_str());
             for (int k = 0; k < blk.count; ++k) {

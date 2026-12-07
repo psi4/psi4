@@ -145,6 +145,40 @@ inline void set_fon_vector(Reel& reel, const Cassette& sa_cassette, int s, int g
         reel.fon_state[s].layers[gen][act[i]] = {fons[i], 2.0 - fons[i]};
 }
 
+/// MOs of the Fock frame: reel.Ca_fock_transform when set, else Ca.
+inline const SharedMatrix& fock_frame_C(const Reel& reel, const SharedMatrix& Ca) {
+    return reel.Ca_fock_transform ? reel.Ca_fock_transform : Ca;
+}
+
+/// C_active[mu][i] = C[mu][active[i]] (nso x n_active), C = fock_frame_C(reel, Ca).
+inline SharedMatrix active_orbital_columns(const Reel& reel, const SharedMatrix& Ca,
+                                           const std::vector<int>& active) {
+    const SharedMatrix& C = fock_frame_C(reel, Ca);
+    const int nso = C->rowspi()[0];
+    const int n = static_cast<int>(active.size());
+    auto C_active = std::make_shared<Matrix>("C_active", nso, n);
+    double** Cp = C->pointer(0);
+    double** Ap = C_active->pointer(0);
+    for (int mu = 0; mu < nso; ++mu)
+        for (int i = 0; i < n; ++i) Ap[mu][i] = Cp[mu][active[i]];
+    return C_active;
+}
+
+/// FON blocks {(s, gen, offset, count) : count = |geminals_active(s, gen)| > 0} in (s, gen) order, laid
+/// out contiguously from first_offset.
+inline std::vector<FonBlock> fon_blocks_of(const Cassette& sa_cassette, int first_offset) {
+    std::vector<FonBlock> blocks;
+    int offset = first_offset;
+    for (int s = 0; s < sa_cassette.n_sectors(); ++s)
+        for (int gen = 0; gen < sa_cassette.n_generations(); ++gen) {
+            const int count = static_cast<int>(sa_cassette.geminals_active(s, gen).size());
+            if (count == 0) continue;
+            blocks.push_back(FonBlock{s, gen, offset, count});
+            offset += count;
+        }
+    return blocks;
+}
+
 /// FON snapshot indexed by FON block (parallel to fon_blocks); entry b holds
 /// fon_vector(fon_blocks[b].s, fon_blocks[b].gen).
 inline std::vector<std::vector<double>> capture_fons(const Reel& reel, const Cassette& sa_cassette,
