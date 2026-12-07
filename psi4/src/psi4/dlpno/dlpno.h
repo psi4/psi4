@@ -246,6 +246,7 @@ class DLPNO : public Wavefunction {
     std::pair<SharedMatrix, SharedVector> canonicalizer(SharedMatrix C, SharedMatrix F);
     std::pair<SharedMatrix, SharedVector> orthocanonicalizer(SharedMatrix S, SharedMatrix F);
 
+    static int checked_diis_length(size_t elements);
     SharedVector flatten_mats(const std::vector<SharedMatrix>& mat_list);
 
     void copy_flat_mats(SharedVector flat, std::vector<SharedMatrix>& mat_list);

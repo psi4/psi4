@@ -1881,6 +1881,7 @@ void DLPNOCCSDT::estimate_memory() {
     // The in-core DIIS manager retains a solution and error vector for every slot. Include
     // one additional solution/error pair for the flattened vectors used during extrapolation.
     const size_t iteration_vector_words = singles_words + doubles_words + triples_amplitude_memory;
+    checked_diis_length(iteration_vector_words);
     const size_t diis_memory =
         2 * (static_cast<size_t>(options_.get_int("DIIS_MAX_VECS")) + 1) * iteration_vector_words;
 
