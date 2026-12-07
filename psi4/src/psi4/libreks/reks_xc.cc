@@ -420,13 +420,13 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
         double* stauA = (ansatz >= 2) ? ts.stauA.data() : nullptr;
         double* stauB = (ansatz >= 2) ? ts.stauB.data() : nullptr;
         auto& bin = ts.bin;
-        double* brho_a = bin.at("RHO_A")->pointer();
-        double* brho_b = bin.at("RHO_B")->pointer();
-        double* bgaa = (ansatz >= 1) ? bin.at("GAMMA_AA")->pointer() : nullptr;
-        double* bgab = (ansatz >= 1) ? bin.at("GAMMA_AB")->pointer() : nullptr;
-        double* bgbb = (ansatz >= 1) ? bin.at("GAMMA_BB")->pointer() : nullptr;
-        double* btau_a = (ansatz >= 2) ? bin.at("TAU_A")->pointer() : nullptr;
-        double* btau_b = (ansatz >= 2) ? bin.at("TAU_B")->pointer() : nullptr;
+        double* brho_a = bin["RHO_A"]->pointer();
+        double* brho_b = bin["RHO_B"]->pointer();
+        double* bgaa = (ansatz >= 1) ? bin["GAMMA_AA"]->pointer() : nullptr;
+        double* bgab = (ansatz >= 1) ? bin["GAMMA_AB"]->pointer() : nullptr;
+        double* bgbb = (ansatz >= 1) ? bin["GAMMA_BB"]->pointer() : nullptr;
+        double* btau_a = (ansatz >= 2) ? bin["TAU_A"]->pointer() : nullptr;
+        double* btau_b = (ansatz >= 2) ? bin["TAU_B"]->pointer() : nullptr;
         std::vector<int> slice_L(2 * n_micro), slice_beta(2 * n_micro);
         // Channel rows of the per-string density tables; row n_strings carries the core prefix.
         auto channel_rows = [&](int row) {

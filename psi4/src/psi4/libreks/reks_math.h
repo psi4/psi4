@@ -56,9 +56,74 @@ constexpr double FON_THRESHOLD = 1e-10;
 constexpr double FON_BOUNDARY_EPS = 0.0;
 }  // namespace constants
 
+/// Outcome of one symmetric LAPACK eigensolve: info of the routine that ran (0 = success).
+struct EigenStatus {
+    int info = 0;
+    const char* routine = "";
+};
+
+/// Throws PSIEXCEPTION when status reports a LAPACK failure.
+inline void throw_on_lapack_failure(const EigenStatus& status) {
+    if (status.info != 0)
+        throw PSIEXCEPTION("reks::lapack_diagonalize: " + std::string(status.routine) +
+                           " failed, info=" + std::to_string(status.info));
+}
+
+/// Symmetric eigensolver (C_DSYEVD): eigenvalues ascending, eigenvectors[i*n + j] = component i of
+/// vector j; A is kept; a LAPACK failure is returned, the outputs are then unspecified.
+inline EigenStatus lapack_diagonalize_status(const double* A, int n,
+                                             std::vector<double>& eigenvalues,
+                                             std::vector<double>& eigenvectors) {
+    eigenvalues.assign(n, 0.0);
+    eigenvectors.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
+    if (n == 0) return {};
+
+    // C_DSYEVD overwrites its input; A is symmetric, so the row-major copy needs no transpose.
+    std::vector<double> a(A, A + static_cast<size_t>(n) * static_cast<size_t>(n));
+
+    // DSYEVD needs lwork = 2n^2 + 6n + 1, beyond 32-bit int past n = 32768; DSYEV (3n - 1) covers that.
+    const long long lwork_dc = 1 + 6LL * n + 2LL * n * n;
+    const bool use_divide_conquer = lwork_dc <= static_cast<long long>(INT_MAX);
+
+    int info = 0;
+    if (use_divide_conquer) {
+        // lwork/liwork = -1 asks DSYEVD for its optimal workspace sizes.
+        double wkopt = 0.0;
+        int iwkopt = 0;
+        C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1, &iwkopt, -1);
+        int lwork  = std::max(static_cast<int>(lwork_dc), static_cast<int>(wkopt));
+        int liwork = std::max(3 + 5 * n, iwkopt);
+        std::vector<double> work(lwork);
+        std::vector<int>    iwork(liwork);
+        info = C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork,
+                        iwork.data(), liwork);
+        if (info != 0) return {info, "C_DSYEVD"};
+    } else {
+        double wkopt = 0.0;
+        C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1);
+        int lwork = std::max(3 * n - 1, static_cast<int>(wkopt));
+        std::vector<double> work(lwork);
+        info = C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork);
+        if (info != 0) return {info, "C_DSYEV"};
+    }
+
+    // On exit a holds eigenvectors as column-major columns: a[j*n + i] = i-th comp of eigvec j.
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel for schedule(static) num_threads(nthread)
+    for (int i = 0; i < n; ++i) {
+        double* const row_i = eigenvectors.data() + static_cast<size_t>(i) * n;
+        const double* const col_i = a.data() + i;
+        for (int j = 0; j < n; ++j) row_i[j] = col_i[static_cast<size_t>(j) * n];
+    }
+    return {};
+}
+
+/// lapack_diagonalize_status that throws PSIEXCEPTION on LAPACK failure.
 inline void lapack_diagonalize(const double* A, int n,
                                std::vector<double>& eigenvalues,
-                               std::vector<double>& eigenvectors);
+                               std::vector<double>& eigenvectors) {
+    throw_on_lapack_failure(lapack_diagonalize_status(A, n, eigenvalues, eigenvectors));
+}
 
 /// Eigenvectors of a block-diagonal matrix: block c = data[off[c], off[c+1]) (b_c x b_c row-major),
 /// eigenvector j = its column local_col[j] on rows comps[block_of[j]].
@@ -91,10 +156,12 @@ inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
     eigenvectors.data.assign(eigenvectors.off[std::max(nb, 0)], 0.0);
     if (n == 0) return;
 
-    // Independent per-block eigenproblems writing disjoint slices.
+    // Independent per-block eigenproblems writing disjoint slices; a LAPACK failure is recorded per
+    // block and thrown after the parallel region.
     std::vector<int> eval_off(nb + 1, 0);
     for (int c = 0; c < nb; ++c) eval_off[c + 1] = eval_off[c] + static_cast<int>(comps[c].size());
     std::vector<double> blk_evals(n, 0.0);
+    std::vector<EigenStatus> blk_status(nb);
     const int nthread = Process::environment.get_n_threads();
 #pragma omp parallel num_threads(nthread)
     {
@@ -109,11 +176,13 @@ inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
                 blk_evals[eval_off[c]] = A.tile(c)[0];
                 continue;
             }
-            lapack_diagonalize(A.tile(c), b, c_evals, c_evecs);
+            blk_status[c] = lapack_diagonalize_status(A.tile(c), b, c_evals, c_evecs);
+            if (blk_status[c].info != 0) continue;
             std::copy(c_evecs.begin(), c_evecs.end(), dst);
             std::copy(c_evals.begin(), c_evals.end(), blk_evals.begin() + eval_off[c]);
         }
     }
+    for (const EigenStatus& status : blk_status) throw_on_lapack_failure(status);
 
     // Order all eigenpairs by eigenvalue as LAPACK would.
     std::vector<std::pair<double, std::pair<int, int>>> order;  // (eigenvalue, (comp, local col))
@@ -129,58 +198,6 @@ inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
         eigenvalues[col] = order[col].first;
         eigenvectors.block_of[col]  = order[col].second.first;
         eigenvectors.local_col[col] = order[col].second.second;
-    }
-}
-
-/// Symmetric eigensolver (C_DSYEVD): eigenvalues ascending, eigenvectors[i*n + j] = component i of
-/// vector j; A is kept, throws on LAPACK failure.
-inline void lapack_diagonalize(const double* A, int n,
-                               std::vector<double>& eigenvalues,
-                               std::vector<double>& eigenvectors) {
-    eigenvalues.assign(n, 0.0);
-    eigenvectors.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
-    if (n == 0) return;
-
-    // C_DSYEVD overwrites its input; A is symmetric, so the row-major copy needs no transpose.
-    std::vector<double> a(A, A + static_cast<size_t>(n) * static_cast<size_t>(n));
-
-    // DSYEVD needs lwork = 2n^2 + 6n + 1, beyond 32-bit int past n = 32768; DSYEV (3n - 1) covers that.
-    const long long lwork_dc = 1 + 6LL * n + 2LL * n * n;
-    const bool use_divide_conquer = lwork_dc <= static_cast<long long>(INT_MAX);
-
-    int info = 0;
-    if (use_divide_conquer) {
-        // lwork/liwork = -1 asks DSYEVD for its optimal workspace sizes.
-        double wkopt = 0.0;
-        int iwkopt = 0;
-        C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1, &iwkopt, -1);
-        int lwork  = std::max(static_cast<int>(lwork_dc), static_cast<int>(wkopt));
-        int liwork = std::max(3 + 5 * n, iwkopt);
-        std::vector<double> work(lwork);
-        std::vector<int>    iwork(liwork);
-        info = C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork,
-                        iwork.data(), liwork);
-        if (info != 0)
-            throw PSIEXCEPTION("reks::lapack_diagonalize: C_DSYEVD failed, info=" +
-                               std::to_string(info));
-    } else {
-        double wkopt = 0.0;
-        C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1);
-        int lwork = std::max(3 * n - 1, static_cast<int>(wkopt));
-        std::vector<double> work(lwork);
-        info = C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork);
-        if (info != 0)
-            throw PSIEXCEPTION("reks::lapack_diagonalize: C_DSYEV failed, info=" +
-                               std::to_string(info));
-    }
-
-    // On exit a holds eigenvectors as column-major columns: a[j*n + i] = i-th comp of eigvec j.
-    const int nthread = Process::environment.get_n_threads();
-#pragma omp parallel for schedule(static) num_threads(nthread)
-    for (int i = 0; i < n; ++i) {
-        double* const row_i = eigenvectors.data() + static_cast<size_t>(i) * n;
-        const double* const col_i = a.data() + i;
-        for (int j = 0; j < n; ++j) row_i[j] = col_i[static_cast<size_t>(j) * n];
     }
 }
 
