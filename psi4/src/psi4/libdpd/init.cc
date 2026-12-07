@@ -149,7 +149,7 @@ DPD::DPD(int dpd_num, int nirreps, int64_t memory, int cachetype, int *cachefile
 
     for (int i = 0; i < num_subspaces; i++) {
         tmparray = init_int_array(nirreps);
-        for (int j = 0; j < spaces[i].first.n(); j++) tmparray[j] = spaces[i].first[j];
+        for (int j = 0; j < spaces[i].first.n(); j++) tmparray[j] = spaces[i].first.int_block(j);
         spaceArrays.push_back(tmparray);
 
         spaceArrays.push_back(spaces[i].second);

@@ -118,7 +118,7 @@ namespace detail {
  * allocate a block matrix -- analogous to libciomr's block_matrix
  */
 PSI_API
-double** matrix(int nrow, int ncol);
+double** matrix(size_t nrow, size_t ncol);
 
 /*!
  * free a (block) matrix -- analogous to libciomr's free_block
@@ -218,7 +218,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param rows Row dimensionality.
      * @param cols Column dimensionality.
      */
-    Matrix(int rows, int cols);
+    Matrix(size_t rows, size_t cols);
     /**
      * Constructor, sets up the matrix
      * Convenience case for 1 irrep
@@ -227,7 +227,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param rows Row dimensionality.
      * @param cols Column dimensionality.
      */
-    Matrix(const std::string& name, int rows, int cols);
+    Matrix(const std::string& name, size_t rows, size_t cols);
 
     /**
      * Contructs a Matrix from a dpdfile2
@@ -261,6 +261,11 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param symmetry overall symmetry of the data.
      */
     Matrix(const Dimension& rows, const Dimension& cols, int symmetry = 0);
+
+    /// Compatibility with callers that supply an explicit irrep count.
+    Matrix(const std::string& name, int nirrep, const Dimension& rows, const Dimension& cols, int symmetry = 0);
+    Matrix(int nirrep, const Dimension& rows, const Dimension& cols, int symmetry = 0)
+        : Matrix("", nirrep, rows, cols, symmetry) {}
 
     /// Destructor, frees memory
     virtual ~Matrix();
@@ -422,7 +427,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param n Column
      * @param val Value
      */
-    void set(int h, int m, int n, double val) { matrix_[h][m][n] = val; }
+    void set(int h, size_t m, size_t n, double val) { matrix_[h][m][n] = val; }
 
     /**
      * Set a single element of matrix_
@@ -431,7 +436,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param n Column
      * @param val Value
      */
-    void set(int m, int n, double val) { matrix_[0][m][n] = val; }
+    void set(size_t m, size_t n, double val) { matrix_[0][m][n] = val; }
 
     /**
      * @{
@@ -452,7 +457,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param n Column
      * @return value at position (h, m, n)
      */
-    double get(const int& h, const int& m, const int& n) const { return matrix_[h][m][n]; }
+    double get(const int& h, size_t m, size_t n) const { return matrix_[h][m][n]; }
 
     /**
      * Returns a single element of matrix_
@@ -461,7 +466,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param n Column
      * @return value at position (m, n)
      */
-    double get(const int& m, const int& n) const { return matrix_[0][m][n]; }
+    double get(size_t m, size_t n) const { return matrix_[0][m][n]; }
 
     /**
      * Returns a single row of matrix_
@@ -470,7 +475,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param m Row
      * @return SharedVector object
      */
-    SharedVector get_row(int h, int m);
+    SharedVector get_row(int h, size_t m);
 
     /**
      * Returns a single column of matrix_
@@ -479,7 +484,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param m Column
      * @return SharedVector object
      */
-    SharedVector get_column(int h, int m);
+    SharedVector get_column(int h, size_t m);
 
     /**
      * Set a single row of matrix_
@@ -488,7 +493,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param m Row
      * @param vec SharedVector object to set the row to
      */
-    void set_row(int h, int m, SharedVector vec);
+    void set_row(int h, size_t m, SharedVector vec);
 
     /**
      * Set a single column of matrix_
@@ -497,7 +502,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param m Column
      * @param vec SharedVector object to set the column to
      */
-    void set_column(int h, int m, SharedVector vec);
+    void set_column(int h, size_t m, SharedVector vec);
 
     /**
      * Get a matrix block
@@ -548,19 +553,19 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @return pointer to h-th subblock in block-matrix form
      */
     double* get_pointer(const int& h = 0) const {
-        if (rowspi_[h] * (size_t)colspi_[h] > 0)
+        if (matrix_[h])
             return &(matrix_[h][0][0]);
         else
             return nullptr;
     }
     const double* get_const_pointer(const int& h = 0) const {
-        if (rowspi_[h] * (size_t)colspi_[h] > 0)
+        if (matrix_[h])
             return const_cast<const double*>(&(matrix_[h][0][0]));
         else
             return nullptr;
     }
 
-    size_t size(const int& h = 0) const { return colspi_[h] * (size_t)rowspi_[h]; }
+    size_t size(const int& h = 0) const { return colspi_[h ^ symmetry_] * rowspi_[h]; }
 
     /// apply_denominators a matrix to this
     void apply_denominator(const Matrix* const);
@@ -632,50 +637,32 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     void eivprint(const std::shared_ptr<Vector>& values, std::string out = "outfile");
 
     /// Returns the rows in irrep h
-    int rowdim(const int& h = 0) const { return rowspi_[h]; }
+    size_t rowdim(const int& h = 0) const { return rowspi_[h]; }
     /// Returns the cols in irrep h
-    int coldim(const int& h = 0) const { return colspi_[h]; }
+    size_t coldim(const int& h = 0) const { return colspi_[h]; }
 
     /// Returns the rows per irrep array
     const Dimension& rowspi() const { return rowspi_; }
     /// Returns the rows per irrep array
-    int rowspi(const int& h) const { return rowdim(h); }
+    size_t rowspi(const int& h) const { return rowdim(h); }
     /// Returns the columns per irrep array
     const Dimension& colspi() const { return colspi_; }
     /// Returns the columns per irrep array
-    int colspi(const int& h) const { return coldim(h); }
+    size_t colspi(const int& h) const { return coldim(h); }
     /// Returns the number of irreps
     const int& nirrep() const { return nirrep_; }
 
     /// Returns the total number of rows.
-    int nrow() const {
-        int rows = 0;
-        for (int h = 0; h < nirrep(); ++h) rows += rowdim(h);
-        return rows;
-    }
+    size_t nrow() const { return rowspi_.sum(); }
 
     /// Returns the total number of columns.
-    int ncol() const {
-        int cols = 0;
-        for (int h = 0; h < nirrep(); ++h) cols += coldim(h);
-        return cols;
-    }
+    size_t ncol() const { return colspi_.sum(); }
 
     /// Returns the row size of the largest block.
-    int max_nrow() const {
-        int row = 0;
-        for (int h = 0; h < nirrep(); ++h)
-            if (row < rowdim(h)) row = rowdim(h);
-        return row;
-    }
+    size_t max_nrow() const { return rowspi_.max(); }
 
     /// Returns the column size of the largest block.
-    int max_ncol() const {
-        int col = 0;
-        for (int h = 0; h < nirrep(); ++h)
-            if (col < coldim(h)) col = coldim(h);
-        return col;
-    }
+    size_t max_ncol() const { return colspi_.max(); }
 
     /**
      * Returns the overall symmetry of the matrix.
@@ -741,10 +728,10 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     /// Returns the absolute maximum value
     double absmax();
     /// Add val to an element of this
-    void add(int h, int m, int n, double val) {
+    void add(int h, size_t m, size_t n, double val) {
 #ifdef PSIDEBUG
-        if (m > rowspi_[h] || n > colspi_[h ^ symmetry_]) {
-            outfile->Printf("out of bounds: symmetry_ = %d, h = %d, m = %d, n = %d\n", symmetry_, h, m, n);
+        if (m >= rowspi_[h] || n >= colspi_[h ^ symmetry_]) {
+            outfile->Printf("out of bounds: symmetry_ = %d, h = %d, m = %zu, n = %zu\n", symmetry_, h, m, n);
 
             throw PSIEXCEPTION("What are you doing, Rob?");
         }
@@ -752,10 +739,10 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
         matrix_[h][m][n] += val;
     }
     /// Add val to an element of this
-    void add(int m, int n, double val) {
+    void add(size_t m, size_t n, double val) {
 #ifdef PSIDEBUG
-        if (m > rowspi_[0] || n > colspi_[0 ^ symmetry_]) {
-            outfile->Printf("out of bounds: symmetry_ = %d, h = %d, m = %d, n = %d\n", symmetry_, 0, m, n);
+        if (m >= rowspi_[0] || n >= colspi_[0 ^ symmetry_]) {
+            outfile->Printf("out of bounds: symmetry_ = %d, h = %d, m = %zu, n = %zu\n", symmetry_, 0, m, n);
 
             return;
         }
@@ -774,9 +761,9 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     }
 
     /// Scale row m of irrep h by a
-    void scale_row(int h, int m, double a);
+    void scale_row(int h, size_t m, double a);
     /// Scale column n of irrep h by a
-    void scale_column(int h, int n, double a);
+    void scale_column(int h, size_t n, double a);
 
     /** Special function to add symmetry to a Matrix .
      *
@@ -1116,10 +1103,10 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     /// @{
     /// Retrieves the i'th irrep
     double** operator[](int i) { return matrix_[i]; }
-    double& operator()(int i, int j) { return matrix_[0][i][j]; }
-    const double& operator()(int i, int j) const { return matrix_[0][i][j]; }
-    double& operator()(int h, int i, int j) { return matrix_[h][i][j]; }
-    const double& operator()(int h, int i, int j) const { return matrix_[h][i][j]; }
+    double& operator()(size_t i, size_t j) { return matrix_[0][i][j]; }
+    const double& operator()(size_t i, size_t j) const { return matrix_[0][i][j]; }
+    double& operator()(int h, size_t i, size_t j) { return matrix_[h][i][j]; }
+    const double& operator()(int h, size_t i, size_t j) const { return matrix_[h][i][j]; }
     /// @}
 
     /// Writes this to the dpdfile2 given

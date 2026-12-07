@@ -66,7 +66,7 @@ void MOInfoBase::read_data() {
         outfile->Printf(msg.c_str());
         throw PSIEXCEPTION(msg);
     }
-    sopi = ref_wfn.nsopi().blocks();
+    sopi = ref_wfn.nsopi().int_blocks();
     irr_labs = ref_wfn.molecule()->irrep_labels();
     nuclear_energy = ref_wfn.molecule()->nuclear_repulsion_energy(ref_wfn.get_dipole_field_strength());
 }

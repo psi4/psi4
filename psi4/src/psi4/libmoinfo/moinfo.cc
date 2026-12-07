@@ -119,7 +119,7 @@ void MOInfo::read_info() {
         outfile->Printf(msg.c_str());
         throw PSIEXCEPTION(msg);
     }
-    mopi = ref_wfn.nmopi().blocks();
+    mopi = ref_wfn.nmopi().int_blocks();
     SharedMatrix matCa = ref_wfn.Ca();
     scf = block_matrix(get_nso(), nmo);
     size_t soOffset = 0;
@@ -281,9 +281,9 @@ void MOInfo::read_mo_spaces() {
 
         // Read the dimensioning information for the subgroup from the wfn object
         read_mo_spaces_check_irrepcnt();
-        focc_ref = ref_wfn.frzcpi().blocks();
-        docc_ref = ref_wfn.doccpi().blocks();
-        actv_ref = ref_wfn.soccpi().blocks();
+        focc_ref = ref_wfn.frzcpi().int_blocks();
+        docc_ref = ref_wfn.doccpi().int_blocks();
+        actv_ref = ref_wfn.soccpi().int_blocks();
         for (int h = 0; h < nirreps; h++) docc_ref[h] -= focc_ref[h];
         nfocc = std::accumulate(focc_ref.begin(), focc_ref.end(), 0);
         ndocc = std::accumulate(docc_ref.begin(), docc_ref.end(), 0);
@@ -323,9 +323,9 @@ void MOInfo::read_mo_spaces() {
         outfile->Printf("\n  For a single-point only");
 
         read_mo_spaces_check_irrepcnt();
-        focc = ref_wfn.frzcpi().blocks();
-        docc = ref_wfn.doccpi().blocks();
-        actv = ref_wfn.soccpi().blocks();
+        focc = ref_wfn.frzcpi().int_blocks();
+        docc = ref_wfn.doccpi().int_blocks();
+        actv = ref_wfn.soccpi().int_blocks();
 
         for (int h = 0; h < nirreps; h++) docc[h] -= focc[h];
 

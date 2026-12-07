@@ -342,7 +342,7 @@ void export_mints(py::module& m) {
     py::class_<Dimension>(m, "Dimension", "Initializes and defines Dimension Objects")
         .def(py::init<size_t>())
         .def(py::init<size_t, const std::string&>())
-        .def(py::init<const std::vector<int>&>())
+        .def(py::init<const std::vector<size_t>&>())
         .def("print_out", &Dimension::print, "Print out the dimension object to the output file")
         .def("init", &Dimension::init, "Re-initializes the dimension object")
         .def("sum", &Dimension::sum, "Gets the sum of the values in the dimension object")
@@ -403,7 +403,7 @@ void export_mints(py::module& m) {
         .def("scale", &Vector::scale, "Scales the elements of a vector by sc", "sc"_a)
         .def("dim", &Vector::block_size, "Returns the number of elements in irrep h (default 0) as a Python integer.", "h"_a = 0)
         .def("size", &Vector::size, "Total number of elements across all irreps.")
-        .def("dimpi", &Vector::dimpi, "Returns a Dimension containing the lengths of all irreps. Use dim() for flat lengths above INT_MAX.")
+        .def("dimpi", &Vector::dimpi, "Returns a Dimension containing the lengths of all irreps.")
         .def("nirrep", &Vector::nirrep, "Returns the number of irreps")
         .def("vector_dot", vector_one_double(&Vector::vector_dot), "Take the dot product of two vectors", "other"_a)
         .def("axpy", vector_two(&Vector::axpy), "Adds to this vector (unscaled) another vector scaled by a; self <- a * other + self", "a"_a, "other"_a)
@@ -512,10 +512,10 @@ void export_mints(py::module& m) {
     typedef void (Matrix::*matrix_save)(const std::string&, bool, bool, bool);
     typedef void (Matrix::*matrix_save2)(psi::PSIO* const, size_t, Matrix::SaveType);
     typedef void (Matrix::*matrix_set1)(double);
-    typedef void (Matrix::*matrix_set3)(int, int, double);
-    typedef void (Matrix::*matrix_set4)(int, int, int, double);
-    typedef double (Matrix::*matrix_get3)(const int&, const int&, const int&) const;
-    typedef double (Matrix::*matrix_get2)(const int&, const int&) const;
+    typedef void (Matrix::*matrix_set3)(size_t, size_t, double);
+    typedef void (Matrix::*matrix_set4)(int, size_t, size_t, double);
+    typedef double (Matrix::*matrix_get3)(const int&, size_t, size_t) const;
+    typedef double (Matrix::*matrix_get2)(size_t, size_t) const;
     typedef void (Matrix::*matrix_load)(const std::string&);
     typedef bool (Matrix::*matrix_load_psio1)(std::shared_ptr<psi::PSIO>&, size_t, const std::string&, int);
     typedef void (Matrix::*matrix_load_psio2)(std::shared_ptr<psi::PSIO>&, size_t, Matrix::SaveType);
@@ -530,8 +530,8 @@ void export_mints(py::module& m) {
 
     py::class_<Matrix, std::shared_ptr<Matrix>>(m, "Matrix", "Class for creating and manipulating matrices",
                                                 py::dynamic_attr(), py::buffer_protocol())
-        .def(py::init<int, int>())
-        .def(py::init<const std::string&, int, int>())
+        .def(py::init<size_t, size_t>())
+        .def(py::init<const std::string&, size_t, size_t>())
         .def(py::init<const std::string&, const Dimension&, const Dimension&>())
         .def(py::init<const std::string&, const Dimension&, const Dimension&, int>())
         .def(py::init<const std::string&>())

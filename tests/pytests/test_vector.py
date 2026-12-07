@@ -8,7 +8,7 @@ import sys
 import numpy as np
 import pytest
 
-from psi4.core import Dimension, Vector, IntVector, Slice
+from psi4.core import Dimension, Matrix, Vector, IntVector, Slice
 
 pytestmark = [pytest.mark.psi, pytest.mark.api, pytest.mark.quick]
 
@@ -33,6 +33,14 @@ def test_constructors(tested_class):
     check_dense_vec(v2, int_d, "v2")
 
 
+def test_wide_irrep_dimension():
+    n = 2**31
+    rows = Dimension([1, n])
+    m = Matrix("empty blocks", rows, Dimension([0, 0]))
+    assert rows.sum() == n + 1
+    assert m.rows(1) == n and m.rowdim() == rows
+
+
 def test_flat_vector_length_does_not_wrap():
     # Narrowing this length to int would allocate just seven elements.
     with pytest.raises((ValueError, MemoryError)):
@@ -42,9 +50,9 @@ def test_flat_vector_length_does_not_wrap():
 @pytest.mark.skipif(os.getenv("PSI4_TEST_LARGE_VECTOR") != "1", reason="allocates a 16 GiB vector")
 def test_flat_vector_above_int_max():
     n = int(np.iinfo(np.intc).max) + 1
-    v = Vector(n)
-    v.set(n - 1, 3.0)
-    assert v.dim() == n and v.vector_dot(v) == 9.0
+    v = Vector(Dimension([0, n]))
+    v.set(1, n - 1, 3.0)
+    assert v.dim(1) == n and v.vector_dot(v) == 9.0
 
 
 @pytest.mark.parametrize("dims", [3, Dimension([1, 0, 2])])

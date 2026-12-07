@@ -70,9 +70,7 @@ back to |PSIfour| objects using the ``from_array`` interface::
     >>> new_mat = psi4.core.Matrix.from_array(mat)
     >>> new_vec = psi4.core.Vector.from_array(vec)
 
-A flat ``Vector(n)`` can have more than ``INT_MAX`` elements on 64-bit platforms.
-Use Python's ``v.dim()`` or C++'s ``v.block_size()`` for its full length.
-``Dimension`` entries and matrix dimensions are still int-sized.
+Vector lengths and matrix row and column counts are stored per irrep as C++ ``size_t`` values.
 
 NumPy Views
 ~~~~~~~~~~~

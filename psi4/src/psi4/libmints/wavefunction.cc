@@ -743,7 +743,7 @@ void Wavefunction::initialize_singletons() {
 }
 
 const Dimension Wavefunction::doccpi(bool warn_on_beta_socc) const {
-    std::vector<int> docc_vec;
+    std::vector<size_t> docc_vec;
     for (int h = 0; h < nalphapi_.n(); h++) {
         docc_vec.push_back(std::min(nalphapi_[h], nbetapi_[h]));
         if (warn_on_beta_socc && nbetapi_[h] > nalphapi_[h]) {
@@ -754,9 +754,9 @@ const Dimension Wavefunction::doccpi(bool warn_on_beta_socc) const {
 }
 /// Returns the SOCC per irrep array. Not recommended for unrestricted code.
 const Dimension Wavefunction::soccpi(bool warn_on_beta_socc) const {
-    std::vector<int> socc_vec;
+    std::vector<size_t> socc_vec;
     for (int h = 0; h < nalphapi_.n(); h++) {
-        socc_vec.push_back(std::abs(nalphapi_[h] - nbetapi_[h]));
+        socc_vec.push_back(std::max(nalphapi_[h], nbetapi_[h]) - std::min(nalphapi_[h], nbetapi_[h]));
         if (warn_on_beta_socc && nbetapi_[h] > nalphapi_[h]) {
             outfile->Printf("Warning! Irrep has more beta than alpha electrons in symmetry %d orbitals.\n", h);
         }

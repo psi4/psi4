@@ -67,7 +67,7 @@ template <class T>
 T get_block(const T& self, const Slice& slice) {
     // check if slice is within bounds
     for (int h = 0; h < self.nirrep(); h++) {
-        if (static_cast<size_t>(slice.end()[h]) > self.block_size(h)) {
+        if (slice.end()[h] > self.block_size(h)) {
             std::string msg =
                 "Invalid call to Vector::get_block(): Slice is out of bounds. Irrep = " + std::to_string(h);
             throw PSIEXCEPTION(msg);
@@ -77,9 +77,9 @@ T get_block(const T& self, const Slice& slice) {
     auto slice_dim = slice.end() - slice.begin();
     auto block = T("Block", slice_dim);
     for (int h = 0; h < self.nirrep(); h++) {
-        int max_p = slice_dim[h];
+        size_t max_p = slice_dim[h];
         // TODO: Copy contiguous memory instead.
-        for (int p = 0; p < max_p; p++) {
+        for (size_t p = 0; p < max_p; p++) {
             double value = self.get(h, p + slice_begin[h]);
             block.set(h, p, value);
         }
@@ -94,7 +94,7 @@ class IrreppedVector {
     std::vector<T> v_;
     /// One pointer per irrep (null for an empty block).
     std::vector<T*> vector_;
-    /// Legacy int dimensions. Empty for a flat vector whose length only fits in size_t.
+    /// Length of each symmetry block.
     Dimension dimpi_;
     /// Name
     std::string name_;
@@ -113,24 +113,13 @@ class IrreppedVector {
 
     void alloc(const Dimension& dims) {
         if (dims.n() > std::numeric_limits<int>::max()) throw PSIEXCEPTION("Too many Vector irreps.");
-        size_t total = 0;
-        for (int length : dims.blocks()) {
-            const auto n = checked_length(length);
-            if (n > v_.max_size() - total) throw PSIEXCEPTION("Vector exceeds the maximum allocation size.");
-            total += n;
-        }
-        v_.assign(total, T{});
+        v_.assign(dims.sum(), T{});
         dimpi_ = dims;
         assign_pointer_offsets();
     }
 
     /// Assign pointer offsets in vector_ from v_.
     void assign_pointer_offsets() {
-        // A nonempty flat vector with no representable Dimension still has exactly one irrep.
-        if (!dimpi_.n() && !v_.empty()) {
-            vector_.assign(1, v_.data());
-            return;
-        }
         vector_.resize(dimpi_.n());
 
         size_t offset = 0;
@@ -141,8 +130,8 @@ class IrreppedVector {
     };
 
     IrreppedVector(const std::string& name, size_t length)
-        : v_(length), dimpi_(length <= std::numeric_limits<int>::max() ? 1 : 0), name_(name) {
-        if (dimpi_.n()) dimpi_[0] = static_cast<int>(length);
+        : v_(length), dimpi_(1), name_(name) {
+        dimpi_[0] = length;
         assign_pointer_offsets();
     }
 
@@ -250,18 +239,10 @@ class IrreppedVector {
     size_t size() const { return v_.size(); }
     size_t block_size(int h = 0) const {
         if (h < 0 || h >= nirrep()) throw PSIEXCEPTION("Vector irrep index is out of range.");
-        return nirrep() == 1 ? size() : static_cast<size_t>(dimpi_[h]);
+        return dimpi_[h];
     }
-    /// Legacy int-sized shape accessors; never return a truncated length.
-    int dim(int h = 0) const {
-        auto n = block_size(h);
-        if (n > std::numeric_limits<int>::max()) throw PSIEXCEPTION("Vector::dim: use block_size() for lengths above INT_MAX.");
-        return static_cast<int>(n);
-    }
-    const Dimension &dimpi() const {
-        if (vector_.size() != dimpi_.n()) throw PSIEXCEPTION("Vector length exceeds the int range of Dimension; use block_size().");
-        return dimpi_;
-    }
+    size_t dim(int h = 0) const { return block_size(h); }
+    const Dimension &dimpi() const { return dimpi_; }
     int nirrep() const { return static_cast<int>(vector_.size()); }
 
     // Getter and setter for name, used in print functions
@@ -288,7 +269,7 @@ class IrreppedVector {
         auto orig = clone();
         // WARNING! Function also requires each irrepped block to be a permutation of 0, 1, 2...
         for (int h = 0; h < nirrep(); h++) {
-            for (int i = 0; i < dimpi_[h]; i++) {
+            for (size_t i = 0; i < dimpi_[h]; i++) {
                 set(h, i, orig.get(h, idxs.get(h, i)));
             }
         }
@@ -309,7 +290,7 @@ class IrreppedVector {
     void set_block(const Slice &slice, const IrreppedVector<T>& block) {
         // check if slice is within bounds
         for (int h = 0; h < nirrep(); h++) {
-            if (static_cast<size_t>(slice.end()[h]) > block_size(h)) {
+            if (slice.end()[h] > block_size(h)) {
                 std::string msg =
                     "Invalid call to get_block(): Slice is out of bounds. Irrep = " + std::to_string(h);
                 throw PSIEXCEPTION(msg);
@@ -318,8 +299,8 @@ class IrreppedVector {
         const Dimension &slice_begin = slice.begin();
         Dimension slice_dim = slice.end() - slice.begin();
         for (int h = 0; h < nirrep(); h++) {
-            int max_p = slice_dim[h];
-            for (int p = 0; p < max_p; p++) {
+            size_t max_p = slice_dim[h];
+            for (size_t p = 0; p < max_p; p++) {
                 double value = block.get(h, p);
                 set(h, p + slice_begin[h], value);
             }
