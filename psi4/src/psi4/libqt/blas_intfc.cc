@@ -335,13 +335,14 @@ double PSI_API C_DASUM(size_t length, double *x, int inc_x) {
  *               Must be of at least length (1+(N-1)*abs(inc_x).
  * \param inc_x  how many places to skip to get to next element in x
  *
- * @returns the zero-based position in x of the largest absolute value
+ * @returns the zero-based position in x of the largest absolute value;
+ *          0 if length is 0 or inc_x <= 0 (no element selected, as in BLAS)
  *
  * \ingroup QT
  */
 
 size_t C_IDAMAX(size_t length, double *x, int inc_x) {
-    if (length == 0) return 0L;
+    if (length == 0 || inc_x <= 0) return 0L;
 
     // F_IDAMAX takes an int length and returns a one-based position, so scan in
     // chunks of at most INT_MAX elements and keep the best chunk winner.
