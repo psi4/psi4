@@ -3035,10 +3035,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
         set_scalar_variable("REKS GATE RMS", report_rms);
         const double true_rms =
             gvb_->terminal_landing(iteration_) ? report_rms : gorb_rms(gvb_->gorb());
-        double current_rms = result->rms();
-        if (current_rms > 1e-15) {
-            result->scale(true_rms / current_rms);
-        }
+        rescale_rms(true_rms, result->rms());
     }
 
     return result;
