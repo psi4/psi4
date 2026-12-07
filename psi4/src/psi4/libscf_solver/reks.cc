@@ -2850,8 +2850,7 @@ SharedMatrix REKS::SI_hamiltonian() const {
     int n = sir.n_states;
     auto H = std::make_shared<Matrix>("SI Hamiltonian", n, n);
     for (int i = 0; i < n; i++)
-        C_DCOPY(n, const_cast<double*>(sir.hamiltonian.data() + static_cast<size_t>(i) * n),
-                1, H->pointer(0)[i], 1);
+        std::copy_n(sir.hamiltonian.data() + static_cast<size_t>(i) * n, n, H->pointer(0)[i]);
     return H;
 }
 
@@ -2870,8 +2869,7 @@ SharedMatrix REKS::SI_coefficients() const {
     int n_rep = sir.n_show(n);
     auto C = std::make_shared<Matrix>("SI Coefficients", n_rep, n);
     for (int i = 0; i < n_rep; i++)
-        C_DCOPY(n, const_cast<double*>(sir.coeffs.data() + static_cast<size_t>(i) * n),
-                1, C->pointer(0)[i], 1);
+        std::copy_n(sir.coeffs.data() + static_cast<size_t>(i) * n, n, C->pointer(0)[i]);
     return C;
 }
 

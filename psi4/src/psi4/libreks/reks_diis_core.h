@@ -277,8 +277,7 @@ class DiisCore {
 
     /// <e_i, e_j>.
     double gram_dot(int i, int j) const {
-        return C_DDOT(err_size_, const_cast<double*>(hist_[i].error.data()), 1,
-                      const_cast<double*>(hist_[j].error.data()), 1);
+        return C_DDOT(err_size_, hist_[i].error.data(), 1, hist_[j].error.data(), 1);
     }
 
     void rebuild_gram() const {

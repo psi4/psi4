@@ -271,10 +271,7 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
 
     // norm2[i] = |e_i|^2; enew2 = |e_anchor|^2.
     std::vector<double> norm2(n);
-    for (int i = 0; i < n; ++i) {
-        const double* ei = E[i];
-        norm2[i] = C_DDOT(err_size, const_cast<double*>(ei), 1, const_cast<double*>(ei), 1);
-    }
+    for (int i = 0; i < n; ++i) norm2[i] = C_DDOT(err_size, E[i], 1, E[i], 1);
     const double enew2 = norm2[anchor];
 
     // Orthonormal residuals q of the kept vectors; the first n_q of n rows are written.
@@ -292,8 +289,7 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
         if (idx != anchor && !(enorm > 0.0)) continue;
         if (!survivors.empty() && stale_delta * enorm * enorm >= enew2) continue;  // Chupin stale-drop
 
-        const double* ei = E[idx];
-        C_DCOPY(err_size, const_cast<double*>(ei), 1, r.data(), 1);
+        std::copy_n(E[idx], err_size, r.data());
         // Modified Gram-Schmidt: r <- r - (r.q) q, sequentially over kept q.
         for (int q = 0; q < n_q; ++q) {
             double* qk = Q.data() + static_cast<size_t>(q) * err_size;

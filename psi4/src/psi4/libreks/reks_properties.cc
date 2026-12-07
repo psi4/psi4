@@ -279,8 +279,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         auto make_sq = [&](const std::string& name, const std::vector<double>& flat, int nrow) {
             auto M = std::make_shared<Matrix>(name + q, nrow, n);
             for (int i = 0; i < nrow; ++i)
-                C_DCOPY(n, const_cast<double*>(&flat[static_cast<size_t>(i) * n]), 1,
-                        M->pointer(0)[i], 1);
+                std::copy_n(&flat[static_cast<size_t>(i) * n], n, M->pointer(0)[i]);
             return M;
         };
         bulk(make_sq("SSR CONFIGURATION COEFFICIENTS", sir.coeffs, sir.n_show(n)));
@@ -389,15 +388,9 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
     // Adiabatic 1-RDM rho^(IJ): rows I*n_rep+J, cols p*N_act+q.
     if (!props.rho_adiab.empty()) {
         const int N_act = frame.sa_cassette.n_active_orbitals();
-        const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
             "SSR ACTIVE 1-RDMS" + q, n_rep * n_rep, N_act * N_act);
-        for (int I = 0; I < n_rep; ++I)
-            for (int J = 0; J < n_rep; ++J)
-                C_DCOPY(static_cast<int>(N2),
-                        const_cast<double*>(
-                            &props.rho_adiab[static_cast<size_t>(I * n_rep + J) * N2]), 1,
-                        rho_mat->pointer(0)[I * n_rep + J], 1);
+        std::copy_n(props.rho_adiab.data(), props.rho_adiab.size(), rho_mat->pointer(0)[0]);
         bulk(rho_mat);
     }
 }
