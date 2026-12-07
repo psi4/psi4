@@ -29,6 +29,8 @@
 #ifndef REKS_DIIS_OUTCOME_H
 #define REKS_DIIS_OUTCOME_H
 
+#include "reks_diis_config.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -41,17 +43,15 @@ namespace reks {
 /// g_best^2/(2 band_B) <= tau_E; band = max(tau_E, g_best^2/(2 band_B)). Also the restart budget.
 class OutcomeGuard {
    public:
-    void configure(double tau_E, double theta_f, double band_B, int latch_grace,
-                   int restart_budget, double progress_eps, double landing_rtol,
-                   int nonmonotone_m) {
+    void configure(const DiisConfig& cfg, double tau_E) {
         tau_e_ = tau_E;
-        theta_f_ = theta_f;
-        band_b_ = band_B;
-        latch_grace_ = latch_grace;
-        restart_budget_ = restart_budget;
-        progress_eps_ = progress_eps;
-        landing_rtol_ = landing_rtol;
-        nonmonotone_m_ = std::max(1, nonmonotone_m);
+        theta_f_ = cfg.fon_branch_tol;
+        band_b_ = cfg.guard_band_B;
+        latch_grace_ = cfg.guard_latch_grace;
+        restart_budget_ = cfg.restart_budget;
+        progress_eps_ = cfg.mon_progress_eps;
+        landing_rtol_ = cfg.guard_landing_rtol;
+        nonmonotone_m_ = std::max(1, cfg.mon_nonmonotone_m);
     }
 
     void arm() {

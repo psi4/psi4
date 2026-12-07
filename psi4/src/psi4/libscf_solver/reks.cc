@@ -2057,8 +2057,14 @@ void REKS::form_G() {
     if (trah_live()) {
         compute_weighting_factors();
     } else {
-        reks::FonStepContext ctx{iteration_, active_mo_indices_, sa_cassette_, reel_, fon_blocks_,
-                                 reks_fon_lower_, Ca_, epsilon_a_};
+        reks::FonStepContext ctx{.iteration = iteration_,
+                                 .active = active_mo_indices_,
+                                 .sa_cassette = sa_cassette_,
+                                 .reel = reel_,
+                                 .fon_blocks = fon_blocks_,
+                                 .fon_lower = reks_fon_lower_,
+                                 .Ca = Ca_,
+                                 .epsilon = epsilon_a_};
         fon_step_->relax(ctx);
         compute_weighting_factors();
         if (ctx.swapped && gvb_) gvb_->note_swaps();
@@ -2192,23 +2198,23 @@ void REKS::form_F() {
     // GVB-DIIS activation gate + accelerator step on this Fock.
     bool gvb_stepped = false;
     if (gvb_) {
-        reks::GvbFockContext ctx{iteration_,
-                                 use_trah_,
-                                 active_mo_indices_,
-                                 Ncore_,
-                                 Ca_->colspi()[0],
-                                 sa_cassette_,
-                                 reel_,
-                                 fon_blocks_,
-                                 Ca_,
-                                 Cb_,
-                                 epsilon_a_,
-                                 Fa_,
-                                 Fb_,
-                                 SC,
-                                 functional_ ? functional_->x_alpha() : 1.0,
-                                 [this]() { return build_generalized_fock(); },
-                                 same_role_aa_frozen()};
+        reks::GvbFockContext ctx{.iteration = iteration_,
+                                 .use_trah = use_trah_,
+                                 .active = active_mo_indices_,
+                                 .Ncore = Ncore_,
+                                 .nmo = Ca_->colspi()[0],
+                                 .sa_cassette = sa_cassette_,
+                                 .reel = reel_,
+                                 .fon_blocks = fon_blocks_,
+                                 .Ca = Ca_,
+                                 .Cb = Cb_,
+                                 .eps = epsilon_a_,
+                                 .Fa = Fa_,
+                                 .Fb = Fb_,
+                                 .SC = SC,
+                                 .x_alpha = functional_ ? functional_->x_alpha() : 1.0,
+                                 .build_F_gen = [this]() { return build_generalized_fock(); },
+                                 .aa_frozen = same_role_aa_frozen()};
         // COSX grid switch changes the energy functional: the driver restarts as at activation.
         if (cosx_) {
             const std::string grid = std::dynamic_pointer_cast<CompositeJK>(jk_)->get_COSX_grid();
@@ -2492,23 +2498,22 @@ void REKS::form_C_step(double shift) {
     if (trah_live() && iteration_ > 0) {
         const int n_act = static_cast<int>(active_mo_indices_.size());
         reks::ActiveEriTiles hess_eri;
-        reks::TrahStepContext ctx{iteration_,
-                                  active_mo_indices_,
-                                  sa_cassette_,
-                                  reel_,
-                                  reks_fon_lower_,
-                                  reks_fon_min_,
-                                  nullptr,
-                                  &hess_eri,
-                                  functional_->x_alpha(),
-                                  Ca_,
-                                  epsilon_a_,
-                                  guess_Ca_ && has_read_fon_guess(),
-                                  guess_Ca_ != nullptr,
-                                  gvb_ && gvb_->active(),
-                                  n_sa_microstates()};
-        ctx.F_gen = build_generalized_fock();
-        ctx.aa_frozen = same_role_aa_frozen();
+        reks::TrahStepContext ctx{.iteration = iteration_,
+                                  .active = active_mo_indices_,
+                                  .sa_cassette = sa_cassette_,
+                                  .reel = reel_,
+                                  .fon_lower = reks_fon_lower_,
+                                  .fon_min = reks_fon_min_,
+                                  .F_gen = build_generalized_fock(),
+                                  .hess_eri = &hess_eri,
+                                  .x_alpha = functional_->x_alpha(),
+                                  .Ca = Ca_,
+                                  .epsilon = epsilon_a_,
+                                  .read_guess = guess_Ca_ && has_read_fon_guess(),
+                                  .has_guess_Ca = guess_Ca_ != nullptr,
+                                  .ctrl_active = gvb_ && gvb_->active(),
+                                  .n_sa_microstates = n_sa_microstates(),
+                                  .aa_frozen = same_role_aa_frozen()};
 
         // Active-MO ERI tiles of all pairs p <= q: a full JK pass per iteration, report level 5 only.
         if (reports(5) && n_act >= 2) {

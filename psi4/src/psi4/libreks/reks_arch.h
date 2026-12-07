@@ -642,9 +642,16 @@ struct Catalog {
     int sector_n_generations() const { return sector_entry(active_sector).n_generations; }
 
     BlockPools block_pools(const uint8_t* b) const {
-        return BlockPools{ cell_pq(b), cell_win(b), cell_pack(b), coeff_pool(b),
-                           term_win(b), term_pack(b), fon_pool(b), fon_slot_pool(b),
-                           diag_fon_idx(b), fon_slot_idx(b) };
+        return BlockPools{.cell_pq = cell_pq(b),
+                          .cell_win = cell_win(b),
+                          .cell_pack = cell_pack(b),
+                          .coeff_pool = coeff_pool(b),
+                          .term_win = term_win(b),
+                          .term_pack = term_pack(b),
+                          .fon_pool = fon_pool(b),
+                          .fon_slot_pool = fon_slot_pool(b),
+                          .fon_idx = diag_fon_idx(b),
+                          .fon_slot_idx = fon_slot_idx(b)};
     }
     /// Diagonal dependencies of config K; microstate writes are shelf L.
     DiagDepsView diag_deps_view(int K) const;

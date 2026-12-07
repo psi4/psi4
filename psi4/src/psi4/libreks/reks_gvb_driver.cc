@@ -60,10 +60,7 @@ void GvbDiisDriver::configure(const GvbDriverConfig& cfg) {
     gvb_scf_maxiter_ = cfg.maxiter;
     gvb_gate_streak_req_ = cfg.gate_streak;
     cfm_activation_gorb_ = cfg.cfm_activation_gorb;
-    outcome_guard_.configure(cfg.e_convergence, dcfg.fon_branch_tol,
-                             dcfg.guard_band_B, dcfg.guard_latch_grace, dcfg.restart_budget,
-                             dcfg.mon_progress_eps, dcfg.guard_landing_rtol,
-                             dcfg.mon_nonmonotone_m);
+    outcome_guard_.configure(dcfg, cfg.e_convergence);
 
     // ORBITAL (default; Ionova, I. V.; Carter, E. A. J. Chem. Phys. 1995, 102, 1251;
     // Sethio, D. et al. J. Phys. Chem. A 2024, 128, 2472) vs CFM (Muller, R. P. et al.
