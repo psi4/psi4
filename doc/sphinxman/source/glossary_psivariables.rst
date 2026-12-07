@@ -1494,20 +1494,21 @@ PSI Variables by Alpha
    The weights of the SA-REKS ensemble members (1 x n array).
 
 .. psivar:: SA-REKS FON
-   SA-REKS FON (IN SPIN SECTOR s)
+   SA-REKS FON (IN SPIN SECTOR 2S)
    SA-REKS g FON
-   SA-REKS g FON (IN SPIN SECTOR s)
+   SA-REKS g FON (IN SPIN SECTOR 2S)
 
    The FONs of the geminals of the SA-REKS ensemble (1 x n array): the FON of
    the first orbital of each geminal; the second orbital holds 2 minus it.
    Generation 0 has no letter; *g* = M, U, V, W, X, Y, Z labels generations 1
-   to 7 (``n-FON``, ``m-FON``, ... in the output). *s* is the spin sector of the run, counted from 0 in ascending 2S; the
-   name without qualifier refers to spin sector 0.
+   to 7 (``n-FON``, ``m-FON``, ... in the output). *2S* is the spin of the
+   sector (0 singlet, 1 doublet, 2 triplet, ...); the name without qualifier
+   refers to the lowest spin sector of the run.
 
 .. psivar:: SA-REKS FON GEMINALS
-   SA-REKS FON GEMINALS (IN SPIN SECTOR s)
+   SA-REKS FON GEMINALS (IN SPIN SECTOR 2S)
    SA-REKS g FON GEMINALS
-   SA-REKS g FON GEMINALS (IN SPIN SECTOR s)
+   SA-REKS g FON GEMINALS (IN SPIN SECTOR 2S)
 
    The geminals of the matching FON array (3 x n array): rows are the pairing
    scheme and the two active orbitals of each geminal (0-based).
@@ -1518,13 +1519,13 @@ PSI Variables by Alpha
    when SSR runs.
 
 .. psivar:: SSR FON
-   SSR FON (IN SPIN SECTOR s)
+   SSR FON (IN SPIN SECTOR 2S)
    SSR g FON
-   SSR g FON (IN SPIN SECTOR s)
+   SSR g FON (IN SPIN SECTOR 2S)
    SSR FON GEMINALS
-   SSR FON GEMINALS (IN SPIN SECTOR s)
+   SSR FON GEMINALS (IN SPIN SECTOR 2S)
    SSR g FON GEMINALS
-   SSR g FON GEMINALS (IN SPIN SECTOR s)
+   SSR g FON GEMINALS (IN SPIN SECTOR 2S)
 
    As the SA-REKS FON arrays, for the FONs of the SSR pools.
 

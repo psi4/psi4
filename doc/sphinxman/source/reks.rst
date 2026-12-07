@@ -52,8 +52,8 @@ state-interaction SA-REKS (SI-SA-REKS, or SSR) [Filatov:2013:4526]_
 Kohn--Sham DFT with ensemble representations of the energy and the density.
 Non-dynamic correlation within the active orbitals is treated by the ensemble
 formalism, with variationally optimized fractional occupation numbers (FONs);
-the exchange-correlation functional is intended to account for the remaining,
-predominantly dynamic, correlation. This separation is a modeling interpretation
+the approximate density functional is intended to describe the remaining dynamic
+correlation. This separation is a modeling interpretation
 rather than an exact partitioning of correlation. The |PSIfour| implementation (REKS
 Studio) for REKS(:math:`M`,\ :math:`M`) active spaces is described in
 [Komarov:2026:15008475]_ [Komarov:2026:15013232]_. Updates of the project, detailed
@@ -100,11 +100,28 @@ a pair of orthogonal orbitals :math:`(\varphi_p,\varphi_q)`, as in the
 generalized valence bond wavefunction with perfect pairing (GVB-PP). Each pair
 supports four geminals: three singlet geminals (perfectly spin-paired singlet,
 PPS; open-shell singlet, OSS; doubly excited singlet, DES) and one triplet
-geminal. The FONs of the pair in pairing scheme :math:`s` satisfy
+geminal:
+
+.. math::
+
+   \Phi_{\text{PPS}}(p,q) &= \tfrac{1}{\sqrt{2}}\bigl(\sqrt{n_p^{(s)}}\,|p\bar{p}\rangle - \sqrt{n_q^{(s)}}\,|q\bar{q}\rangle\bigr) ,\\
+   \Phi_{\text{OSS}}(p,q) &= \tfrac{1}{\sqrt{2}}\bigl(|p\bar{q}\rangle + |q\bar{p}\rangle\bigr) ,\\
+   \Phi_{\text{DES}}(p,q) &= \tfrac{1}{\sqrt{2}}\bigl(\sqrt{n_q^{(s)}}\,|p\bar{p}\rangle + \sqrt{n_p^{(s)}}\,|q\bar{q}\rangle\bigr) ,\\
+   \Phi_{\text{T}}(p,q) &= \tfrac{1}{\sqrt{2}}\bigl(|p\bar{q}\rangle - |q\bar{p}\rangle\bigr) ,
+
+where :math:`|p\bar{q}\rangle` is the determinant with :math:`\varphi_p` occupied
+by an :math:`\alpha` and :math:`\varphi_q` by a :math:`\beta` electron. The FONs of the pair in pairing scheme :math:`s` satisfy
 :math:`n_p^{(s)} + n_q^{(s)} = 2`; they are shared by the PPS and DES geminals
-of the pair, while the OSS and triplet geminals carry none. Within a pairing scheme, a
+of the pair in scheme :math:`s`, while the OSS and triplet geminals carry none. Within a pairing scheme, a
 geminal product state (GPS) is the antisymmetrized product of :math:`P`
-geminals.
+geminals,
+
+.. math::
+
+   \Psi_K^{(s)} = \hat{\mathcal{A}}\bigl[(\text{core})\,\Phi_{t_1}(p_1,q_1)\,\Phi_{t_2}(p_2,q_2)\cdots\Phi_{t_P}(p_P,q_P)\bigr] ,
+
+with :math:`(p_k,q_k)` the pairs of scheme :math:`s`, :math:`t_k` the type of
+geminal :math:`k` and :math:`\hat{\mathcal{A}}` the antisymmetrizer.
 
 For :math:`P \ge 2`, the maximally open-shell GPSs, in which every geminal is an
 OSS, carry no FONs and are replaced by their orthogonalized combinations, the
@@ -187,8 +204,8 @@ state energies.
   equiensemble, appended determinants included.
 * |scf__sa_reks_extra| appends single determinants to the SA ensemble but not
   to :math:`\mathbf{H}^{\text{SSR}}`; each is given by its active occupations
-  ``[alpha(M) | beta(M)]``. A high-spin determinant stabilizes the orbital
-  optimization.
+  ``[alpha(M) | beta(M)]``. Adding the high-spin determinant to the SA ensemble
+  is recommended: it stabilizes the orbital optimization.
 
 SSR states
 ----------
@@ -228,8 +245,6 @@ overlap matrix between the diabatic SA-REKS states. The output prints it as
 so a pool can have fewer SSR states than configurations (16
 of 18 in the :math:`2S = 0` pool of the H\ :sub:`4` example below; the output
 notes ``2 of 18 SI configurations linearly dependent``).
-Configurations that are linearly dependent at the FONs of the run must stay in
-a pool together or be removed from it together.
 
 * |scf__si_reks_configs| lists the SSR pools. As a list of lists, it
   holds the pools of one sector: :math:`2S = x` when |scf__si_reks_2spin| is
@@ -325,8 +340,9 @@ iteration |scf__reks_gvb_diis_start|. Solvers in detail:
 `reksstudio.github.io/learn/branch/solvers
 <https://reksstudio.github.io/learn/branch/solvers/>`_.
 
-The driver sets |scf__diis| and |scf__soscf| false and
-|scf__scf_initial_accelerator| ``NONE``. Unless the user sets them, it also sets
+The single-determinant accelerators of |PSIfour| (|scf__diis|, |scf__soscf|,
+|scf__scf_initial_accelerator|) are not available in REKS; the driver turns them
+off in every REKS run. Unless the user sets them, the driver sets
 |scf__level_shift| 0.6 and |scf__level_shift_cutoff| 0.0.
 
 .. _`sec:reks_active`:
@@ -357,8 +373,8 @@ one entry per active orbital: ``HOMO-k``, ``LUMO+k`` or a 0-based MO index (MO
 :math:`k`\ A is index :math:`k-1`). When a chosen orbital enters the active space,
 the orbital that held its position moves to the column the chosen orbital came
 from. A REKS, RHF or UHF (alpha orbitals) wavefunction is read in the same
-way. Reading a REKS wavefunction with the same active space also restores its FONs,
-and the run skips the first-iteration rotation among degenerate orbitals. A
+way. Reading a REKS wavefunction with the same active space also restores its FONs
+in the spin sectors of the same :math:`2S`, and the run skips the first-iteration rotation among degenerate orbitals. A
 wavefunction from another basis or geometry is projected; a REKS wavefunction
 keeps its pairs. A missing file for
 ``READ`` is an error. The window is applied at every ``READ``, also when a REKS
@@ -385,7 +401,7 @@ REKS(4,4) of s-trans-butadiene over the :math:`\pi` system uses the pairs
      - **b** 15A HOMO :math:`\pi_2`, :math:`\varepsilon = -0.2689`
 
 RKS BH&HLYP/6-31G(d) orbitals, slice 0.6 |Angstrom| above the molecular plane,
-positive lobes blue, negative lobes copper. One column per pair of scheme 0, the antibonding partner
+positive lobes copper, negative lobes blue. One column per pair of scheme 0, the antibonding partner
 above the bonding orbital. Each label gives active orbital, MO, character and orbital
 energy (:math:`E_\mathrm{h}`). The HOMO-2 (13A, :math:`\varepsilon = -0.4075`)
 is :math:`\sigma`. The RKS calculation and the REKS run::

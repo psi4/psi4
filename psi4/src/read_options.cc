@@ -1540,8 +1540,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Orbitals of the wavefunction read with |scf__guess| ``READ`` that are placed
         into the REKS active orbitals :math:`a, b, \ldots`, one entry per active orbital:
         a 0-based MO index or ``HOMO``, ``LUMO``, ``HOMO-k``, ``LUMO+k`` of the read
-        wavefunction (:ref:`sec:reks_active`). An empty list disables the window. Example for ``reks [4, 4]``:
-        ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
+        wavefunction (:ref:`sec:reks_active`). Entries k and M-1-k of ``reks [M, M]`` form one
+        pair of pairing scheme 0: choose them as the bonding and antibonding orbitals of one
+        bond. An empty list disables the window. Example for ``reks [4, 4]``, pairs
+        (HOMO-1, LUMO+1) and (HOMO, LUMO): ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
         options.add("GUESS_ACTIVE_WINDOW", new ArrayType());
         /*- File name (case sensitive) to which to serialize Wavefunction orbital data. -*/
         options.add_str_i("ORBITALS_WRITE", "");
