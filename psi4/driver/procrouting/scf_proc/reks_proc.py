@@ -423,6 +423,9 @@ def missing_restart_error(name, read_filename):
     n_vir = n_o - n_occ
     window = [f"HOMO-{j}" if j else "HOMO" for j in range(n_occ - 1, -1, -1)]
     window += [f"LUMO+{j}" if j else "LUMO" for j in range(n_vir - 1)] + [f"LUMO+{n_vir}"]
+    # Active columns a, b, c, ...; GVB pair k = (column k, column M-1-k).
+    columns = "abcdefghijklmnopqrstuvwxyz"[:n_o]
+    pairs = ", ".join(f"({columns[k]}, {columns[n_o - 1 - k]})" for k in range(n_o // 2))
     return ValidationError(
         f"REKS GUESS=READ: no saved orbitals to read.\n"
         f"  looked for: {read_filename}\n"
@@ -449,5 +452,8 @@ def missing_restart_error(name, read_filename):
         "# D. optimization from the file saved in B\n"
         f"    psi4.optimize('{name}', restart_file='orbitals.npy')\n"
         "\n"
-        "# Tip. Choose the guess MOs that fill the active space, in column order\n"
+        "# Tip. GUESS_ACTIVE_WINDOW lists the guess MOs that fill the active orbitals\n"
+        f"  {', '.join(columns)} in column order; the GVB pairs are {pairs}.\n"
+        "  Choose each pair as the bonding and antibonding orbitals of one bond\n"
+        "  (check the guess orbitals, e.g. in a molden file):\n"
         f"    psi4.set_options({{'guess_active_window': {window}}})")
