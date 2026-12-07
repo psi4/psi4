@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev499 
+                               Psi4 1.12a1.dev537 
 
-                         Git: Rev {kk/reks.v22} 2ff3258 dirty
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,9 +32,9 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Monday, 07 December 2026 03:50PM
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
 
-    Process ID: 10078
+    Process ID: 29574
     Host:       constlike
     PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
@@ -95,7 +95,7 @@ compare_values(ssr_pbe + e_disp, ssr_d3, 9, "PBE-D3BJ SSR")  #TEST
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.h2.10078.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.h2.29574.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -106,7 +106,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:13 2026
+*** at Tue Dec  8 01:41:46 2026
 
    => Loading Basis Set <=
 
@@ -253,8 +253,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -265,11 +265,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -283,7 +283,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h2.10078.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h2.29574.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -339,9 +339,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.91931628932041   -9.19316e-01   0.00000e+00 
-   @REKS iter   1:    -0.91931628932041    0.00000e+00   3.58408e-03 SHIFT
-   @REKS iter   2:    -0.92008100621987   -7.64717e-04   1.92376e-03 SHIFT
+   @REKS iter   0:    -0.91931628932041   -9.19316e-01   6.95280e-03 SHIFT
+   @REKS iter   1:    -0.91931628932041    0.00000e+00   6.95280e-03 SHIFT
+   @REKS iter   2:    -0.92008100621987   -7.64717e-04   3.58734e-03 SHIFT
    @REKS iter   3:    -0.92028193244950   -2.00926e-04   1.96701e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.92037288589801   -9.09534e-05   1.58451e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.92037366899602   -7.83098e-07   1.02727e-05 ORB-GVB-DIIS/SHIFT
@@ -403,7 +403,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.831753977458   OSS1(+100%)
     E[ 2] =      -0.804855202067   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -455,7 +455,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -501,20 +501,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:13 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:46 2026
 Module time:
 	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
 	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.h2.10078.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.h2.29574.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -525,7 +525,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:13 2026
+*** at Tue Dec  8 01:41:46 2026
 
    => Loading Basis Set <=
 
@@ -682,8 +682,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -694,11 +694,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -712,7 +712,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h2.10078.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h2.29574.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -768,9 +768,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.91951142823523   -9.19511e-01   0.00000e+00 
-   @REKS iter   1:    -0.91951142823523    0.00000e+00   3.58408e-03 SHIFT
-   @REKS iter   2:    -0.92027614512544   -7.64717e-04   1.92376e-03 SHIFT
+   @REKS iter   0:    -0.91951142823523   -9.19511e-01   6.95280e-03 SHIFT
+   @REKS iter   1:    -0.91951142823523    0.00000e+00   6.95280e-03 SHIFT
+   @REKS iter   2:    -0.92027614512544   -7.64717e-04   3.58734e-03 SHIFT
    @REKS iter   3:    -0.92047707136136   -2.00926e-04   1.96701e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.92056802481277   -9.09535e-05   1.58451e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.92056880791083   -7.83098e-07   1.02727e-05 ORB-GVB-DIIS/SHIFT
@@ -832,7 +832,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.831949116373   OSS1(+100%)
     E[ 2] =      -0.805050340981   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -884,7 +884,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -930,21 +930,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:13 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:47 2026
 Module time:
-	user time   =       0.28 seconds =       0.00 minutes
-	system time =       0.04 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
-Total time:
-	user time   =       0.42 seconds =       0.01 minutes
+	user time   =       0.27 seconds =       0.00 minutes
 	system time =       0.05 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       0.41 seconds =       0.01 minutes
+	system time =       0.05 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
     PBE E_SA..............................................................................PASSED
     D3BJ energy...........................................................................PASSED
     PBE-D3BJ E_SA.........................................................................PASSED
     PBE-D3BJ SSR..........................................................................PASSED
 
-    Psi4 stopped on: Monday, 07 December 2026 03:50PM
-    Psi4 wall time for execution: 0:00:00.59
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:00.69
 
 *** Psi4 exiting successfully. Buy a developer a beer!

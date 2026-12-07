@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev516 
+                               Psi4 1.12a1.dev537 
 
-                         Git: Rev {tmp/libreks-v34} 94e0b1d dirty
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,11 +32,11 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Monday, 07 December 2026 10:10PM
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
 
-    Process ID: 32989
+    Process ID: 29448
     Host:       constlike
-    PSIDATADIR: /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4
+    PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
     Threads:    1
     Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, c̶p̶p̶e̶, d̶d̶x̶,
@@ -160,7 +160,7 @@ compare_values(ssr_up["SSR TOTAL ENERGIES"], ssr_down["SSR TOTAL ENERGIES"], 10,
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_opening.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_opening.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -171,14 +171,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:39 2026
+*** at Tue Dec  8 01:41:32 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -369,9 +369,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -431,9 +431,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76881789342248   -1.76882e+00   0.00000e+00 
-   @REKS iter   1:    -1.76881789342248    0.00000e+00   4.72483e-03 SHIFT
-   @REKS iter   2:    -1.76943630794418   -6.18415e-04   3.17312e-03 SHIFT
+   @REKS iter   0:    -1.76881789342248   -1.76882e+00   1.02888e-02 SHIFT
+   @REKS iter   1:    -1.76881789342248    0.00000e+00   1.02888e-02 SHIFT
+   @REKS iter   2:    -1.76943630794418   -6.18415e-04   6.91121e-03 SHIFT
    @REKS iter   3:    -1.76970698376983   -2.70676e-04   4.66762e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -1.76992898082251   -2.21997e-04   3.31711e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -1.76993062372641   -1.64290e-06   2.43213e-05 ORB-GVB-DIIS/SHIFT
@@ -1021,7 +1021,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:39 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:32 2026
 Module time:
 	user time   =       0.44 seconds =       0.01 minutes
 	system time =       0.01 seconds =       0.00 minutes
@@ -1036,7 +1036,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1047,14 +1047,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:39 2026
+*** at Tue Dec  8 01:41:32 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -1245,9 +1245,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1307,8 +1307,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -1884,20 +1884,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:39 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:32 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.59 seconds =       0.01 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.60 seconds =       0.01 minutes
+	system time =       0.02 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1908,14 +1908,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:40 2026
+*** at Tue Dec  8 01:41:32 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -2106,9 +2106,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -2168,8 +2168,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -2745,11 +2745,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:40 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:33 2026
 Module time:
-	user time   =       0.14 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	user time   =       0.13 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
 	user time   =       0.75 seconds =       0.01 minutes
 	system time =       0.02 seconds =       0.00 minutes
@@ -2759,7 +2759,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -2770,14 +2770,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:40 2026
+*** at Tue Dec  8 01:41:33 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -2968,9 +2968,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -3030,8 +3030,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -3607,21 +3607,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:40 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:33 2026
 Module time:
 	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.90 seconds =       0.01 minutes
-	system time =       0.02 seconds =       0.00 minutes
+	user time   =       0.91 seconds =       0.02 minutes
+	system time =       0.03 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     whole 2S=0 manifold: ['PPS1', 'OSS1', 'OSS2', 'PPS2', 'OSS3', 'OSS4', 'DES1', 'DES2', 'DES3', 'DES4', 'OSS_DES1', 'OSS_DES2', 'OSS_DES3', 'OSS_DES4', 'DDES1', 'DDES2', 'DOSS_SPS_0', 'DOSS_SPS_1'] == ['full']PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -3632,14 +3632,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:40 2026
+*** at Tue Dec  8 01:41:33 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -3830,9 +3830,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -3892,8 +3892,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -4469,13 +4469,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:40 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:33 2026
 Module time:
 	user time   =       0.13 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.05 seconds =       0.02 minutes
+	user time   =       1.06 seconds =       0.02 minutes
 	system time =       0.03 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     whole 2S=0 manifold: ['*'] == ['full']................................................PASSED
@@ -4483,7 +4483,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -4494,14 +4494,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:40 2026
+*** at Tue Dec  8 01:41:33 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -4692,9 +4692,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -4754,8 +4754,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -5331,13 +5331,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:40 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:33 2026
 Module time:
 	user time   =       0.14 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.21 seconds =       0.02 minutes
+	user time   =       1.22 seconds =       0.02 minutes
 	system time =       0.03 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     whole 2S=0 manifold: ['PPS', 'OSS', 'DES', 'OSS_DES', 'DDES', 'DOSS_SPS'] == ['full'].PASSED
@@ -5345,7 +5345,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -5356,14 +5356,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:40 2026
+*** at Tue Dec  8 01:41:33 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -5554,9 +5554,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -5616,8 +5616,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -6193,13 +6193,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:40 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:33 2026
 Module time:
 	user time   =       0.13 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.36 seconds =       0.02 minutes
+	user time   =       1.37 seconds =       0.02 minutes
 	system time =       0.04 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     whole 2S=0 manifold: ['single-scheme-0-T'] == ['full']................................PASSED
@@ -6207,7 +6207,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -6218,14 +6218,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:40 2026
+*** at Tue Dec  8 01:41:33 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -6416,9 +6416,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -6478,8 +6478,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -7055,13 +7055,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:40 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:33 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.51 seconds =       0.03 minutes
+	user time   =       1.53 seconds =       0.03 minutes
 	system time =       0.04 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     whole 2S=0 manifold: ['single-scheme-0-1'] == ['full']................................PASSED
@@ -7069,7 +7069,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -7080,14 +7080,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:40 2026
+*** at Tue Dec  8 01:41:33 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -7278,9 +7278,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -7340,8 +7340,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -7917,15 +7917,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:41 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:33 2026
 Module time:
 	user time   =       0.13 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.66 seconds =       0.03 minutes
+	user time   =       1.68 seconds =       0.03 minutes
 	system time =       0.05 seconds =       0.00 minutes
-	total time  =          2 seconds =       0.03 minutes
+	total time  =          1 seconds =       0.02 minutes
     whole 2S=0 manifold: ['single-scheme-0-C2'] == ['full']...............................PASSED
     whole 2S=0 manifold: default..........................................................PASSED
     whole 2S=0 manifold: nstates..........................................................PASSED
@@ -7933,7 +7933,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -7944,14 +7944,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:41 2026
+*** at Tue Dec  8 01:41:34 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -8140,9 +8140,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -8202,8 +8202,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -8697,20 +8697,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:41 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:34 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.81 seconds =       0.03 minutes
+	user time   =       1.84 seconds =       0.03 minutes
 	system time =       0.05 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -8721,14 +8721,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:41 2026
+*** at Tue Dec  8 01:41:34 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -8917,9 +8917,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -8979,8 +8979,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -9474,21 +9474,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:41 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:34 2026
 Module time:
 	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.96 seconds =       0.03 minutes
-	system time =       0.06 seconds =       0.00 minutes
+	user time   =       1.99 seconds =       0.03 minutes
+	system time =       0.05 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     without the spin-projected base: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] == ['full', 'exclude:sps']PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -9499,14 +9499,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:41 2026
+*** at Tue Dec  8 01:41:34 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -9689,9 +9689,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -9751,8 +9751,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -10096,20 +10096,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:41 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:34 2026
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.09 seconds =       0.03 minutes
+	user time   =       2.12 seconds =       0.04 minutes
 	system time =       0.06 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -10120,14 +10120,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:41 2026
+*** at Tue Dec  8 01:41:34 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -10310,9 +10310,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -10372,8 +10372,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -10717,21 +10717,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:41 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:34 2026
 Module time:
-	user time   =       0.11 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.12 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.22 seconds =       0.04 minutes
-	system time =       0.07 seconds =       0.00 minutes
+	user time   =       2.26 seconds =       0.04 minutes
+	system time =       0.06 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     pairing scheme 0: ['single-scheme-0'] == ['single-scheme']............................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -10742,14 +10742,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:41 2026
+*** at Tue Dec  8 01:41:34 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -10932,9 +10932,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -10994,8 +10994,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -11339,21 +11339,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:41 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:34 2026
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.36 seconds =       0.04 minutes
-	system time =       0.07 seconds =       0.00 minutes
+	user time   =       2.39 seconds =       0.04 minutes
+	system time =       0.06 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     pairing scheme 0: ['single_scheme_0'] == ['single-scheme']............................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -11364,14 +11364,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:41 2026
+*** at Tue Dec  8 01:41:34 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -11554,9 +11554,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -11616,8 +11616,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -11961,13 +11961,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:41 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:34 2026
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.49 seconds =       0.04 minutes
+	user time   =       2.52 seconds =       0.04 minutes
 	system time =       0.07 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     pairing scheme 0: ['single-scheme:0'] == ['single-scheme']............................PASSED
@@ -11975,7 +11975,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -11986,14 +11986,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:41 2026
+*** at Tue Dec  8 01:41:34 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -12176,9 +12176,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -12238,8 +12238,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -12583,642 +12583,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:42 2026
-Module time:
-	user time   =       0.11 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
-Total time:
-	user time   =       2.62 seconds =       0.04 minutes
-	system time =       0.08 seconds =       0.00 minutes
-	total time  =          3 seconds =       0.05 minutes
-    pairing scheme 0: [0, 1, 2, 6, 7, 10, 11, 14, 16, 17] == ['single-scheme']............PASSED
-  Threads set to 1 by Python driver.
-
-Scratch directory: /private/tmp/claude-502/psi_scratch/
- Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
-   => Libint2 <=
-
-    Version 2.14.1.post2
-    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
-    Primary   basis highest AM E, G, H:  7, 6, 4
-    Auxiliary basis highest AM E, G, H:  7, 7, 6
-    Onebody   basis highest AM E, G, H:  7, 6, 4
-    Solid Harmonics ordering:            Gaussian
-
-*** tstart() called on constlike
-*** at Mon Dec  7 22:10:42 2026
-
-   => Loading Basis Set <=
-
-    Name: 6-31G
-    Role: ORBITAL
-    Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
-
-
-         ---------------------------------------------------------
-                                   SCF
-               by Justin Turney, Rob Parrish, Andy Simmonett
-                          and Daniel G. A. Smith
-                             REKS Reference
-                        1 Threads,    500 MiB Core
-         ---------------------------------------------------------
-
-  ==> Geometry <==
-
-    Molecular point group: c1
-    Full point group: D_inf_h
-
-    Geometry (in Angstrom), charge = 0, multiplicity = 1:
-
-       Center              X                  Y                   Z               Mass       
-    ------------   -----------------  -----------------  -----------------  -----------------
-         H            0.000000000000     0.000000000000    -3.750000000000     1.007825032230
-         H            0.000000000000     0.000000000000    -1.250000000000     1.007825032230
-         H            0.000000000000     0.000000000000     1.250000000000     1.007825032230
-         H            0.000000000000     0.000000000000     3.750000000000     1.007825032230
-
-  Running in c1 symmetry.
-
-  Rotational constants: A = ************  B =      0.53526  C =      0.53526 [cm^-1]
-  Rotational constants: A = ************  B =  16046.56341  C =  16046.56341 [MHz]
-  Nuclear repulsion =    0.917240498494667
-
-  Charge       = 0
-  Multiplicity = 1
-  Electrons    = 4
-  Nalpha       = 2
-  Nbeta        = 2
-
-  ==> Algorithm <==
-
-  SCF Algorithm Type is PK.
-  DIIS disabled.
-  MOM disabled.
-  Fractional occupation disabled.
-  Guess Type is READ.
-  Energy threshold   = 1.00e-10
-  Density threshold  = 1.00e-08
-  Integral threshold = 1.00e-12
-
-  ==> Primary Basis <==
-
-  Basis Set: 6-31G
-    Blend: 6-31G
-    Number of shells: 8
-    Number of basis functions: 8
-    Number of Cartesian functions: 8
-    Spherical Harmonics?: false
-    Max angular momentum: 0
-
-  ==> DFT Potential <==
-
-   => LibXC <=
-
-    Version 7.0.0
-    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
-
-   => Composite Functional: BHANDHLYP <= 
-
-    BHandHLYP Hyb-GGA Exchange-Correlation Functional
-
-    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
-    Defined through Gaussian implementation.
-
-    Deriv               =              1
-    GGA                 =           TRUE
-    Meta                =          FALSE
-
-    Exchange Hybrid     =           TRUE
-    MP2 Hybrid          =          FALSE
-
-   => Exchange Functionals <=
-
-    0.5000         Becke 88
-
-   => Exact (HF) Exchange <=
-
-    0.5000               HF 
-
-   => Correlation Functionals <=
-
-    1.0000   Lee, Yang & Parr
-
-   => LibXC Density Thresholds  <==
-
-    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
-
-   => Molecular Quadrature <=
-
-    Radial Scheme          =       TREUTLER
-    Pruning Scheme         =           NONE
-    Nuclear Scheme         =       TREUTLER
-
-    Blocking Scheme        =         OCTREE
-    BS radius alpha        =              1
-    Pruning alpha          =              1
-    Radial Points          =             75
-    Spherical Points       =            302
-    Total Points           =          11466
-    Total Blocks           =            134
-    Max Points             =            237
-    Max Functions          =              7
-    Weights Tolerance      =       1.00E-15
-
-   =========================================================================
-
-                                REKS Studio
-
-           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
-             State-Averaged (SA) and State-Interaction (SI)
-
-            Konstantin Komarov, Michael Filatov, Seung Kyu Min
-
-    Ulsan National Institute of Science and Technology (UNIST), South Korea
-   =========================================================================
-
-    REKS Studio Setup
-    -----------------
-      Variant            REKS(4,4)  scheme 0  spin 0  (singlet)
-      Active space       4 electrons in 4 orbitals,  core 0
-      Active MO indices  1A 2A 3A 4A 
-
-    Pairing schemes (GVB(2,2) geminal pairs)
-
-      scheme 0 : (a,d) & (b,c)
-      scheme 1 : (a,c) & (b,d)
-
-        GVB(2,2) wavefunctions for pair (p,q)
-          Singlet closed-shell
-            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
-                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
-            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
-                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
-          Singlet open-shell
-            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
-                         +1/sqrt(2.0) * |q,p_|
-          FON constraint: n_p + n_q = 2.0
-
-    SA-REKS ensemble
-    ----------------
-
-      K    config weight      definition
-      0    PPS1   0.333333    A[(core) Psi_0(a,d) * Psi_0(b,c) ]
-      1    OSS1   0.333333    A[(core) Psi_1(a,d) * Psi_0(b,c) ]
-      2    OSS2   0.333333    A[(core) Psi_0(a,d) * Psi_1(b,c) ]
-                  ------------
-                  sum = 1.000000
-
-      E[SA-REKS] = 0.333333 * E(PPS1)
-                 + 0.333333 * E(OSS1)
-                 + 0.333333 * E(OSS2)
-
-    SSR pools
-    ---------
-
-      pool  dim  label
-      0     10   10SI-3SA-REKS(4,4)
-
-      K    config     definition
-      3    PPS2       A[(core) Psi_0(a,c) * Psi_0(b,d) ]
-      4    OSS3       A[(core) Psi_1(a,c) * Psi_0(b,d) ]
-      5    OSS4       A[(core) Psi_0(a,c) * Psi_1(b,d) ]
-      8    DES3       A[(core) Psi_2(a,c) * Psi_0(b,d) ]
-      9    DES4       A[(core) Psi_0(a,c) * Psi_2(b,d) ]
-      12   OSS_DES3   A[(core) Psi_2(a,c) * Psi_1(b,d) ]
-      13   OSS_DES4   A[(core) Psi_1(a,c) * Psi_2(b,d) ]
-      15   DDES2      A[(core) Psi_2(a,c) * Psi_2(b,d) ]
-      16   DOSS_SPS_0 A[(core) Psi_1(a,d) * Psi_1(b,c) ] <spin-projected>
-      17   DOSS_SPS_1 A[(core) Psi_1(a,c) * Psi_1(b,d) ] <spin-projected>
-
-   => Loading Basis Set <=
-
-    Name: 6-31G
-    Role: ORBITAL
-    Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
-
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
-
-  ==> Integral Setup <==
-
-  Using in-core PK algorithm.
-   Calculation information:
-      Number of atoms:                   4
-      Number of AO shells:               8
-      Number of primitives:             16
-      Number of atomic orbitals:         8
-      Number of basis functions:         8
-
-      Integral cutoff                 1.00e-12
-      Number of threads:                 1
-
-  Performing in-core PK
-  Using 1332 doubles for integral storage.
-  We computed 491 shell quartets total.
-  Whereas there are 666 unique shell quartets.
-
-  ==> DiskJK: Disk-Based J/K Matrices <==
-
-    J tasked:                  Yes
-    K tasked:                  Yes
-    wK tasked:                  No
-    Memory [MiB]:              372
-    Schwarz Cutoff:          1E-12
-
-    OpenMP threads:              1
-
-  Cached 100.0% of DFT collocation blocks in 0.002 [GiB].
-
-  Minimum eigenvalue in the overlap matrix is 2.5059496852E-01.
-  Reciprocal condition number of the overlap matrix is 1.3454966093E-01.
-    Using symmetric orthogonalization.
-
-  ==> Pre-Iterations <==
-
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
-
-  REKS READ: restoring n-FON from saved wavefunction:
-    n[0] = 1.761649116326
-    n[1] = 1.469959193439
-  REKS READ: restoring m-FON from saved wavefunction:
-    m[0] = 1.999999990000
-    m[1] = 1.999999990000
-   -------------------------------------------------------
-    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
-   -------------------------------------------------------
-     A          8       8       0       0       0       0
-   -------------------------------------------------------
-    Total       8       8       2       2       2       0
-   -------------------------------------------------------
-
-  ==> Iterations <==
-
-  The orbital optimizer module is Internal, second-order off
-
-                        Total Energy        Delta E     RMS |[F,P]|
-
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
-  Energy and wave function converged.
-
-
-  ==> Post-Iterations <==
-
-   Electrons on quadrature grid:
-      Ntotal   =    3.9998910703 ; deviation = -1.089e-04 
-
-    Orbital Energies [Eh]
-    ---------------------
-
-    Core Doubly Occupied (0):                                             
-
-    
-
-    Active Fractionally Occupied (4):                                     
-
-      Geminal Pairs Scheme: (a,d) & (b,c)  =  (1A,4A) & (2A,3A)
-
-       1A   (a) -0.312483    n_a =  1.761649    m_a =  2.000000
-       2A   (b) -0.285659    n_b =  1.469959    m_b =  2.000000
-       3A   (c) -0.241494    n_c =  0.530041    m_c =  0.000000
-       4A   (d) -0.201578    n_d =  0.238351    m_d =  0.000000
-
-    Virtual (4):                                                          
-
-       5A      0.775748     6A      0.802517     7A      0.865441  
-       8A      0.978029  
-
-  @REKS Final Energy:    -1.76993066248889
-
-   => Energetics <=
-
-    Nuclear Repulsion Energy =              0.9172404984946666
-    One-Electron Energy =                  -3.8631295175654441
-    Two-Electron Energy =                   1.7091668411286249
-    DFT Exchange-Correlation Energy =      -0.5332084845467355
-    Empirical Dispersion Energy =           0.0000000000000000
-    VV10 Nonlocal Energy =                  0.0000000000000000
-    Total Energy =                         -1.7699306624888882
-
-   => SA-REKS Energy Decomposition <=
-
-    config      weight       E(config) [Eh]        w * E(config)
-    ------------------------------------------------------------
-    PPS1      0.333333      -1.885989231043      -0.628663077014
-    OSS1      0.333333      -1.687835550257      -0.562611850086
-    OSS2      0.333333      -1.735967206167      -0.578655735389
-    ------------------------------------------------------------
-    E[SA-REKS]                                   -1.769930662489
-
-
-  SI Eigenproblem: standard (S = I), dimension 10
-  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
-    E[ 0] =      -1.968206468858   PPS2(+73%) DOSS_SPS_0(+15%) DOSS_SPS_1( +7%)
-    E[ 1] =      -1.781854439043   OSS3(+33%) DES3(+21%) DOSS_SPS_0(+15%) PPS2( +9%) DES4( +8%)
-    E[ 2] =      -1.742985490149   OSS4(+62%) OSS3(+28%)
-    E[ 3] =      -1.722451529524   OSS3(+22%) OSS4(+17%) DES4(+15%) OSS_DES3(+11%) OSS_DES4(+10%) DES3( +9%) DOSS_SPS_0( +8%)
-    E[ 4] =      -1.672728632882   DES3(+47%) DES4(+37%)
-    E[ 5] =      -1.652969779177   DDES2(+26%) DOSS_SPS_1(+26%) DES4(+23%) OSS_DES3( +7%) OSS4( +6%)
-    E[ 6] =      -1.616373705254   OSS_DES4(+26%) OSS_DES3(+24%) OSS3(+13%) DES3(+12%) OSS4( +8%) DDES2( +7%)
-    E[ 7] =      -1.487184580596   DDES2(+32%) OSS_DES3(+23%) OSS_DES4(+22%) DOSS_SPS_1(+15%) DOSS_SPS_0( +6%)
-    E[ 8] =      -1.429884432308   OSS_DES4(+27%) OSS_DES3(+26%) DDES2(+25%) DOSS_SPS_1(+17%)
-    E[ 9] =      -1.402201088099   DOSS_SPS_0(+45%) DOSS_SPS_1(+23%) PPS2(+11%) DES4(+10%) DES3( +7%)
-
-  ==> 10SI-3SA-REKS(4,4) State Properties (pool 0) <==
-
-    [tag1] Microstate Energies (sorted by energy)
-    --------------------------------------
-      E[|a,b,c,a_|  ] =      -1.865216974510 Ha
-      E[|a,b,a_,b_| ] =      -1.846648204255 Ha
-      E[|a,b,c,b_|  ] =      -1.826895123975 Ha
-      E[|a,b,d,a_|  ] =      -1.820039457555 Ha
-      E[|a,b,d,b_|  ] =      -1.802671937206 Ha
-      E[|a,b,a_,c_| ] =      -1.800592083574 Ha
-      E[|a,b_,c_,d_|] =      -1.783593303876 Ha
-      E[|a,b,c,d_|  ] =      -1.775165327134 Ha
-      E[|a,c,d,b_|  ] =      -1.773739542889 Ha
-      E[|a,b,d,c_|  ] =      -1.770598590569 Ha
-      E[|a,b,b_,c_| ] =      -1.766565424648 Ha
-      E[|a,b,a_,d_| ] =      -1.757074406385 Ha
-      E[|a,b,b_,d_| ] =      -1.745253735783 Ha
-      E[|a,b,c_,d_| ] =      -1.731465776760 Ha
-      E[|b,c,d,c_|  ] =      -1.710800844917 Ha
-      ... 8 more not shown; needs REKS_REPORT_LEVEL 3
-    --------------------------------------
-
-
-    [tag2] Fractional Occupation Numbers (active orbitals)
-    --------------------------------------------------------------------------
-      Geminal Pairs  Scheme 1: (a,c) & (b,d)
-    --------------------------------------------------------------------------
-      Orbital                 1A          2A          3A          4A 
-      Energy (Ha)      -0.312483   -0.285659   -0.241494   -0.201578 
-      REKS label               a           b           c           d 
-      n-FON (Scheme1)   1.689900    1.711286    0.310100    0.288714 
-      m-FON (Scheme1)   1.560396    1.598214    0.439604    0.401786 
-    --------------------------------------------------------------------------
-
-    [tag3] Adiabatic State Energies
-    ------------------------
-      SSR State S0        -1.968206468858 Ha
-      SSR State S1        -1.781854439043 Ha
-      SSR State S2        -1.742985490149 Ha
-      SSR State S3        -1.722451529524 Ha
-      SSR State S4        -1.672728632882 Ha
-      SSR State S5        -1.652969779177 Ha
-      SSR State S6        -1.616373705254 Ha
-      SSR State S7        -1.487184580596 Ha
-      SSR State S8        -1.429884432308 Ha
-      SSR State S9        -1.402201088099 Ha
-    ------------------------
-
-    [tag4] Excitation Energies (from S0)
-    -----------------------------
-      S0 -> S1 : Delta E =     0.186352 Ha =     5.070897 eV
-      S0 -> S2 : Delta E =     0.225221 Ha =     6.128575 eV
-      S0 -> S3 : Delta E =     0.245755 Ha =     6.687333 eV
-      S0 -> S4 : Delta E =     0.295478 Ha =     8.040362 eV
-      S0 -> S5 : Delta E =     0.315237 Ha =     8.578027 eV
-      S0 -> S6 : Delta E =     0.351833 Ha =     9.573857 eV
-      S0 -> S7 : Delta E =     0.481022 Ha =    13.089272 eV
-      S0 -> S8 : Delta E =     0.538322 Ha =    14.648489 eV
-      S0 -> S9 : Delta E =     0.566005 Ha =    15.401791 eV
-    -----------------------------
-
-    [tag5] Transition Dipole Moments (a.u.)
-    --------------------------------
-      Pair                 mu_x         mu_y         mu_z         |mu|
-      S0 -> S1          0.000000     0.000000     0.000000     0.000000
-      S0 -> S2          0.000000     0.000000     0.000000     0.000000
-      S0 -> S3          0.000000     0.000000    -0.000000     0.000000
-      S0 -> S4          0.000000     0.000000    -0.000000     0.000000
-      S0 -> S5          0.000000     0.000000     0.000000     0.000000
-      S0 -> S6          0.000000     0.000000    -0.000000     0.000000
-      S0 -> S7          0.000000     0.000000     0.000000     0.000000
-      S0 -> S8          0.000000     0.000000    -0.000000     0.000000
-      S0 -> S9          0.000000     0.000000    -0.000000     0.000000
-      S1 -> S2          0.000000     0.000000     0.000000     0.000000
-      S1 -> S3          0.000000     0.000000     0.000000     0.000000
-      S1 -> S4          0.000000     0.000000     0.000000     0.000000
-      S1 -> S5          0.000000     0.000000    -0.000000     0.000000
-      S1 -> S6          0.000000     0.000000    -0.000000     0.000000
-      S1 -> S7          0.000000     0.000000     0.000000     0.000000
-      S1 -> S8          0.000000     0.000000    -0.000000     0.000000
-      S1 -> S9          0.000000     0.000000    -0.000000     0.000000
-      S2 -> S3          0.000000     0.000000     0.000000     0.000000
-      S2 -> S4          0.000000     0.000000     0.000000     0.000000
-      S2 -> S5          0.000000     0.000000     0.000000     0.000000
-      S2 -> S6          0.000000     0.000000    -0.000000     0.000000
-      S2 -> S7          0.000000     0.000000    -0.000000     0.000000
-      S2 -> S8          0.000000     0.000000    -0.000000     0.000000
-      S2 -> S9          0.000000     0.000000    -0.000000     0.000000
-      S3 -> S4          0.000000     0.000000    -0.000000     0.000000
-      S3 -> S5          0.000000     0.000000    -0.000000     0.000000
-      S3 -> S6          0.000000     0.000000     0.000000     0.000000
-      S3 -> S7          0.000000     0.000000    -0.000000     0.000000
-      S3 -> S8          0.000000     0.000000     0.000000     0.000000
-      S3 -> S9          0.000000     0.000000    -0.000000     0.000000
-      S4 -> S5          0.000000     0.000000    -0.000000     0.000000
-      S4 -> S6          0.000000     0.000000     0.000000     0.000000
-      S4 -> S7          0.000000     0.000000     0.000000     0.000000
-      S4 -> S8          0.000000     0.000000     0.000000     0.000000
-      S4 -> S9          0.000000     0.000000    -0.000000     0.000000
-      S5 -> S6          0.000000     0.000000     0.000000     0.000000
-      S5 -> S7          0.000000     0.000000     0.000000     0.000000
-      S5 -> S8          0.000000     0.000000    -0.000000     0.000000
-      S5 -> S9          0.000000     0.000000     0.000000     0.000000
-      S6 -> S7          0.000000     0.000000    -0.000000     0.000000
-      S6 -> S8          0.000000     0.000000     0.000000     0.000000
-      S6 -> S9          0.000000     0.000000     0.000000     0.000000
-      S7 -> S8          0.000000     0.000000     0.000000     0.000000
-      S7 -> S9          0.000000     0.000000    -0.000000     0.000000
-      S8 -> S9          0.000000     0.000000     0.000000     0.000000
-    --------------------------------
-
-    [tag6] Oscillator Strengths
-    --------------------
-      Pair                    f      dE (eV)
-      S0 -> S1           0.00000       5.0709
-      S0 -> S2           0.00000       6.1286
-      S0 -> S3           0.00000       6.6873
-      S0 -> S4           0.00000       8.0404
-      S0 -> S5           0.00000       8.5780
-      S0 -> S6           0.00000       9.5739
-      S0 -> S7           0.00000      13.0893
-      S0 -> S8           0.00000      14.6485
-      S0 -> S9           0.00000      15.4018
-      S1 -> S2           0.00000       1.0577
-      S1 -> S3           0.00000       1.6164
-      S1 -> S4           0.00000       2.9695
-      S1 -> S5           0.00000       3.5071
-      S1 -> S6           0.00000       4.5030
-      S1 -> S7           0.00000       8.0184
-      S1 -> S8           0.00000       9.5776
-      S1 -> S9           0.00000      10.3309
-      S2 -> S3           0.00000       0.5588
-      S2 -> S4           0.00000       1.9118
-      S2 -> S5           0.00000       2.4495
-      S2 -> S6           0.00000       3.4453
-      S2 -> S7           0.00000       6.9607
-      S2 -> S8           0.00000       8.5199
-      S2 -> S9           0.00000       9.2732
-      S3 -> S4           0.00000       1.3530
-      S3 -> S5           0.00000       1.8907
-      S3 -> S6           0.00000       2.8865
-      S3 -> S7           0.00000       6.4019
-      S3 -> S8           0.00000       7.9612
-      S3 -> S9           0.00000       8.7145
-      S4 -> S5           0.00000       0.5377
-      S4 -> S6           0.00000       1.5335
-      S4 -> S7           0.00000       5.0489
-      S4 -> S8           0.00000       6.6081
-      S4 -> S9           0.00000       7.3614
-      S5 -> S6           0.00000       0.9958
-      S5 -> S7           0.00000       4.5112
-      S5 -> S8           0.00000       6.0705
-      S5 -> S9           0.00000       6.8238
-      S6 -> S7           0.00000       3.5154
-      S6 -> S8           0.00000       5.0746
-      S6 -> S9           0.00000       5.8279
-      S7 -> S8           0.00000       1.5592
-      S7 -> S9           0.00000       2.3125
-      S8 -> S9           0.00000       0.7533
-    --------------------
-
-
-  ===========================================================================================================================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  10SI-3SA-REKS(4,4)
-  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-
-    [tag7] Table A: SI eigenvector composition (full)
-    ------------------------------------------
-      k    E_k (Ha)                      PPS2          OSS3          OSS4          DES3          DES4      OSS_DES3      OSS_DES4         DDES2    DOSS_SPS_0    DOSS_SPS_1
-      0         -1.968206468858     -0.856543     -0.051817     +0.069095     +0.155025     +0.145876     -0.009916     +0.005458     +0.008142     +0.382198     +0.259408
-      1         -1.781854439043     -0.297922     +0.570963     -0.141251     -0.458309     -0.290405     -0.208031     +0.165474     -0.168059     -0.381918     +0.161695
-      2         -1.742985490149     -0.079531     -0.529647     -0.784918     +0.000324     -0.124070     -0.031257     +0.162240     -0.125839     -0.148489     +0.128359
-      3         -1.722451529524     +0.140831     +0.471505     -0.417319     +0.301666     +0.389677     -0.334948     +0.320542     +0.147403     +0.278369     -0.163369
-      4         -1.672728632882     +0.043628     +0.050004     +0.163515     +0.688542     -0.610402     -0.208237     +0.188842     -0.145216     -0.066483     +0.132842
-      5         -1.652969779177     -0.195595     +0.139789     -0.246444     -0.006432     -0.477610     +0.258263     -0.209817     +0.513803     +0.151902     -0.505494
-      6         -1.616373705254     +0.013322     +0.358089     -0.278785     +0.348336     +0.154750     +0.489756     -0.506949     -0.271790     -0.186616     +0.207449
-      7         -1.487184580596     -0.034721     +0.053395     +0.035909     -0.068852     -0.060148     +0.480714     +0.470866     -0.568346     +0.251916     -0.383427
-      8         -1.429884432308     +0.064590     +0.057118     +0.055082     +0.046692     +0.053774     +0.511185     +0.520958     +0.499907     -0.180879     +0.411251
-      9         -1.402201088099     -0.325119     -0.109955     +0.124529     +0.269310     +0.309814     -0.033721     +0.117157     +0.047461     -0.670840     -0.480673
-    ------------------------------------------
-
-    [tag8] Table B: per-state FONs and natural orbitals
-    --------------------------------------------
-      columns = natural orbitals alpha with occupation n_alpha
-      rows = coefficient on each active SCF MO by energy-rank label
-      active SCF MO rows:  a=1A b=2A c=3A d=4A
-
-      SSR state 0:
-        n_alpha:        1.315786    1.352246    0.684214    0.647754
-        MO 1A            -0.9995     -0.0000     +0.0313     -0.0000
-        MO 2A            -0.0000     +0.9991     -0.0000     +0.0418
-        MO 3A            -0.0313     -0.0000     -0.9995     +0.0000
-        MO 4A            +0.0000     -0.0418     +0.0000     +0.9991
-
-      SSR state 1:
-        n_alpha:        1.886136    1.839030    0.113864    0.160970
-        MO 1A            -0.8038     +0.0000     +0.5949     +0.0000
-        MO 2A            +0.0000     +0.9553     +0.0000     +0.2956
-        MO 3A            +0.5949     +0.0000     +0.8038     +0.0000
-        MO 4A            -0.0000     +0.2956     +0.0000     -0.9553
-
-      SSR state 2:
-        n_alpha:        1.432561    1.215342    0.567439    0.784658
-        MO 1A            -0.9880     +0.0000     +0.1543     +0.0000
-        MO 2A            +0.0000     +0.7241     +0.0000     +0.6897
-        MO 3A            +0.1543     +0.0000     +0.9880     +0.0000
-        MO 4A            -0.0000     +0.6897     +0.0000     -0.7241
-
-      SSR state 3:
-        n_alpha:        1.864439    1.873866    0.135561    0.126134
-        MO 1A            -0.8725     -0.0000     +0.4887     -0.0000
-        MO 2A            -0.0000     +0.8567     +0.0000     +0.5159
-        MO 3A            -0.4887     -0.0000     -0.8725     +0.0000
-        MO 4A            +0.0000     -0.5159     +0.0000     +0.8567
-
-      SSR state 4:
-        n_alpha:        1.097118    0.797929    0.902882    1.202071
-        MO 1A            +0.7859     +0.0000     +0.6184     -0.0000
-        MO 2A            -0.0000     +0.8984     +0.0000     +0.4391
-        MO 3A            -0.6184     -0.0000     +0.7859     +0.0000
-        MO 4A            -0.0000     +0.4391     +0.0000     -0.8984
-
-      SSR state 5:
-        n_alpha:        0.433026    0.298205    1.566974    1.701795
-        MO 1A            -0.9520     +0.0000     +0.3062     +0.0000
-        MO 2A            +0.0000     +0.8268     +0.0000     +0.5625
-        MO 3A            -0.3062     +0.0000     -0.9520     +0.0000
-        MO 4A            +0.0000     -0.5625     +0.0000     +0.8268
-
-      SSR state 6:
-        n_alpha:        0.203913    0.380302    1.796087    1.619698
-        MO 1A            +0.8985     -0.0000     +0.4390     -0.0000
-        MO 2A            -0.0000     -0.9425     -0.0000     -0.3342
-        MO 3A            -0.4390     +0.0000     +0.8985     -0.0000
-        MO 4A            -0.0000     -0.3342     +0.0000     +0.9425
-
-      SSR state 7:
-        n_alpha:        0.006253    0.005408    1.993747    1.994592
-        MO 1A            +0.7974     +0.0000     -0.6034     +0.0000
-        MO 2A            +0.0000     -0.7944     -0.0000     -0.6074
-        MO 3A            +0.6034     +0.0000     +0.7974     -0.0000
-        MO 4A            +0.0000     -0.6074     +0.0000     +0.7944
-
-      SSR state 8:
-        n_alpha:        0.011603    0.011669    1.988397    1.988331
-        MO 1A            +0.7831     -0.0000     -0.6219     -0.0000
-        MO 2A            +0.0000     +0.7916     -0.0000     +0.6110
-        MO 3A            -0.6219     +0.0000     -0.7831     -0.0000
-        MO 4A            -0.0000     -0.6110     -0.0000     +0.7916
-
-      SSR state 9:
-        n_alpha:        0.978700    0.910600    1.021300    1.089400
-        MO 1A            +0.9461     +0.0000     -0.3240     +0.0000
-        MO 2A            +0.0000     +0.9971     +0.0000     +0.0763
-        MO 3A            -0.3240     +0.0000     -0.9461     -0.0000
-        MO 4A            -0.0000     -0.0763     -0.0000     +0.9971
-    --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.6478, +1.3522]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1139, +1.8861]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5674, +1.4326]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1261, +1.8739]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7979, +1.2021]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2982, +1.7018]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2039, +1.7961]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0054, +1.9946]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0116, +1.9884]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9106, +1.0894]
-    ---------------
-  ===========================================================================================================================================================================
-  End of 10SI-3SA-REKS(4,4) SSR output.
-  ===========================================================================================================================================================================
-
-
-Computation Completed
-
-*** tstop() called on constlike at Mon Dec  7 22:10:42 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:34 2026
 Module time:
 	user time   =       0.12 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.76 seconds =       0.05 minutes
-	system time =       0.08 seconds =       0.00 minutes
-	total time  =          3 seconds =       0.05 minutes
+	user time   =       2.66 seconds =       0.04 minutes
+	system time =       0.07 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
+    pairing scheme 0: [0, 1, 2, 6, 7, 10, 11, 14, 16, 17] == ['single-scheme']............PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -13229,14 +12608,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:42 2026
+*** at Tue Dec  8 01:41:35 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -13419,9 +12798,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -13481,8 +12860,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -13826,21 +13205,642 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:42 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:35 2026
 Module time:
 	user time   =       0.12 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       2.80 seconds =       0.05 minutes
+	system time =       0.07 seconds =       0.00 minutes
+	total time  =          3 seconds =       0.05 minutes
+  Threads set to 1 by Python driver.
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+ Found user provided orbital data. Setting orbital guess to READ 
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Tue Dec  8 01:41:35 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                             REKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: D_inf_h
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000    -3.750000000000     1.007825032230
+         H            0.000000000000     0.000000000000    -1.250000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.250000000000     1.007825032230
+         H            0.000000000000     0.000000000000     3.750000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      0.53526  C =      0.53526 [cm^-1]
+  Rotational constants: A = ************  B =  16046.56341  C =  16046.56341 [MHz]
+  Nuclear repulsion =    0.917240498494667
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 4
+  Nalpha       = 2
+  Nbeta        = 2
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is READ.
+  Energy threshold   = 1.00e-10
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G
+    Blend: 6-31G
+    Number of shells: 8
+    Number of basis functions: 8
+    Number of Cartesian functions: 8
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: BHANDHLYP <= 
+
+    BHandHLYP Hyb-GGA Exchange-Correlation Functional
+
+    A. D. Becke.,  J. Chem. Phys. 98, 1372 (1993) (10.1063/1.464304)
+    Defined through Gaussian implementation.
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.5000         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.5000               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_BHANDHLYP:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =          11466
+    Total Blocks           =            134
+    Max Points             =            237
+    Max Functions          =              7
+    Weights Tolerance      =       1.00E-15
+
+   =========================================================================
+
+                                REKS Studio
+
+           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
+             State-Averaged (SA) and State-Interaction (SI)
+
+            Konstantin Komarov, Michael Filatov, Seung Kyu Min
+
+    Ulsan National Institute of Science and Technology (UNIST), South Korea
+   =========================================================================
+
+    REKS Studio Setup
+    -----------------
+      Variant            REKS(4,4)  scheme 0  spin 0  (singlet)
+      Active space       4 electrons in 4 orbitals,  core 0
+      Active MO indices  1A 2A 3A 4A 
+
+    Pairing schemes (GVB(2,2) geminal pairs)
+
+      scheme 0 : (a,d) & (b,c)
+      scheme 1 : (a,c) & (b,d)
+
+        GVB(2,2) wavefunctions for pair (p,q)
+          Singlet closed-shell
+            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
+                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
+            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
+                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
+          Singlet open-shell
+            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
+                         +1/sqrt(2.0) * |q,p_|
+          FON constraint: n_p + n_q = 2.0
+
+    SA-REKS ensemble
+    ----------------
+
+      K    config weight      definition
+      0    PPS1   0.333333    A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+      1    OSS1   0.333333    A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+      2    OSS2   0.333333    A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+                  ------------
+                  sum = 1.000000
+
+      E[SA-REKS] = 0.333333 * E(PPS1)
+                 + 0.333333 * E(OSS1)
+                 + 0.333333 * E(OSS2)
+
+    SSR pools
+    ---------
+
+      pool  dim  label
+      0     10   10SI-3SA-REKS(4,4)
+
+      K    config     definition
+      3    PPS2       A[(core) Psi_0(a,c) * Psi_0(b,d) ]
+      4    OSS3       A[(core) Psi_1(a,c) * Psi_0(b,d) ]
+      5    OSS4       A[(core) Psi_0(a,c) * Psi_1(b,d) ]
+      8    DES3       A[(core) Psi_2(a,c) * Psi_0(b,d) ]
+      9    DES4       A[(core) Psi_0(a,c) * Psi_2(b,d) ]
+      12   OSS_DES3   A[(core) Psi_2(a,c) * Psi_1(b,d) ]
+      13   OSS_DES4   A[(core) Psi_1(a,c) * Psi_2(b,d) ]
+      15   DDES2      A[(core) Psi_2(a,c) * Psi_2(b,d) ]
+      16   DOSS_SPS_0 A[(core) Psi_1(a,d) * Psi_1(b,c) ] <spin-projected>
+      17   DOSS_SPS_1 A[(core) Psi_1(a,c) * Psi_1(b,d) ] <spin-projected>
+
+   => Loading Basis Set <=
+
+    Name: 6-31G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
+
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   4
+      Number of AO shells:               8
+      Number of primitives:             16
+      Number of atomic orbitals:         8
+      Number of basis functions:         8
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 1332 doubles for integral storage.
+  We computed 491 shell quartets total.
+  Whereas there are 666 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              372
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Cached 100.0% of DFT collocation blocks in 0.002 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 2.5059496852E-01.
+  Reciprocal condition number of the overlap matrix is 1.3454966093E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+
+  REKS READ: restoring n-FON from saved wavefunction:
+    n[0] = 1.761649116326
+    n[1] = 1.469959193439
+  REKS READ: restoring m-FON from saved wavefunction:
+    m[0] = 1.999999990000
+    m[1] = 1.999999990000
+   -------------------------------------------------------
+    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
+   -------------------------------------------------------
+     A          8       8       0       0       0       0
+   -------------------------------------------------------
+    Total       8       8       2       2       2       0
+   -------------------------------------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =    3.9998910703 ; deviation = -1.089e-04 
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Core Doubly Occupied (0):                                             
+
+    
+
+    Active Fractionally Occupied (4):                                     
+
+      Geminal Pairs Scheme: (a,d) & (b,c)  =  (1A,4A) & (2A,3A)
+
+       1A   (a) -0.312483    n_a =  1.761649    m_a =  2.000000
+       2A   (b) -0.285659    n_b =  1.469959    m_b =  2.000000
+       3A   (c) -0.241494    n_c =  0.530041    m_c =  0.000000
+       4A   (d) -0.201578    n_d =  0.238351    m_d =  0.000000
+
+    Virtual (4):                                                          
+
+       5A      0.775748     6A      0.802517     7A      0.865441  
+       8A      0.978029  
+
+  @REKS Final Energy:    -1.76993066248889
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              0.9172404984946666
+    One-Electron Energy =                  -3.8631295175654441
+    Two-Electron Energy =                   1.7091668411286249
+    DFT Exchange-Correlation Energy =      -0.5332084845467355
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -1.7699306624888882
+
+   => SA-REKS Energy Decomposition <=
+
+    config      weight       E(config) [Eh]        w * E(config)
+    ------------------------------------------------------------
+    PPS1      0.333333      -1.885989231043      -0.628663077014
+    OSS1      0.333333      -1.687835550257      -0.562611850086
+    OSS2      0.333333      -1.735967206167      -0.578655735389
+    ------------------------------------------------------------
+    E[SA-REKS]                                   -1.769930662489
+
+
+  SI Eigenproblem: standard (S = I), dimension 10
+  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
+    E[ 0] =      -1.968206468858   PPS2(+73%) DOSS_SPS_0(+15%) DOSS_SPS_1( +7%)
+    E[ 1] =      -1.781854439043   OSS3(+33%) DES3(+21%) DOSS_SPS_0(+15%) PPS2( +9%) DES4( +8%)
+    E[ 2] =      -1.742985490149   OSS4(+62%) OSS3(+28%)
+    E[ 3] =      -1.722451529524   OSS3(+22%) OSS4(+17%) DES4(+15%) OSS_DES3(+11%) OSS_DES4(+10%) DES3( +9%) DOSS_SPS_0( +8%)
+    E[ 4] =      -1.672728632882   DES3(+47%) DES4(+37%)
+    E[ 5] =      -1.652969779177   DDES2(+26%) DOSS_SPS_1(+26%) DES4(+23%) OSS_DES3( +7%) OSS4( +6%)
+    E[ 6] =      -1.616373705254   OSS_DES4(+26%) OSS_DES3(+24%) OSS3(+13%) DES3(+12%) OSS4( +8%) DDES2( +7%)
+    E[ 7] =      -1.487184580596   DDES2(+32%) OSS_DES3(+23%) OSS_DES4(+22%) DOSS_SPS_1(+15%) DOSS_SPS_0( +6%)
+    E[ 8] =      -1.429884432308   OSS_DES4(+27%) OSS_DES3(+26%) DDES2(+25%) DOSS_SPS_1(+17%)
+    E[ 9] =      -1.402201088099   DOSS_SPS_0(+45%) DOSS_SPS_1(+23%) PPS2(+11%) DES4(+10%) DES3( +7%)
+
+  ==> 10SI-3SA-REKS(4,4) State Properties (pool 0) <==
+
+    [tag1] Microstate Energies (sorted by energy)
+    --------------------------------------
+      E[|a,b,c,a_|  ] =      -1.865216974510 Ha
+      E[|a,b,a_,b_| ] =      -1.846648204255 Ha
+      E[|a,b,c,b_|  ] =      -1.826895123975 Ha
+      E[|a,b,d,a_|  ] =      -1.820039457555 Ha
+      E[|a,b,d,b_|  ] =      -1.802671937206 Ha
+      E[|a,b,a_,c_| ] =      -1.800592083574 Ha
+      E[|a,b_,c_,d_|] =      -1.783593303876 Ha
+      E[|a,b,c,d_|  ] =      -1.775165327134 Ha
+      E[|a,c,d,b_|  ] =      -1.773739542889 Ha
+      E[|a,b,d,c_|  ] =      -1.770598590569 Ha
+      E[|a,b,b_,c_| ] =      -1.766565424648 Ha
+      E[|a,b,a_,d_| ] =      -1.757074406385 Ha
+      E[|a,b,b_,d_| ] =      -1.745253735783 Ha
+      E[|a,b,c_,d_| ] =      -1.731465776760 Ha
+      E[|b,c,d,c_|  ] =      -1.710800844917 Ha
+      ... 8 more not shown; needs REKS_REPORT_LEVEL 3
+    --------------------------------------
+
+
+    [tag2] Fractional Occupation Numbers (active orbitals)
+    --------------------------------------------------------------------------
+      Geminal Pairs  Scheme 1: (a,c) & (b,d)
+    --------------------------------------------------------------------------
+      Orbital                 1A          2A          3A          4A 
+      Energy (Ha)      -0.312483   -0.285659   -0.241494   -0.201578 
+      REKS label               a           b           c           d 
+      n-FON (Scheme1)   1.689900    1.711286    0.310100    0.288714 
+      m-FON (Scheme1)   1.560396    1.598214    0.439604    0.401786 
+    --------------------------------------------------------------------------
+
+    [tag3] Adiabatic State Energies
+    ------------------------
+      SSR State S0        -1.968206468858 Ha
+      SSR State S1        -1.781854439043 Ha
+      SSR State S2        -1.742985490149 Ha
+      SSR State S3        -1.722451529524 Ha
+      SSR State S4        -1.672728632882 Ha
+      SSR State S5        -1.652969779177 Ha
+      SSR State S6        -1.616373705254 Ha
+      SSR State S7        -1.487184580596 Ha
+      SSR State S8        -1.429884432308 Ha
+      SSR State S9        -1.402201088099 Ha
+    ------------------------
+
+    [tag4] Excitation Energies (from S0)
+    -----------------------------
+      S0 -> S1 : Delta E =     0.186352 Ha =     5.070897 eV
+      S0 -> S2 : Delta E =     0.225221 Ha =     6.128575 eV
+      S0 -> S3 : Delta E =     0.245755 Ha =     6.687333 eV
+      S0 -> S4 : Delta E =     0.295478 Ha =     8.040362 eV
+      S0 -> S5 : Delta E =     0.315237 Ha =     8.578027 eV
+      S0 -> S6 : Delta E =     0.351833 Ha =     9.573857 eV
+      S0 -> S7 : Delta E =     0.481022 Ha =    13.089272 eV
+      S0 -> S8 : Delta E =     0.538322 Ha =    14.648489 eV
+      S0 -> S9 : Delta E =     0.566005 Ha =    15.401791 eV
+    -----------------------------
+
+    [tag5] Transition Dipole Moments (a.u.)
+    --------------------------------
+      Pair                 mu_x         mu_y         mu_z         |mu|
+      S0 -> S1          0.000000     0.000000     0.000000     0.000000
+      S0 -> S2          0.000000     0.000000     0.000000     0.000000
+      S0 -> S3          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S4          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S5          0.000000     0.000000     0.000000     0.000000
+      S0 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S7          0.000000     0.000000     0.000000     0.000000
+      S0 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S0 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S2          0.000000     0.000000     0.000000     0.000000
+      S1 -> S3          0.000000     0.000000     0.000000     0.000000
+      S1 -> S4          0.000000     0.000000     0.000000     0.000000
+      S1 -> S5          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S7          0.000000     0.000000     0.000000     0.000000
+      S1 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S2 -> S3          0.000000     0.000000     0.000000     0.000000
+      S2 -> S4          0.000000     0.000000     0.000000     0.000000
+      S2 -> S5          0.000000     0.000000     0.000000     0.000000
+      S2 -> S6          0.000000     0.000000    -0.000000     0.000000
+      S2 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S2 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S2 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S4          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S5          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S6          0.000000     0.000000     0.000000     0.000000
+      S3 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S3 -> S8          0.000000     0.000000     0.000000     0.000000
+      S3 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S5          0.000000     0.000000    -0.000000     0.000000
+      S4 -> S6          0.000000     0.000000     0.000000     0.000000
+      S4 -> S7          0.000000     0.000000     0.000000     0.000000
+      S4 -> S8          0.000000     0.000000     0.000000     0.000000
+      S4 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S5 -> S6          0.000000     0.000000     0.000000     0.000000
+      S5 -> S7          0.000000     0.000000     0.000000     0.000000
+      S5 -> S8          0.000000     0.000000    -0.000000     0.000000
+      S5 -> S9          0.000000     0.000000     0.000000     0.000000
+      S6 -> S7          0.000000     0.000000    -0.000000     0.000000
+      S6 -> S8          0.000000     0.000000     0.000000     0.000000
+      S6 -> S9          0.000000     0.000000     0.000000     0.000000
+      S7 -> S8          0.000000     0.000000     0.000000     0.000000
+      S7 -> S9          0.000000     0.000000    -0.000000     0.000000
+      S8 -> S9          0.000000     0.000000     0.000000     0.000000
+    --------------------------------
+
+    [tag6] Oscillator Strengths
+    --------------------
+      Pair                    f      dE (eV)
+      S0 -> S1           0.00000       5.0709
+      S0 -> S2           0.00000       6.1286
+      S0 -> S3           0.00000       6.6873
+      S0 -> S4           0.00000       8.0404
+      S0 -> S5           0.00000       8.5780
+      S0 -> S6           0.00000       9.5739
+      S0 -> S7           0.00000      13.0893
+      S0 -> S8           0.00000      14.6485
+      S0 -> S9           0.00000      15.4018
+      S1 -> S2           0.00000       1.0577
+      S1 -> S3           0.00000       1.6164
+      S1 -> S4           0.00000       2.9695
+      S1 -> S5           0.00000       3.5071
+      S1 -> S6           0.00000       4.5030
+      S1 -> S7           0.00000       8.0184
+      S1 -> S8           0.00000       9.5776
+      S1 -> S9           0.00000      10.3309
+      S2 -> S3           0.00000       0.5588
+      S2 -> S4           0.00000       1.9118
+      S2 -> S5           0.00000       2.4495
+      S2 -> S6           0.00000       3.4453
+      S2 -> S7           0.00000       6.9607
+      S2 -> S8           0.00000       8.5199
+      S2 -> S9           0.00000       9.2732
+      S3 -> S4           0.00000       1.3530
+      S3 -> S5           0.00000       1.8907
+      S3 -> S6           0.00000       2.8865
+      S3 -> S7           0.00000       6.4019
+      S3 -> S8           0.00000       7.9612
+      S3 -> S9           0.00000       8.7145
+      S4 -> S5           0.00000       0.5377
+      S4 -> S6           0.00000       1.5335
+      S4 -> S7           0.00000       5.0489
+      S4 -> S8           0.00000       6.6081
+      S4 -> S9           0.00000       7.3614
+      S5 -> S6           0.00000       0.9958
+      S5 -> S7           0.00000       4.5112
+      S5 -> S8           0.00000       6.0705
+      S5 -> S9           0.00000       6.8238
+      S6 -> S7           0.00000       3.5154
+      S6 -> S8           0.00000       5.0746
+      S6 -> S9           0.00000       5.8279
+      S7 -> S8           0.00000       1.5592
+      S7 -> S9           0.00000       2.3125
+      S8 -> S9           0.00000       0.7533
+    --------------------
+
+
+  ===========================================================================================================================================================================
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  10SI-3SA-REKS(4,4)
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    [tag7] Table A: SI eigenvector composition (full)
+    ------------------------------------------
+      k    E_k (Ha)                      PPS2          OSS3          OSS4          DES3          DES4      OSS_DES3      OSS_DES4         DDES2    DOSS_SPS_0    DOSS_SPS_1
+      0         -1.968206468858     -0.856543     -0.051817     +0.069095     +0.155025     +0.145876     -0.009916     +0.005458     +0.008142     +0.382198     +0.259408
+      1         -1.781854439043     -0.297922     +0.570963     -0.141251     -0.458309     -0.290405     -0.208031     +0.165474     -0.168059     -0.381918     +0.161695
+      2         -1.742985490149     -0.079531     -0.529647     -0.784918     +0.000324     -0.124070     -0.031257     +0.162240     -0.125839     -0.148489     +0.128359
+      3         -1.722451529524     +0.140831     +0.471505     -0.417319     +0.301666     +0.389677     -0.334948     +0.320542     +0.147403     +0.278369     -0.163369
+      4         -1.672728632882     +0.043628     +0.050004     +0.163515     +0.688542     -0.610402     -0.208237     +0.188842     -0.145216     -0.066483     +0.132842
+      5         -1.652969779177     -0.195595     +0.139789     -0.246444     -0.006432     -0.477610     +0.258263     -0.209817     +0.513803     +0.151902     -0.505494
+      6         -1.616373705254     +0.013322     +0.358089     -0.278785     +0.348336     +0.154750     +0.489756     -0.506949     -0.271790     -0.186616     +0.207449
+      7         -1.487184580596     -0.034721     +0.053395     +0.035909     -0.068852     -0.060148     +0.480714     +0.470866     -0.568346     +0.251916     -0.383427
+      8         -1.429884432308     +0.064590     +0.057118     +0.055082     +0.046692     +0.053774     +0.511185     +0.520958     +0.499907     -0.180879     +0.411251
+      9         -1.402201088099     -0.325119     -0.109955     +0.124529     +0.269310     +0.309814     -0.033721     +0.117157     +0.047461     -0.670840     -0.480673
+    ------------------------------------------
+
+    [tag8] Table B: per-state FONs and natural orbitals
+    --------------------------------------------
+      columns = natural orbitals alpha with occupation n_alpha
+      rows = coefficient on each active SCF MO by energy-rank label
+      active SCF MO rows:  a=1A b=2A c=3A d=4A
+
+      SSR state 0:
+        n_alpha:        1.315786    1.352246    0.684214    0.647754
+        MO 1A            -0.9995     -0.0000     +0.0313     -0.0000
+        MO 2A            -0.0000     +0.9991     -0.0000     +0.0418
+        MO 3A            -0.0313     -0.0000     -0.9995     +0.0000
+        MO 4A            +0.0000     -0.0418     +0.0000     +0.9991
+
+      SSR state 1:
+        n_alpha:        1.886136    1.839030    0.113864    0.160970
+        MO 1A            -0.8038     +0.0000     +0.5949     +0.0000
+        MO 2A            +0.0000     +0.9553     +0.0000     +0.2956
+        MO 3A            +0.5949     +0.0000     +0.8038     +0.0000
+        MO 4A            -0.0000     +0.2956     +0.0000     -0.9553
+
+      SSR state 2:
+        n_alpha:        1.432561    1.215342    0.567439    0.784658
+        MO 1A            -0.9880     +0.0000     +0.1543     +0.0000
+        MO 2A            +0.0000     +0.7241     +0.0000     +0.6897
+        MO 3A            +0.1543     +0.0000     +0.9880     +0.0000
+        MO 4A            -0.0000     +0.6897     +0.0000     -0.7241
+
+      SSR state 3:
+        n_alpha:        1.864439    1.873866    0.135561    0.126134
+        MO 1A            -0.8725     -0.0000     +0.4887     -0.0000
+        MO 2A            -0.0000     +0.8567     +0.0000     +0.5159
+        MO 3A            -0.4887     -0.0000     -0.8725     +0.0000
+        MO 4A            +0.0000     -0.5159     +0.0000     +0.8567
+
+      SSR state 4:
+        n_alpha:        1.097118    0.797929    0.902882    1.202071
+        MO 1A            +0.7859     +0.0000     +0.6184     -0.0000
+        MO 2A            -0.0000     +0.8984     +0.0000     +0.4391
+        MO 3A            -0.6184     -0.0000     +0.7859     +0.0000
+        MO 4A            -0.0000     +0.4391     +0.0000     -0.8984
+
+      SSR state 5:
+        n_alpha:        0.433026    0.298205    1.566974    1.701795
+        MO 1A            -0.9520     +0.0000     +0.3062     +0.0000
+        MO 2A            +0.0000     +0.8268     +0.0000     +0.5625
+        MO 3A            -0.3062     +0.0000     -0.9520     +0.0000
+        MO 4A            +0.0000     -0.5625     +0.0000     +0.8268
+
+      SSR state 6:
+        n_alpha:        0.203913    0.380302    1.796087    1.619698
+        MO 1A            +0.8985     -0.0000     +0.4390     -0.0000
+        MO 2A            -0.0000     -0.9425     -0.0000     -0.3342
+        MO 3A            -0.4390     +0.0000     +0.8985     -0.0000
+        MO 4A            -0.0000     -0.3342     +0.0000     +0.9425
+
+      SSR state 7:
+        n_alpha:        0.006253    0.005408    1.993747    1.994592
+        MO 1A            +0.7974     +0.0000     -0.6034     +0.0000
+        MO 2A            +0.0000     -0.7944     -0.0000     -0.6074
+        MO 3A            +0.6034     +0.0000     +0.7974     -0.0000
+        MO 4A            +0.0000     -0.6074     +0.0000     +0.7944
+
+      SSR state 8:
+        n_alpha:        0.011603    0.011669    1.988397    1.988331
+        MO 1A            +0.7831     -0.0000     -0.6219     -0.0000
+        MO 2A            +0.0000     +0.7916     -0.0000     +0.6110
+        MO 3A            -0.6219     +0.0000     -0.7831     -0.0000
+        MO 4A            -0.0000     -0.6110     -0.0000     +0.7916
+
+      SSR state 9:
+        n_alpha:        0.978700    0.910600    1.021300    1.089400
+        MO 1A            +0.9461     +0.0000     -0.3240     +0.0000
+        MO 2A            +0.0000     +0.9971     +0.0000     +0.0763
+        MO 3A            -0.3240     +0.0000     -0.9461     -0.0000
+        MO 4A            -0.0000     -0.0763     -0.0000     +0.9971
+    --------------------------------------------
+
+    [tag9] Integrity check
+    ---------------
+      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.6478, +1.3522]
+      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1139, +1.8861]
+      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5674, +1.4326]
+      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1261, +1.8739]
+      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7979, +1.2021]
+      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2982, +1.7018]
+      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2039, +1.7961]
+      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0054, +1.9946]
+      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0116, +1.9884]
+      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9106, +1.0894]
+    ---------------
+  ===========================================================================================================================================================================
+  End of 10SI-3SA-REKS(4,4) SSR output.
+  ===========================================================================================================================================================================
+
+
+Computation Completed
+
+*** tstop() called on constlike at Tue Dec  8 01:41:35 2026
+Module time:
+	user time   =       0.13 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.90 seconds =       0.05 minutes
-	system time =       0.09 seconds =       0.00 minutes
+	user time   =       2.95 seconds =       0.05 minutes
+	system time =       0.08 seconds =       0.00 minutes
 	total time  =          3 seconds =       0.05 minutes
     pairing scheme 1: ['single-scheme-T'] == ['single-scheme-1']..........................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -13851,14 +13851,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:42 2026
+*** at Tue Dec  8 01:41:35 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -14041,9 +14041,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -14103,8 +14103,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -14448,21 +14448,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:42 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:35 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
+	user time   =       0.12 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.06 seconds =       0.05 minutes
-	system time =       0.09 seconds =       0.00 minutes
+	user time   =       3.10 seconds =       0.05 minutes
+	system time =       0.08 seconds =       0.00 minutes
 	total time  =          3 seconds =       0.05 minutes
     pairing scheme 1: ['single-scheme-C2'] == ['single-scheme-1'].........................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -14473,14 +14473,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:42 2026
+*** at Tue Dec  8 01:41:35 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -14662,9 +14662,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -14724,8 +14724,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -15041,20 +15041,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:42 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:35 2026
 Module time:
-	user time   =       0.11 seconds =       0.00 minutes
+	user time   =       0.13 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.19 seconds =       0.05 minutes
-	system time =       0.10 seconds =       0.00 minutes
+	user time   =       3.25 seconds =       0.05 minutes
+	system time =       0.09 seconds =       0.00 minutes
 	total time  =          3 seconds =       0.05 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -15065,14 +15065,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:42 2026
+*** at Tue Dec  8 01:41:35 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -15254,9 +15254,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -15316,8 +15316,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -15633,21 +15633,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:42 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:35 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
+	user time   =       0.12 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.34 seconds =       0.06 minutes
-	system time =       0.10 seconds =       0.00 minutes
+	user time   =       3.39 seconds =       0.06 minutes
+	system time =       0.09 seconds =       0.00 minutes
 	total time  =          3 seconds =       0.05 minutes
     mixed scheme 0: [0, 1, 2, 4, 5, 6, 7, 16, 17] == ['mixed-scheme'].....................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -15658,14 +15658,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:42 2026
+*** at Tue Dec  8 01:41:35 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -15848,9 +15848,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -15910,8 +15910,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -16261,20 +16261,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:42 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:35 2026
 Module time:
 	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.49 seconds =       0.06 minutes
-	system time =       0.11 seconds =       0.00 minutes
+	user time   =       3.54 seconds =       0.06 minutes
+	system time =       0.09 seconds =       0.00 minutes
 	total time  =          3 seconds =       0.05 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -16285,14 +16285,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:42 2026
+*** at Tue Dec  8 01:41:35 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -16475,9 +16475,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -16537,8 +16537,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -16888,21 +16888,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:43 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:36 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       3.64 seconds =       0.06 minutes
-	system time =       0.11 seconds =       0.00 minutes
+	user time   =       3.70 seconds =       0.06 minutes
+	system time =       0.10 seconds =       0.00 minutes
 	total time  =          4 seconds =       0.07 minutes
     name patterns: [0, 1, 2, 3, 4, 5, 10, 11, 12, 13] == ['PPS?', 'OSS*'].................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -16913,14 +16913,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:43 2026
+*** at Tue Dec  8 01:41:36 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -17103,9 +17103,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -17165,8 +17165,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -17510,20 +17510,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:43 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:36 2026
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.77 seconds =       0.06 minutes
-	system time =       0.12 seconds =       0.00 minutes
+	user time   =       3.83 seconds =       0.06 minutes
+	system time =       0.10 seconds =       0.00 minutes
 	total time  =          4 seconds =       0.07 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -17534,14 +17534,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:43 2026
+*** at Tue Dec  8 01:41:36 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -17724,9 +17724,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -17786,8 +17786,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -18131,20 +18131,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:43 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:36 2026
 Module time:
-	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	user time   =       0.13 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       3.91 seconds =       0.07 minutes
-	system time =       0.12 seconds =       0.00 minutes
+	user time   =       3.98 seconds =       0.07 minutes
+	system time =       0.11 seconds =       0.00 minutes
 	total time  =          4 seconds =       0.07 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -18155,14 +18155,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:43 2026
+*** at Tue Dec  8 01:41:36 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -18360,9 +18360,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -18422,8 +18422,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -19056,14 +19056,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:43 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:36 2026
 Module time:
 	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       4.05 seconds =       0.07 minutes
-	system time =       0.13 seconds =       0.00 minutes
+	user time   =       4.12 seconds =       0.07 minutes
+	system time =       0.11 seconds =       0.00 minutes
 	total time  =          4 seconds =       0.07 minutes
     two blocks: 0.........................................................................PASSED
     two blocks: 1.........................................................................PASSED
@@ -19071,7 +19071,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -19082,14 +19082,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:43 2026
+*** at Tue Dec  8 01:41:36 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -19280,9 +19280,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -19342,8 +19342,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -19529,21 +19529,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:43 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:36 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       4.20 seconds =       0.07 minutes
-	system time =       0.13 seconds =       0.00 minutes
+	user time   =       4.28 seconds =       0.07 minutes
+	system time =       0.12 seconds =       0.00 minutes
 	total time  =          4 seconds =       0.07 minutes
     report states.........................................................................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -19554,14 +19554,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:43 2026
+*** at Tue Dec  8 01:41:36 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -19752,9 +19752,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -19814,8 +19814,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -20391,21 +20391,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:43 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:36 2026
 Module time:
 	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       4.35 seconds =       0.07 minutes
-	system time =       0.14 seconds =       0.00 minutes
+	user time   =       4.43 seconds =       0.07 minutes
+	system time =       0.12 seconds =       0.00 minutes
 	total time  =          4 seconds =       0.07 minutes
     SA ['PPS1', 'OSS1', 'OSS2']...........................................................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -20416,14 +20416,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:43 2026
+*** at Tue Dec  8 01:41:36 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -20614,9 +20614,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -20676,8 +20676,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -21253,21 +21253,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:36 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.14 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       4.51 seconds =       0.08 minutes
-	system time =       0.14 seconds =       0.00 minutes
-	total time  =          5 seconds =       0.08 minutes
+	user time   =       4.59 seconds =       0.08 minutes
+	system time =       0.13 seconds =       0.00 minutes
+	total time  =          4 seconds =       0.07 minutes
     SA [0, 1, 2]..........................................................................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -21278,14 +21278,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:44 2026
+*** at Tue Dec  8 01:41:37 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -21476,9 +21476,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -21538,8 +21538,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.76993066248889   -1.76993e+00   0.00000e+00 
-   @REKS iter   1:    -1.76993066248889    0.00000e+00   2.57835e-11 SHIFT
+   @REKS iter   0:    -1.76993066248889   -1.76993e+00   5.56197e-11 SHIFT
+   @REKS iter   1:    -1.76993066248889    0.00000e+00   5.56197e-11 SHIFT
   Energy and wave function converged.
 
 
@@ -22115,21 +22115,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:37 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       4.66 seconds =       0.08 minutes
-	system time =       0.15 seconds =       0.00 minutes
+	user time   =       4.75 seconds =       0.08 minutes
+	system time =       0.13 seconds =       0.00 minutes
 	total time  =          5 seconds =       0.08 minutes
     SA REKS_SA_CONFIGS == SA_REKS_CONFIGS.................................................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -22140,14 +22140,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:44 2026
+*** at Tue Dec  8 01:41:37 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -22338,9 +22338,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -22400,9 +22400,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.79894530462740   -1.79895e+00   0.00000e+00 
-   @REKS iter   1:    -1.79894530462740    0.00000e+00   2.32963e-03 SHIFT
-   @REKS iter   2:    -1.79925456081003   -3.09256e-04   2.03441e-03 SHIFT
+   @REKS iter   0:    -1.79894530462740   -1.79895e+00   4.35203e-03 SHIFT
+   @REKS iter   1:    -1.79894530462740    0.00000e+00   4.35203e-03 SHIFT
+   @REKS iter   2:    -1.79925456081003   -3.09256e-04   3.36684e-03 SHIFT
    @REKS iter   3:    -1.79946266116616   -2.08100e-04   2.83787e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -1.80001167393559   -5.49013e-04   2.01863e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -1.80102479889439   -1.01312e-03   7.17584e-04 ORB-GVB-DIIS/SHIFT
@@ -22988,21 +22988,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:37 2026
 Module time:
-	user time   =       0.39 seconds =       0.01 minutes
+	user time   =       0.40 seconds =       0.01 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       5.07 seconds =       0.08 minutes
-	system time =       0.16 seconds =       0.00 minutes
+	user time   =       5.17 seconds =       0.09 minutes
+	system time =       0.14 seconds =       0.00 minutes
 	total time  =          5 seconds =       0.08 minutes
     SA weights............................................................................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -23013,14 +23013,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:44 2026
+*** at Tue Dec  8 01:41:37 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -23213,9 +23213,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -23275,9 +23275,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.81872103184309   -1.81872e+00   0.00000e+00 
-   @REKS iter   1:    -1.81872103184309    0.00000e+00   2.64730e-03 SHIFT
-   @REKS iter   2:    -1.81935344614865   -6.32414e-04   1.76457e-03 SHIFT
+   @REKS iter   0:    -1.81872103184309   -1.81872e+00   7.21932e-03 SHIFT
+   @REKS iter   1:    -1.81872103184309    0.00000e+00   7.21932e-03 SHIFT
+   @REKS iter   2:    -1.81935344614865   -6.32414e-04   4.27029e-03 SHIFT
    @REKS iter   3:    -1.81953391165799   -1.80466e-04   2.67606e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -1.81963245820074   -9.85465e-05   1.76144e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -1.81963290913220   -4.50931e-07   3.47688e-06 ORB-GVB-DIIS/SHIFT
@@ -23862,21 +23862,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:37 2026
 Module time:
-	user time   =       0.36 seconds =       0.01 minutes
+	user time   =       0.37 seconds =       0.01 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       5.45 seconds =       0.09 minutes
-	system time =       0.17 seconds =       0.00 minutes
+	user time   =       5.56 seconds =       0.09 minutes
+	system time =       0.16 seconds =       0.00 minutes
 	total time  =          5 seconds =       0.08 minutes
     SA extra..............................................................................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -23887,14 +23887,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:45 2026
+*** at Tue Dec  8 01:41:38 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -24095,9 +24095,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -24157,9 +24157,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.78627282995010   -1.78627e+00   0.00000e+00 
-   @REKS iter   1:    -1.77811598514230    8.15684e-03   1.40706e-03 SHIFT
-   @REKS iter   2:    -1.77828672934939   -1.70744e-04   1.10323e-03 SHIFT
+   @REKS iter   0:    -1.78627282995010   -1.78627e+00   5.19267e-03 SHIFT
+   @REKS iter   1:    -1.77811598514230    8.15684e-03   3.44850e-03 SHIFT
+   @REKS iter   2:    -1.77828672934939   -1.70744e-04   2.16181e-03 SHIFT
    @REKS iter   3:    -1.77834692238670   -6.01930e-05   1.57631e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -1.77846747860627   -1.20556e-04   7.16036e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -1.77856195199424   -9.44734e-05   2.53895e-04 ORB-GVB-DIIS/SHIFT
@@ -24745,21 +24745,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:45 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:38 2026
 Module time:
-	user time   =       0.37 seconds =       0.01 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.38 seconds =       0.01 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       5.84 seconds =       0.10 minutes
-	system time =       0.18 seconds =       0.00 minutes
+	user time   =       5.96 seconds =       0.10 minutes
+	system time =       0.16 seconds =       0.00 minutes
 	total time  =          6 seconds =       0.10 minutes
     SA ladder.............................................................................PASSED
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -24770,14 +24770,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:45 2026
+*** at Tue Dec  8 01:41:38 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -24978,9 +24978,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -25040,9 +25040,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.79387631475648   -1.79388e+00   0.00000e+00 
-   @REKS iter   1:    -1.79061357683336    3.26274e-03   1.85182e-03 SHIFT
-   @REKS iter   2:    -1.79082999147233   -2.16415e-04   1.59114e-03 SHIFT
+   @REKS iter   0:    -1.79387631475648   -1.79388e+00   4.65921e-03 SHIFT
+   @REKS iter   1:    -1.79061357683336    3.26274e-03   3.65694e-03 SHIFT
+   @REKS iter   2:    -1.79082999147233   -2.16415e-04   2.70567e-03 SHIFT
    @REKS iter   3:    -1.79095649193281   -1.26500e-04   2.22810e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -1.79129682913953   -3.40337e-04   1.45463e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -1.79178622105209   -4.89392e-04   3.67011e-04 ORB-GVB-DIIS/SHIFT
@@ -25628,20 +25628,20 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:45 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:38 2026
 Module time:
-	user time   =       0.37 seconds =       0.01 minutes
+	user time   =       0.38 seconds =       0.01 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       6.23 seconds =       0.10 minutes
-	system time =       0.20 seconds =       0.00 minutes
+	user time   =       6.36 seconds =       0.11 minutes
+	system time =       0.17 seconds =       0.00 minutes
 	total time  =          6 seconds =       0.10 minutes
   Threads set to 1 by Python driver.
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy> for internal processing
+ Copying restart file <h4_converged.npy> to </private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -25652,14 +25652,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 22:10:45 2026
+*** at Tue Dec  8 01:41:38 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
 
          ---------------------------------------------------------
@@ -25860,9 +25860,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: 6-31G
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/wt_v34/build/stage/share/psi4/basis/6-31g.gbs 
+    atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.32989.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h4.29448.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -25922,9 +25922,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -1.79387631475648   -1.79388e+00   0.00000e+00 
-   @REKS iter   1:    -1.79061357683336    3.26274e-03   1.85182e-03 SHIFT
-   @REKS iter   2:    -1.79082999147233   -2.16415e-04   1.59114e-03 SHIFT
+   @REKS iter   0:    -1.79387631475648   -1.79388e+00   4.65921e-03 SHIFT
+   @REKS iter   1:    -1.79061357683336    3.26274e-03   3.65694e-03 SHIFT
+   @REKS iter   2:    -1.79082999147233   -2.16415e-04   2.70567e-03 SHIFT
    @REKS iter   3:    -1.79095649193281   -1.26500e-04   2.22810e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -1.79129682913953   -3.40337e-04   1.45463e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -1.79178622105209   -4.89392e-04   3.67011e-04 ORB-GVB-DIIS/SHIFT
@@ -26510,19 +26510,19 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 22:10:46 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:39 2026
 Module time:
-	user time   =       0.37 seconds =       0.01 minutes
+	user time   =       0.38 seconds =       0.01 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       6.62 seconds =       0.11 minutes
-	system time =       0.21 seconds =       0.00 minutes
+	user time   =       6.76 seconds =       0.11 minutes
+	system time =       0.18 seconds =       0.00 minutes
 	total time  =          7 seconds =       0.12 minutes
     SA 2spin [2, 0] == [0, 2].............................................................PASSED
     SSR 2spin [2, 0] == [0, 2]............................................................PASSED
 
-    Psi4 stopped on: Monday, 07 December 2026 10:10PM
-    Psi4 wall time for execution: 0:00:06.85
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:07.00
 
 *** Psi4 exiting successfully. Buy a developer a beer!

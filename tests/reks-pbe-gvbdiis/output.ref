@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev499 
+                               Psi4 1.12a1.dev537 
 
-                         Git: Rev {kk/reks.v22} 2ff3258 dirty
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,9 +32,9 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Monday, 07 December 2026 03:50PM
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
 
-    Process ID: 10070
+    Process ID: 29564
     Host:       constlike
     PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
@@ -144,7 +144,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:45 2026
 
    => Loading Basis Set <=
 
@@ -330,8 +330,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -342,11 +342,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -455,7 +455,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0067   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=1 post_diag: eps= -0.280555 -0.118828 max_mix=0.0162 mix_target=2 swaps=0
   [FORM_C] iter=1 U_diag: U(0,0)=0.999977 U(1,1)=0.999868 | offdiag: U(0,1)=0.000000
-   @REKS iter   1:    -0.92618872545234    3.78361e-03   5.36890e-03 PLAIN/SHIFT
+   @REKS iter   1:    -0.92618872545234    3.78361e-03   1.27834e-02 PLAIN/SHIFT
   [E_MICRO] iter=2 E[|a,a_|]=-1.0405856415 E[|b,b_|]=-0.7162868945 E[|a,b_|]=-0.8854717279 E[|a,b|]=-0.9631953050
   [C_MICRO] iter=2 C[|a,a_|]=0.4618463803 C[|b,b_|]=0.0381536197 C[|a,b_|]=0.8081163322 C[|a,b|]=-0.3081163322
   [FON] iter=2 n-FON0=(1.84738552, 0.15261448)
@@ -490,7 +490,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0032   +0.0000   -0.0000   +1.0000
   [FORM_C] iter=2 post_diag: eps= -0.283221 -0.121544 max_mix=0.0068 mix_target=2 swaps=0
   [FORM_C] iter=2 U_diag: U(0,0)=0.999995 U(1,1)=0.999977 | offdiag: U(0,1)=-0.000000
-   @REKS iter   2:    -0.92671645597210   -5.27731e-04   2.53408e-03 PLAIN/SHIFT
+   @REKS iter   2:    -0.92671645597210   -5.27731e-04   5.85560e-03 PLAIN/SHIFT
   [E_MICRO] iter=3 E[|a,a_|]=-1.0405494857 E[|b,b_|]=-0.7156942594 E[|a,b_|]=-0.8853050201 E[|a,b|]=-0.9623289337
   [C_MICRO] iter=3 C[|a,a_|]=0.4642581427 C[|b,b_|]=0.0357418573 C[|a,b_|]=0.8180655099 C[|a,b|]=-0.3180655099
   [FON] iter=3 n-FON0=(1.85703257, 0.14296743)
@@ -522,7 +522,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0015   +0.0000   -0.0000   +1.0000
   [FORM_C] iter=3 post_diag: eps= -0.284388 -0.122616 max_mix=0.0029 mix_target=2 swaps=0
   [FORM_C] iter=3 U_diag: U(0,0)=0.999999 U(1,1)=0.999996 | offdiag: U(0,1)=-0.000000
-   @REKS iter   3:    -0.92681966582070   -1.03210e-04   1.21627e-03 PLAIN/SHIFT
+   @REKS iter   3:    -0.92681966582070   -1.03210e-04   2.73767e-03 PLAIN/SHIFT
   [E_MICRO] iter=4 E[|a,a_|]=-1.0405159744 E[|b,b_|]=-0.7153881471 E[|a,b_|]=-0.8851993508 E[|a,b|]=-0.9619147615
   [C_MICRO] iter=4 C[|a,a_|]=0.4654035057 C[|b,b_|]=0.0345964943 C[|a,b_|]=0.8228703129 C[|a,b|]=-0.3228703129
   [FON] iter=4 n-FON0=(1.86161402, 0.13838598)
@@ -555,7 +555,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0009   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=4 post_diag: eps= -0.284917 -0.123073 max_mix=0.0014 mix_target=2 swaps=0
   [FORM_C] iter=4 U_diag: U(0,0)=1.000000 U(1,1)=0.999999 | offdiag: U(0,1)=-0.000000
-   @REKS iter   4:    -0.92684065910080   -2.09933e-05   5.91384e-04 PLAIN/SHIFT
+   @REKS iter   4:    -0.92684065910080   -2.09933e-05   1.29957e-03 PLAIN/SHIFT
   [E_MICRO] iter=5 E[|a,a_|]=-1.0404917994 E[|b,b_|]=-0.7152292377 E[|a,b_|]=-0.8851388788 E[|a,b|]=-0.9616954646
   [C_MICRO] iter=5 C[|a,a_|]=0.4659220033 C[|b,b_|]=0.0340779967 C[|a,b_|]=0.8250624389 C[|a,b|]=-0.3250624389
   [FON] iter=5 n-FON0=(1.86368801, 0.13631199)
@@ -588,7 +588,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0004   +0.0000   -0.0000   +1.0000
   [FORM_C] iter=5 post_diag: eps= -0.285201 -0.123308 max_mix=0.0005 mix_target=2 swaps=0
   [FORM_C] iter=5 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   5:    -0.92684547970902   -4.82061e-06   2.34823e-04 PLAIN/SHIFT
+   @REKS iter   5:    -0.92684547970902   -4.82061e-06   5.04296e-04 PLAIN/SHIFT
   [E_MICRO] iter=6 E[|a,a_|]=-1.0404795563 E[|b,b_|]=-0.7151688082 E[|a,b_|]=-0.8851139730 E[|a,b|]=-0.9616064699
   [C_MICRO] iter=6 C[|a,a_|]=0.4661881821 C[|b,b_|]=0.0338118179 C[|a,b_|]=0.8261919362 C[|a,b|]=-0.3261919362
   [FON] iter=6 n-FON0=(1.86475273, 0.13524727)
@@ -621,7 +621,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0002   +0.0000   +0.0000   +1.0000
   [FORM_C] iter=6 post_diag: eps= -0.285323 -0.123405 max_mix=0.0002 mix_target=3 swaps=0
   [FORM_C] iter=6 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
-   @REKS iter   6:    -0.92684619813320   -7.18424e-07   7.36659e-05 PLAIN/SHIFT
+   @REKS iter   6:    -0.92684619813320   -7.18424e-07   1.54722e-04 PLAIN/SHIFT
   [E_MICRO] iter=7 E[|a,a_|]=-1.0404746834 E[|b,b_|]=-0.7151517493 E[|a,b_|]=-0.8851061752 E[|a,b|]=-0.9615778189
   [C_MICRO] iter=7 C[|a,a_|]=0.4662937635 C[|b,b_|]=0.0337062365 C[|a,b_|]=0.8266407361 C[|a,b|]=-0.3266407361
   [FON] iter=7 n-FON0=(1.86517505, 0.13482495)
@@ -654,7 +654,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   -0.0000   -0.0000   +1.0000
   [FORM_C] iter=7 post_diag: eps= -0.285367 -0.123437 max_mix=0.0000 mix_target=3 swaps=0
   [FORM_C] iter=7 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
-   @REKS iter   7:    -0.92684626520122   -6.70680e-08   1.29757e-05 PLAIN/SHIFT
+   @REKS iter   7:    -0.92684626520122   -6.70680e-08   2.65966e-05 PLAIN/SHIFT
   [E_MICRO] iter=8 E[|a,a_|]=-1.0404737073 E[|b,b_|]=-0.7151499275 E[|a,b_|]=-0.8851051047 E[|a,b|]=-0.9615735243
   [C_MICRO] iter=8 C[|a,a_|]=0.4663269955 C[|b,b_|]=0.0336730045 C[|a,b_|]=0.8267820885 C[|a,b|]=-0.3267820885
   [FON] iter=8 n-FON0=(1.86530798, 0.13469202)
@@ -687,7 +687,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=8 post_diag: eps= -0.285374 -0.123443 max_mix=0.0000 mix_target=3 swaps=0
   [FORM_C] iter=8 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   8:    -0.92684626706782   -1.86660e-09   1.19680e-06 PLAIN/SHIFT
+   @REKS iter   8:    -0.92684626706782   -1.86660e-09   2.45298e-06 PLAIN/SHIFT
   [E_MICRO] iter=9 E[|a,a_|]=-1.0404736112 E[|b,b_|]=-0.7151501020 E[|a,b_|]=-0.8851051087 E[|a,b|]=-0.9615734151
   [C_MICRO] iter=9 C[|a,a_|]=0.4663317893 C[|b,b_|]=0.0336682107 C[|a,b_|]=0.8268024828 C[|a,b|]=-0.3268024828
   [FON] iter=9 n-FON0=(1.86532716, 0.13467284)
@@ -720,7 +720,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=9 post_diag: eps= -0.285375 -0.123443 max_mix=0.0000 mix_target=2 swaps=0
   [FORM_C] iter=9 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
-   @REKS iter   9:    -0.92684626708499   -1.71737e-11   8.93717e-08 PLAIN/SHIFT
+   @REKS iter   9:    -0.92684626708499   -1.71737e-11   2.36683e-07 PLAIN/SHIFT
   Energy and wave function converged.
 
 
@@ -774,7 +774,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.808636802238   OSS1(+100%)
     E[ 2] =      -0.710567981307   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -849,7 +849,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -895,13 +895,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:45 2026
 Module time:
-	user time   =       0.15 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.15 seconds =       0.00 minutes
+	user time   =       0.14 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
     PBE REKS(2,2) E_sa....................................................................PASSED
@@ -918,7 +918,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:45 2026
 
    => Loading Basis Set <=
 
@@ -1104,8 +1104,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -1116,11 +1116,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -1230,7 +1230,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0067   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=1 post_diag: eps= -0.280555 -0.118828 max_mix=0.0162 mix_target=2 swaps=0
   [FORM_C] iter=1 U_diag: U(0,0)=0.999977 U(1,1)=0.999868 | offdiag: U(0,1)=0.000000
-   @REKS iter   1:    -0.92618872545234    3.78361e-03   5.36890e-03 SHIFT
+   @REKS iter   1:    -0.92618872545234    3.78361e-03   1.27834e-02 SHIFT
   [E_MICRO] iter=2 E[|a,a_|]=-1.0405856415 E[|b,b_|]=-0.7162868945 E[|a,b_|]=-0.8854717279 E[|a,b|]=-0.9631953050
   [C_MICRO] iter=2 C[|a,a_|]=0.4618463803 C[|b,b_|]=0.0381536197 C[|a,b_|]=0.8081163322 C[|a,b|]=-0.3081163322
   [FON] iter=2 n-FON0=(1.84738552, 0.15261448)
@@ -1266,7 +1266,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0032   +0.0000   +0.0000   +1.0000
   [FORM_C] iter=2 post_diag: eps= -0.283221 -0.121544 max_mix=0.0068 mix_target=2 swaps=0
   [FORM_C] iter=2 U_diag: U(0,0)=0.999995 U(1,1)=0.999977 | offdiag: U(0,1)=-0.000000
-   @REKS iter   2:    -0.92671645597210   -5.27731e-04   2.53408e-03 SHIFT
+   @REKS iter   2:    -0.92671645597210   -5.27731e-04   5.85560e-03 SHIFT
   [E_MICRO] iter=3 E[|a,a_|]=-1.0405494857 E[|b,b_|]=-0.7156942594 E[|a,b_|]=-0.8853050201 E[|a,b|]=-0.9623289337
   [C_MICRO] iter=3 C[|a,a_|]=0.4642581427 C[|b,b_|]=0.0357418573 C[|a,b_|]=0.8180655099 C[|a,b|]=-0.3180655099
   [FON] iter=3 n-FON0=(1.85703257, 0.14296743)
@@ -1656,7 +1656,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.808636791646   OSS1(+100%)
     E[ 2] =      -0.710568056043   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -1731,7 +1731,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -1777,15 +1777,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:45 2026
 Module time:
-	user time   =       0.14 seconds =       0.00 minutes
+	user time   =       0.15 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
 	user time   =       0.31 seconds =       0.01 minutes
 	system time =       0.02 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	total time  =          0 seconds =       0.00 minutes
     PBE REKS(2,2) E_sa, GVB-DIIS/CFM......................................................PASSED
     PBE REKS(2,2) GVB-DIIS/CFM n_iter <= plain............................................PASSED
 
@@ -1800,7 +1800,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:12 2026
+*** at Tue Dec  8 01:41:45 2026
 
    => Loading Basis Set <=
 
@@ -1987,8 +1987,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -1999,11 +1999,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -2113,7 +2113,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0067   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=1 post_diag: eps= -0.280555 -0.118828 max_mix=0.0162 mix_target=2 swaps=0
   [FORM_C] iter=1 U_diag: U(0,0)=0.999977 U(1,1)=0.999868 | offdiag: U(0,1)=0.000000
-   @REKS iter   1:    -0.92618872545234    3.78361e-03   5.36890e-03 SHIFT
+   @REKS iter   1:    -0.92618872545234    3.78361e-03   1.27834e-02 SHIFT
   [E_MICRO] iter=2 E[|a,a_|]=-1.0405856415 E[|b,b_|]=-0.7162868945 E[|a,b_|]=-0.8854717279 E[|a,b|]=-0.9631953050
   [C_MICRO] iter=2 C[|a,a_|]=0.4618463803 C[|b,b_|]=0.0381536197 C[|a,b_|]=0.8081163322 C[|a,b|]=-0.3081163322
   [FON] iter=2 n-FON0=(1.84738552, 0.15261448)
@@ -2149,7 +2149,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0032   +0.0000   +0.0000   +1.0000
   [FORM_C] iter=2 post_diag: eps= -0.283221 -0.121544 max_mix=0.0068 mix_target=2 swaps=0
   [FORM_C] iter=2 U_diag: U(0,0)=0.999995 U(1,1)=0.999977 | offdiag: U(0,1)=-0.000000
-   @REKS iter   2:    -0.92671645597210   -5.27731e-04   2.53408e-03 SHIFT
+   @REKS iter   2:    -0.92671645597210   -5.27731e-04   5.85560e-03 SHIFT
   [E_MICRO] iter=3 E[|a,a_|]=-1.0405494857 E[|b,b_|]=-0.7156942594 E[|a,b_|]=-0.8853050201 E[|a,b|]=-0.9623289337
   [C_MICRO] iter=3 C[|a,a_|]=0.4642581427 C[|b,b_|]=0.0357418573 C[|a,b_|]=0.8180655099 C[|a,b|]=-0.3180655099
   [FON] iter=3 n-FON0=(1.85703257, 0.14296743)
@@ -2312,7 +2312,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.808636793807   OSS1(+100%)
     E[ 2] =      -0.710568051231   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -2387,7 +2387,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -2433,15 +2433,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:45 2026
 Module time:
-	user time   =       0.14 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.13 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.47 seconds =       0.01 minutes
-	system time =       0.03 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.46 seconds =       0.01 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
     PBE REKS(2,2) E_sa, GVB-DIIS/ORBITAL..................................................PASSED
     PBE REKS(2,2) GVB-DIIS/ORBITAL n_iter <= plain........................................PASSED
 
@@ -2456,7 +2456,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:12 2026
+*** at Tue Dec  8 01:41:45 2026
 
    => Loading Basis Set <=
 
@@ -2643,8 +2643,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -2655,11 +2655,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -2768,7 +2768,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0064   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=1 post_diag: eps= -0.292165 -0.121503 max_mix=0.0156 mix_target=2 swaps=0
   [FORM_C] iter=1 U_diag: U(0,0)=0.999980 U(1,1)=0.999878 | offdiag: U(0,1)=-0.000000
-   @REKS iter   1:    -0.93932698056129    4.35089e-03   5.10258e-03 PLAIN/SHIFT
+   @REKS iter   1:    -0.93932698056129    4.35089e-03   1.21693e-02 PLAIN/SHIFT
   [E_MICRO] iter=2 E[|a,a_|]=-1.0525384285 E[|b,b_|]=-0.7202935692 E[|a,b_|]=-0.8930074397 E[|a,b|]=-0.9607730199
   [C_MICRO] iter=2 C[|a,a_|]=0.4795412528 C[|b,b_|]=0.0204587472 C[|a,b_|]=0.8865614594 C[|a,b|]=-0.3865614594
   [FON] iter=2 n-FON0=(1.91816501, 0.08183499)
@@ -2803,7 +2803,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0029   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=2 post_diag: eps= -0.294595 -0.123623 max_mix=0.0063 mix_target=2 swaps=0
   [FORM_C] iter=2 U_diag: U(0,0)=0.999996 U(1,1)=0.999980 | offdiag: U(0,1)=-0.000000
-   @REKS iter   2:    -0.93978753220524   -4.60552e-04   2.30841e-03 PLAIN/SHIFT
+   @REKS iter   2:    -0.93978753220524   -4.60552e-04   5.34437e-03 PLAIN/SHIFT
   [E_MICRO] iter=3 E[|a,a_|]=-1.0525011640 E[|b,b_|]=-0.7197180209 E[|a,b_|]=-0.8928165293 E[|a,b|]=-0.9600667429
   [C_MICRO] iter=3 C[|a,a_|]=0.4817428672 C[|b,b_|]=0.0182571328 C[|a,b_|]=0.8972453760 C[|a,b|]=-0.3972453760
   [FON] iter=3 n-FON0=(1.92697147, 0.07302853)
@@ -2835,7 +2835,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0013   +0.0000   -0.0000   +1.0000
   [FORM_C] iter=3 post_diag: eps= -0.295625 -0.124433 max_mix=0.0024 mix_target=2 swaps=0
   [FORM_C] iter=3 U_diag: U(0,0)=0.999999 U(1,1)=0.999997 | offdiag: U(0,1)=-0.000000
-   @REKS iter   3:    -0.93986984722846   -8.23150e-05   1.04718e-03 PLAIN/SHIFT
+   @REKS iter   3:    -0.93986984722846   -8.23150e-05   2.35660e-03 PLAIN/SHIFT
   [E_MICRO] iter=4 E[|a,a_|]=-1.0524711482 E[|b,b_|]=-0.7194539203 E[|a,b_|]=-0.8927148783 E[|a,b|]=-0.9597557064
   [C_MICRO] iter=4 C[|a,a_|]=0.4827200529 C[|b,b_|]=0.0172799471 C[|a,b_|]=0.9020585644 C[|a,b|]=-0.4020585644
   [FON] iter=4 n-FON0=(1.93088021, 0.06911979)
@@ -2868,7 +2868,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0007   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=4 post_diag: eps= -0.296060 -0.124761 max_mix=0.0010 mix_target=2 swaps=0
   [FORM_C] iter=4 U_diag: U(0,0)=1.000000 U(1,1)=0.999999 | offdiag: U(0,1)=0.000000
-   @REKS iter   4:    -0.93988440844034   -1.45612e-05   4.83316e-04 PLAIN/SHIFT
+   @REKS iter   4:    -0.93988440844034   -1.45612e-05   1.06039e-03 PLAIN/SHIFT
   [E_MICRO] iter=5 E[|a,a_|]=-1.0524511242 E[|b,b_|]=-0.7193323418 E[|a,b_|]=-0.8926637341 E[|a,b|]=-0.9596051288
   [C_MICRO] iter=5 C[|a,a_|]=0.4831198448 C[|b,b_|]=0.0168801552 C[|a,b_|]=0.9040406888 C[|a,b|]=-0.4040406888
   [FON] iter=5 n-FON0=(1.93247938, 0.06752062)
@@ -2901,7 +2901,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0003   -0.0000   -0.0000   +1.0000
   [FORM_C] iter=5 post_diag: eps= -0.296280 -0.124924 max_mix=0.0003 mix_target=2 swaps=0
   [FORM_C] iter=5 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   5:    -0.93988734065967   -2.93222e-06   1.78201e-04 PLAIN/SHIFT
+   @REKS iter   5:    -0.93988734065967   -2.93222e-06   3.81272e-04 PLAIN/SHIFT
   [E_MICRO] iter=6 E[|a,a_|]=-1.0524418323 E[|b,b_|]=-0.7192948921 E[|a,b_|]=-0.8926462096 E[|a,b|]=-0.9595524501
   [C_MICRO] iter=6 C[|a,a_|]=0.4833061742 C[|b,b_|]=0.0166938258 C[|a,b_|]=0.9049670859 C[|a,b|]=-0.4049670859
   [FON] iter=6 n-FON0=(1.93322470, 0.06677530)
@@ -2934,7 +2934,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0001   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=6 post_diag: eps= -0.296366 -0.124986 max_mix=0.0001 mix_target=3 swaps=0
   [FORM_C] iter=6 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   6:    -0.93988770510413   -3.64444e-07   5.05831e-05 PLAIN/SHIFT
+   @REKS iter   6:    -0.93988770510413   -3.64444e-07   1.05854e-04 PLAIN/SHIFT
   [E_MICRO] iter=7 E[|a,a_|]=-1.0524385008 E[|b,b_|]=-0.7192883957 E[|a,b_|]=-0.8926422574 E[|a,b|]=-0.9595393155
   [C_MICRO] iter=7 C[|a,a_|]=0.4833695527 C[|b,b_|]=0.0166304473 C[|a,b_|]=0.9052825707 C[|a,b|]=-0.4052825707
   [FON] iter=7 n-FON0=(1.93347821, 0.06652179)
@@ -2967,7 +2967,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   -0.0000   -0.0000   +1.0000
   [FORM_C] iter=7 post_diag: eps= -0.296391 -0.125005 max_mix=0.0000 mix_target=3 swaps=0
   [FORM_C] iter=7 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
-   @REKS iter   7:    -0.93988773249257   -2.73884e-08   7.31075e-06 PLAIN/SHIFT
+   @REKS iter   7:    -0.93988773249257   -2.73884e-08   1.52764e-05 PLAIN/SHIFT
   [E_MICRO] iter=8 E[|a,a_|]=-1.0524379537 E[|b,b_|]=-0.7192893218 E[|a,b_|]=-0.8926422820 E[|a,b|]=-0.9595387546
   [C_MICRO] iter=8 C[|a,a_|]=0.4833847978 C[|b,b_|]=0.0166152022 C[|a,b_|]=0.9053584864 C[|a,b|]=-0.4053584864
   [FON] iter=8 n-FON0=(1.93353919, 0.06646081)
@@ -3000,7 +3000,40 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=8 post_diag: eps= -0.296395 -0.125007 max_mix=0.0000 mix_target=2 swaps=0
   [FORM_C] iter=8 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   8:    -0.93988773311277   -6.20198e-10   5.82282e-07 PLAIN/SHIFT
+   @REKS iter   8:    -0.93988773311277   -6.20198e-10   1.49198e-06 PLAIN/SHIFT
+  [E_MICRO] iter=9 E[|a,a_|]=-1.0524379072 E[|b,b_|]=-0.7192897807 E[|a,b_|]=-0.8926424126 E[|a,b|]=-0.9595390096
+  [C_MICRO] iter=9 C[|a,a_|]=0.4833852447 C[|b,b_|]=0.0166147553 C[|a,b_|]=0.9053607119 C[|a,b|]=-0.4053607119
+  [FON] iter=9 n-FON0=(1.93354098, 0.06645902)
+  [GVB-FON] iter=9 n-NR_iters=4 n-FON=(1.93353958) n-prev=(1.93354098)
+  [REKS] iter=9 E_SA=-0.93988773312442 dE=-1.177014e-11 f0=1.93353958 df0=-1.4025e-06 fgap0=+0.171387
+
+  form_F: REKS iteration 9
+  [TRAH] iter=9 grad_check ||g_orb||=3.12266e-15 g_fon0=+1.10876e-12 g_orb: (0,1)=+3.12266e-15
+  [F_REKS] iter=9               0               1        
+  [F_REKS] iter=9    0     -0.296395       -0.000000  
+  [F_REKS] iter=9    1     -0.000000       -0.125007  
+  [F_REKS] iter=9 GVB(0,1)[0,1]=-0.171387 maxoff=0.000000 max_ca=0.000000 max_av=0.000000
+  [LEVEL_SHIFT] iter=9 before_shift F_diag: act[0]=-0.296395 act[1]=-0.125007 virt[2]=+0.695558 virt[3]=+0.727716
+  [LEVEL_SHIFT] iter=9 after_shift  F_diag: act[0]=-0.278020 act[1]=-0.088257 virt[2]=+0.750683 virt[3]=+0.782841
+  [FORM_C] iter=9 adaptive_shift: 0.0184 (user=0.600)
+  [LEVEL_SHIFT] iter=9 after_diag (shifted) eps: act[0]=-0.278020 act[1]=-0.088257 virt[2]=+0.750683 virt[3]=+0.782841
+  [LEVEL_SHIFT] iter=9 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   -1.0000   +0.0000   +0.0000   +0.0000
+           act [   1]   -0.0000   -1.0000   +0.0000   -0.0000
+           virt[   2]   -0.0000   -0.0000   -1.0000   -0.0000
+           virt[   3]   +0.0000   -0.0000   -0.0000   +1.0000
+  [LEVEL_SHIFT] iter=9 shift_undo  eps: act[0]=-0.296395 act[1]=-0.125007 virt[2]=+0.695558 virt[3]=+0.727716
+  [LEVEL_SHIFT] iter=9 after_reorder eps: act[0]=-0.296395 act[1]=-0.125007 virt[2]=+0.695558 virt[3]=+0.727716
+  [LEVEL_SHIFT] iter=9 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   -0.0000   -0.0000   +0.0000
+           act [   1]   +0.0000   +1.0000   -0.0000   -0.0000
+           virt[   2]   +0.0000   +0.0000   +1.0000   -0.0000
+           virt[   3]   -0.0000   +0.0000   +0.0000   +1.0000
+  [FORM_C] iter=9 post_diag: eps= -0.296395 -0.125007 max_mix=0.0000 mix_target=2 swaps=0
+  [FORM_C] iter=9 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
+   @REKS iter   9:    -0.93988773312442   -1.16471e-11   1.84808e-07 PLAIN/SHIFT
   Energy and wave function converged.
 
 
@@ -3018,50 +3051,50 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
     Active Fractionally Occupied (2):                                     
 
-       1A   (a) -0.296391    n_a =  1.933541
-       2A   (b) -0.125005    n_b =  0.066459
+       1A   (a) -0.296395    n_a =  1.933540
+       2A   (b) -0.125007    n_b =  0.066460
 
     Virtual (2):                                                          
 
-       3A      0.695565     4A      0.727726  
+       3A      0.695558     4A      0.727716  
 
-  @REKS Final Energy:    -0.93988773311277
+  @REKS Final Energy:    -0.93988773312442
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              0.3307357566687500
-    One-Electron Energy =                  -1.6702771905322207
-    Two-Electron Energy =                   0.9144709000128144
-    DFT Exchange-Correlation Energy =      -0.5148171992621156
+    One-Electron Energy =                  -1.6702771802952308
+    Two-Electron Energy =                   0.9144709520754738
+    DFT Exchange-Correlation Energy =      -0.5148172615734119
     Empirical Dispersion Energy =           0.0000000000000000
     VV10 Nonlocal Energy =                  0.0000000000000000
-    Total Energy =                         -0.9398877331127717
+    Total Energy =                         -0.9398877331244188
 
    => SA-REKS Energy Decomposition <=
 
     config      weight       E(config) [Eh]        w * E(config)
     ------------------------------------------------------------
-    PPS1      0.500000      -1.054029656778      -0.527014828389
-    OSS1      0.500000      -0.825745809447      -0.412872904724
+    PPS1      0.500000      -1.054029650558      -0.527014825279
+    OSS1      0.500000      -0.825745815691      -0.412872907846
     ------------------------------------------------------------
-    E[SA-REKS]                                   -0.939887733113
+    E[SA-REKS]                                   -0.939887733124
 
   REKS SAVE: persisted FON vectors and active-space metadata (n=1)
 
   SI Eigenproblem: standard (S = I), dimension 3
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
-    E[ 0] =      -1.054029656778   PPS1(+100%)
-    E[ 1] =      -0.825745809447   OSS1(+100%)
-    E[ 2] =      -0.717697618705   DES1(+100%)
+    E[ 0] =      -1.054029650558   PPS1(+100%)
+    E[ 1] =      -0.825745815691   OSS1(+100%)
+    E[ 2] =      -0.717698037320   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
-      E[|a,a_|] =      -1.052437953718 Ha
-      E[|a,b| ] =      -0.959538754617 Ha
-      E[|a,b_|] =      -0.892642282032 Ha
-      E[|b,b_|] =      -0.719289321765 Ha
+      E[|a,a_|] =      -1.052437907160 Ha
+      E[|a,b| ] =      -0.959539009583 Ha
+      E[|a,b_|] =      -0.892642412637 Ha
+      E[|b,b_|] =      -0.719289780717 Ha
     --------------------------------------
 
 
@@ -3070,24 +3103,24 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       Geminal Pairs  Scheme 0: (a,b)
     --------------------------------------------------
       Orbital                 1A          2A 
-      Energy (Ha)      -0.296391   -0.125005 
+      Energy (Ha)      -0.296395   -0.125007 
       REKS label               a           b 
-      n-FON (Scheme0)   1.933541    0.066459 
+      n-FON (Scheme0)   1.933540    0.066460 
     --------------------------------------------------
 
     [tag3] Lagrangian eps_pq and ERI (pq|st) for building SSR(2,2) Hamiltonian matrix
     -------------------------------------------------------------------------------------
       pq      eps_pq    st:         ab
     -------------------------------------------------------------------------------------
-      ab    0.000000           --    
+      ab   -0.000000           --    
     -------------------------------------------------------------------------------------
 
     [tag4] Pre-diagonalization SI Hamiltonian (3x3)
     -----------------------------------------
                             PPS1          OSS1          DES1
-      PPS1             -1.054030     +0.000000     +0.000000
-      OSS1             +0.000000     -0.825746     +0.000000
-      DES1             +0.000000     +0.000000     -0.717698
+      PPS1             -1.054030     -0.000000     +0.000000
+      OSS1             -0.000000     -0.825746     -0.000000
+      DES1             +0.000000     -0.000000     -0.717698
     -----------------------------------------
 
     [tag5] SI Overlap S (3x3)
@@ -3100,44 +3133,44 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
     [tag6] Adiabatic State Energies
     ------------------------
-      SSR State S0        -1.054029656778 Ha
-      SSR State S1        -0.825745809447 Ha
-      SSR State S2        -0.717697618705 Ha
+      SSR State S0        -1.054029650558 Ha
+      SSR State S1        -0.825745815691 Ha
+      SSR State S2        -0.717698037320 Ha
     ------------------------
 
     [tag7] Excitation Energies (from S0)
     -----------------------------
       S0 -> S1 : Delta E =     0.228284 Ha =     6.211920 eV
-      S0 -> S2 : Delta E =     0.336332 Ha =     9.152061 eV
+      S0 -> S2 : Delta E =     0.336332 Ha =     9.152049 eV
     -----------------------------
 
     [tag8] Transition Dipole Moments (a.u.)
     --------------------------------
       Pair                 mu_x         mu_y         mu_z         |mu|
-      S0 -> S1          0.000000     0.000000    -1.854364     1.854364
-      S0 -> S2          0.000000     0.000000     0.000000     0.000000
-      S1 -> S2          0.000000     0.000000     2.698435     2.698435
+      S0 -> S1          0.000000     0.000000    -1.854358     1.854358
+      S0 -> S2          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S2          0.000000     0.000000     2.698437     2.698437
     --------------------------------
 
     [tag9] Oscillator Strengths
     --------------------
       Pair                    f      dE (eV)
-      S0 -> S1           0.52333       6.2119
-      S0 -> S2           0.00000       9.1521
-      S1 -> S2           0.52451       2.9401
+      S0 -> S1           0.52332       6.2119
+      S0 -> S2           0.00000       9.1520
+      S1 -> S2           0.52450       2.9401
     --------------------
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
     ------------------------------------------
       k    E_k (Ha)                      PPS1          OSS1          DES1
-      0         -1.054029656778     -1.000000     +0.000000     -0.000000
-      1         -0.825745809447     -0.000000     -1.000000     +0.000000
-      2         -0.717697618705     +0.000000     +0.000000     +1.000000
+      0         -1.054029650558     -1.000000     -0.000000     -0.000000
+      1         -0.825745815691     +0.000000     -1.000000     -0.000000
+      2         -0.717698037320     +0.000000     -0.000000     +1.000000
     ------------------------------------------
 
     [tag11] Table B: per-state FONs and natural orbitals
@@ -3147,19 +3180,19 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       active SCF MO rows:  a=1A b=2A
 
       SSR state 0:
-        n_alpha:        1.933541    0.066459
-        MO 1A            -1.0000     -0.0000
-        MO 2A            +0.0000     -1.0000
+        n_alpha:        1.933540    0.066460
+        MO 1A            -1.0000     +0.0000
+        MO 2A            -0.0000     -1.0000
 
       SSR state 1:
         n_alpha:        1.000000    1.000000
-        MO 1A            -0.7071     -0.7071
-        MO 2A            +0.7071     -0.7071
+        MO 1A            +0.7071     -0.7071
+        MO 2A            +0.7071     +0.7071
 
       SSR state 2:
-        n_alpha:        0.066459    1.933541
-        MO 1A            -1.0000     +0.0000
-        MO 2A            +0.0000     +1.0000
+        n_alpha:        0.066460    1.933540
+        MO 1A            -1.0000     -0.0000
+        MO 2A            -0.0000     +1.0000
     --------------------------------------------
 
     [tag12] Integrity check
@@ -3175,15 +3208,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:45 2026
 Module time:
-	user time   =       0.11 seconds =       0.00 minutes
+	user time   =       0.12 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
 	user time   =       0.60 seconds =       0.01 minutes
-	system time =       0.03 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
     SVWN REKS(2,2) E_sa...................................................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
@@ -3197,7 +3230,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:12 2026
+*** at Tue Dec  8 01:41:45 2026
 
    => Loading Basis Set <=
 
@@ -3385,8 +3418,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -3397,11 +3430,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -3511,7 +3544,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0064   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=1 post_diag: eps= -0.292165 -0.121503 max_mix=0.0156 mix_target=2 swaps=0
   [FORM_C] iter=1 U_diag: U(0,0)=0.999980 U(1,1)=0.999878 | offdiag: U(0,1)=-0.000000
-   @REKS iter   1:    -0.93932698056129    4.35089e-03   5.10258e-03 SHIFT
+   @REKS iter   1:    -0.93932698056129    4.35089e-03   1.21693e-02 SHIFT
   [E_MICRO] iter=2 E[|a,a_|]=-1.0525384285 E[|b,b_|]=-0.7202935692 E[|a,b_|]=-0.8930074397 E[|a,b|]=-0.9607730199
   [C_MICRO] iter=2 C[|a,a_|]=0.4795412533 C[|b,b_|]=0.0204587467 C[|a,b_|]=0.8865614618 C[|a,b|]=-0.3865614618
   [FON] iter=2 n-FON0=(1.91816501, 0.08183499)
@@ -3547,7 +3580,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0029   +0.0000   -0.0000   +1.0000
   [FORM_C] iter=2 post_diag: eps= -0.294595 -0.123623 max_mix=0.0063 mix_target=2 swaps=0
   [FORM_C] iter=2 U_diag: U(0,0)=0.999996 U(1,1)=0.999980 | offdiag: U(0,1)=-0.000000
-   @REKS iter   2:    -0.93978753220681   -4.60552e-04   2.30841e-03 SHIFT
+   @REKS iter   2:    -0.93978753220681   -4.60552e-04   5.34437e-03 SHIFT
   [E_MICRO] iter=3 E[|a,a_|]=-1.0525011640 E[|b,b_|]=-0.7197180209 E[|a,b_|]=-0.8928165293 E[|a,b|]=-0.9600667429
   [C_MICRO] iter=3 C[|a,a_|]=0.4817428672 C[|b,b_|]=0.0182571328 C[|a,b_|]=0.8972453761 C[|a,b|]=-0.3972453761
   [FON] iter=3 n-FON0=(1.92697147, 0.07302853)
@@ -3692,7 +3725,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.825745814305   OSS1(+100%)
     E[ 2] =      -0.717698108758   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -3767,7 +3800,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -3813,15 +3846,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:45 2026
 Module time:
 	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
 	user time   =       0.74 seconds =       0.01 minutes
 	system time =       0.03 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	total time  =          0 seconds =       0.00 minutes
     SVWN REKS(2,2) E_sa, GVB-DIIS.........................................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
@@ -3835,7 +3868,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:12 2026
+*** at Tue Dec  8 01:41:45 2026
 
    => Loading Basis Set <=
 
@@ -4021,8 +4054,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -4033,11 +4066,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -4146,7 +4179,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0054   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=1 post_diag: eps= -0.295070 -0.139054 max_mix=0.0063 mix_target=2 swaps=0
   [FORM_C] iter=1 U_diag: U(0,0)=0.999986 U(1,1)=0.999980 | offdiag: U(0,1)=0.000000
-   @REKS iter   1:    -0.92026538170519    4.27976e-03   4.39009e-03 PLAIN/SHIFT
+   @REKS iter   1:    -0.92026538170519    4.27976e-03   9.15902e-03 PLAIN/SHIFT
   [E_MICRO] iter=2 E[|a,a_|]=-1.0411322218 E[|b,b_|]=-0.7171807628 E[|a,b_|]=-0.8795935493 E[|a,b|]=-0.9699261076
   [C_MICRO] iter=2 C[|a,a_|]=0.4477497776 C[|b,b_|]=0.0522502224 C[|a,b_|]=0.7543990559 C[|a,b|]=-0.2543990559
   [FON] iter=2 n-FON0=(1.79099911, 0.20900089)
@@ -4181,7 +4214,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0027   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=2 post_diag: eps= -0.296531 -0.140478 max_mix=0.0027 mix_target=3 swaps=0
   [FORM_C] iter=2 U_diag: U(0,0)=0.999996 U(1,1)=0.999997 | offdiag: U(0,1)=0.000000
-   @REKS iter   2:    -0.92045753936099   -1.92158e-04   2.19523e-03 PLAIN/SHIFT
+   @REKS iter   2:    -0.92045753936099   -1.92158e-04   4.50919e-03 PLAIN/SHIFT
   [E_MICRO] iter=3 E[|a,a_|]=-1.0410980882 E[|b,b_|]=-0.7169889020 E[|a,b_|]=-0.8795342625 E[|a,b|]=-0.9694855626
   [C_MICRO] iter=3 C[|a,a_|]=0.4487696513 C[|b,b_|]=0.0512303487 C[|a,b_|]=0.7580376386 C[|a,b|]=-0.2580376386
   [FON] iter=3 n-FON0=(1.79507861, 0.20492139)
@@ -4213,7 +4246,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0014   +0.0000   +0.0000   +1.0000
   [FORM_C] iter=3 post_diag: eps= -0.297210 -0.141119 max_mix=0.0014 mix_target=3 swaps=0
   [FORM_C] iter=3 U_diag: U(0,0)=0.999999 U(1,1)=0.999999 | offdiag: U(0,1)=0.000000
-   @REKS iter   3:    -0.92050148252463   -4.39432e-05   1.10950e-03 PLAIN/SHIFT
+   @REKS iter   3:    -0.92050148252463   -4.39432e-05   2.24852e-03 PLAIN/SHIFT
   [E_MICRO] iter=4 E[|a,a_|]=-1.0410683448 E[|b,b_|]=-0.7169045320 E[|a,b_|]=-0.8794993292 E[|a,b|]=-0.9692757545
   [C_MICRO] iter=4 C[|a,a_|]=0.4492347891 C[|b,b_|]=0.0507652109 C[|a,b_|]=0.7597096614 C[|a,b|]=-0.2597096614
   [FON] iter=4 n-FON0=(1.79693916, 0.20306084)
@@ -4246,7 +4279,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0008   +0.0000   -0.0000   +1.0000
   [FORM_C] iter=4 post_diag: eps= -0.297530 -0.141413 max_mix=0.0008 mix_target=3 swaps=0
   [FORM_C] iter=4 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
-   @REKS iter   4:    -0.92051185919965   -1.03767e-05   5.66430e-04 PLAIN/SHIFT
+   @REKS iter   4:    -0.92051185919965   -1.03767e-05   1.13580e-03 PLAIN/SHIFT
   [E_MICRO] iter=5 E[|a,a_|]=-1.0410463104 E[|b,b_|]=-0.7168671777 E[|a,b_|]=-0.8794795935 E[|a,b|]=-0.9691621115
   [C_MICRO] iter=5 C[|a,a_|]=0.4494436709 C[|b,b_|]=0.0505563291 C[|a,b_|]=0.7604630929 C[|a,b|]=-0.2604630929
   [FON] iter=5 n-FON0=(1.79777468, 0.20222532)
@@ -4279,7 +4312,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0004   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=5 post_diag: eps= -0.297708 -0.141574 max_mix=0.0004 mix_target=3 swaps=0
   [FORM_C] iter=5 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   5:    -0.92051467817134   -2.81897e-06   2.41989e-04 PLAIN/SHIFT
+   @REKS iter   5:    -0.92051467817134   -2.81897e-06   4.80985e-04 PLAIN/SHIFT
   [E_MICRO] iter=6 E[|a,a_|]=-1.0410330487 E[|b,b_|]=-0.7168561584 E[|a,b_|]=-0.8794708002 E[|a,b|]=-0.9691093622
   [C_MICRO] iter=6 C[|a,a_|]=0.4495518059 C[|b,b_|]=0.0504481941 C[|a,b_|]=0.7608537593 C[|a,b|]=-0.2608537593
   [FON] iter=6 n-FON0=(1.79820722, 0.20179278)
@@ -4312,7 +4345,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0001   +0.0000   -0.0000   +1.0000
   [FORM_C] iter=6 post_diag: eps= -0.297797 -0.141651 max_mix=0.0001 mix_target=3 swaps=0
   [FORM_C] iter=6 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   6:    -0.92051523367014   -5.55499e-07   6.78417e-05 PLAIN/SHIFT
+   @REKS iter   6:    -0.92051523367014   -5.55499e-07   1.34273e-04 PLAIN/SHIFT
   [E_MICRO] iter=7 E[|a,a_|]=-1.0410285502 E[|b,b_|]=-0.7168569133 E[|a,b_|]=-0.8794690815 E[|a,b|]=-0.9690965737
   [C_MICRO] iter=7 C[|a,a_|]=0.4495996063 C[|b,b_|]=0.0504003937 C[|a,b_|]=0.7610265871 C[|a,b|]=-0.2610265871
   [FON] iter=7 n-FON0=(1.79839843, 0.20160157)
@@ -4345,7 +4378,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=7 post_diag: eps= -0.297822 -0.141671 max_mix=0.0000 mix_target=3 swaps=0
   [FORM_C] iter=7 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
-   @REKS iter   7:    -0.92051527954219   -4.58720e-08   1.23178e-05 PLAIN/SHIFT
+   @REKS iter   7:    -0.92051527954219   -4.58720e-08   2.51604e-05 PLAIN/SHIFT
   [E_MICRO] iter=8 E[|a,a_|]=-1.0410276523 E[|b,b_|]=-0.7168586548 E[|a,b_|]=-0.8794691904 E[|a,b|]=-0.9690956734
   [C_MICRO] iter=8 C[|a,a_|]=0.4496102193 C[|b,b_|]=0.0503897807 C[|a,b_|]=0.7610649710 C[|a,b|]=-0.2610649710
   [FON] iter=8 n-FON0=(1.79844088, 0.20155912)
@@ -4378,7 +4411,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   -0.0000   -0.0000   +1.0000
   [FORM_C] iter=8 post_diag: eps= -0.297825 -0.141673 max_mix=0.0000 mix_target=2 swaps=0
   [FORM_C] iter=8 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
-   @REKS iter   8:    -0.92051528147499   -1.93280e-09   1.73858e-06 PLAIN/SHIFT
+   @REKS iter   8:    -0.92051528147499   -1.93280e-09   4.17720e-06 PLAIN/SHIFT
   [E_MICRO] iter=9 E[|a,a_|]=-1.0410275196 E[|b,b_|]=-0.7168593332 E[|a,b_|]=-0.8794693261 E[|a,b|]=-0.9690959711
   [C_MICRO] iter=9 C[|a,a_|]=0.4496105275 C[|b,b_|]=0.0503894725 C[|a,b_|]=0.7610660855 C[|a,b|]=-0.2610660855
   [FON] iter=9 n-FON0=(1.79844211, 0.20155789)
@@ -4411,7 +4444,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0000   +0.0000   +0.0000   +1.0000
   [FORM_C] iter=9 post_diag: eps= -0.297825 -0.141673 max_mix=0.0000 mix_target=2 swaps=0
   [FORM_C] iter=9 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
-   @REKS iter   9:    -0.92051528155574   -8.07486e-11   2.75299e-07 PLAIN/SHIFT
+   @REKS iter   9:    -0.92051528155574   -8.07486e-11   8.07116e-07 PLAIN/SHIFT
   Energy and wave function converged.
 
 
@@ -4465,7 +4498,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.789842681118   OSS1(+100%)
     E[ 2] =      -0.706698970764   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -4540,7 +4573,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -4586,14 +4619,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:46 2026
 Module time:
 	user time   =       0.19 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
 	user time   =       0.95 seconds =       0.02 minutes
-	system time =       0.04 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     M06-L REKS(2,2) E_sa..................................................................PASSED
 
@@ -4608,7 +4641,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:12 2026
+*** at Tue Dec  8 01:41:46 2026
 
    => Loading Basis Set <=
 
@@ -4795,8 +4828,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -4807,11 +4840,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -4921,7 +4954,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0054   -0.0000   +0.0000   +1.0000
   [FORM_C] iter=1 post_diag: eps= -0.295070 -0.139054 max_mix=0.0063 mix_target=2 swaps=0
   [FORM_C] iter=1 U_diag: U(0,0)=0.999986 U(1,1)=0.999980 | offdiag: U(0,1)=0.000000
-   @REKS iter   1:    -0.92026538170519    4.27976e-03   4.39009e-03 SHIFT
+   @REKS iter   1:    -0.92026538170519    4.27976e-03   9.15902e-03 SHIFT
   [E_MICRO] iter=2 E[|a,a_|]=-1.0411322218 E[|b,b_|]=-0.7171807628 E[|a,b_|]=-0.8795935493 E[|a,b|]=-0.9699261076
   [C_MICRO] iter=2 C[|a,a_|]=0.4477497779 C[|b,b_|]=0.0522502221 C[|a,b_|]=0.7543990570 C[|a,b|]=-0.2543990570
   [FON] iter=2 n-FON0=(1.79099911, 0.20900089)
@@ -4957,7 +4990,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            virt[   3]   -0.0027   +0.0000   +0.0000   +1.0000
   [FORM_C] iter=2 post_diag: eps= -0.296531 -0.140478 max_mix=0.0027 mix_target=3 swaps=0
   [FORM_C] iter=2 U_diag: U(0,0)=0.999996 U(1,1)=0.999997 | offdiag: U(0,1)=0.000000
-   @REKS iter   2:    -0.92045753936145   -1.92158e-04   2.19523e-03 SHIFT
+   @REKS iter   2:    -0.92045753936145   -1.92158e-04   4.50919e-03 SHIFT
   [E_MICRO] iter=3 E[|a,a_|]=-1.0410980882 E[|b,b_|]=-0.7169889020 E[|a,b_|]=-0.8795342625 E[|a,b|]=-0.9694855625
   [C_MICRO] iter=3 C[|a,a_|]=0.4487696513 C[|b,b_|]=0.0512303487 C[|a,b_|]=0.7580376387 C[|a,b|]=-0.2580376387
   [FON] iter=3 n-FON0=(1.79507861, 0.20492139)
@@ -5101,7 +5134,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.789842641520   OSS1(+100%)
     E[ 2] =      -0.706699106815   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -5176,7 +5209,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -5222,18 +5255,18 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:12 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:46 2026
 Module time:
-	user time   =       0.18 seconds =       0.00 minutes
+	user time   =       0.17 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.15 seconds =       0.02 minutes
-	system time =       0.05 seconds =       0.00 minutes
+	user time   =       1.14 seconds =       0.02 minutes
+	system time =       0.04 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     M06-L REKS(2,2) E_sa, GVB-DIIS........................................................PASSED
 
-    Psi4 stopped on: Monday, 07 December 2026 03:50PM
-    Psi4 wall time for execution: 0:00:01.21
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:01.20
 
 *** Psi4 exiting successfully. Buy a developer a beer!

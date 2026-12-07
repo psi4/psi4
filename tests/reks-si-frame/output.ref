@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev499 
+                               Psi4 1.12a1.dev537 
 
-                         Git: Rev {kk/reks.v22} 2ff3258 dirty
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,9 +32,9 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Monday, 07 December 2026 03:50PM
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
 
-    Process ID: 10003
+    Process ID: 29524
     Host:       constlike
     PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
@@ -155,7 +155,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:42 2026
 
    => Loading Basis Set <=
 
@@ -314,8 +314,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.200000    A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
@@ -332,11 +332,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                  + 0.200000 * E(OSS3)
                  + 0.200000 * E(|a,b,c,d,e,f|)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         6    6SI-5SA-REKS(6,6)
+      pool  dim  label
+      0     6    6SI-5SA-REKS(6,6)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
@@ -512,7 +512,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 4] =      -2.676009486958   OSS1(+97%)
     E[ 5] =     286.885830239343   PPS3(+50%) PPS1(+50%)
 
-  ==> 6SI-5SA-REKS(6,6) State Properties (K=0) <==
+  ==> 6SI-5SA-REKS(6,6) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -611,7 +611,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   ===================================================================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  6SI-5SA-REKS(6,6)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  6SI-5SA-REKS(6,6)
   -------------------------------------------------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -702,21 +702,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
-	user time   =       1.63 seconds =       0.03 minutes
-	system time =       0.02 seconds =       0.00 minutes
+	user time   =       1.62 seconds =       0.03 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       1.63 seconds =       0.03 minutes
-	system time =       0.02 seconds =       0.00 minutes
+	user time   =       1.62 seconds =       0.03 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     gate units: rms == ||g_orb||_F / nmo..................................................PASSED
     TRAH gate: orbital gradient below D_CONVERGENCE at exit...............................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -727,7 +727,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -862,7 +862,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1011,20 +1011,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.75 seconds =       0.03 minutes
+	user time   =       1.74 seconds =       0.03 minutes
 	system time =       0.02 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	total time  =          2 seconds =       0.03 minutes
     E_L |a,b,c,a_,b_,c_| == UKS determinant energy........................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1035,7 +1035,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -1170,7 +1170,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1319,20 +1319,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.87 seconds =       0.03 minutes
+	user time   =       1.86 seconds =       0.03 minutes
 	system time =       0.02 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     E_L |a,b,c,a_,b_,d_| == UKS determinant energy........................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1343,7 +1343,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -1478,7 +1478,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1629,20 +1629,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.99 seconds =       0.03 minutes
-	system time =       0.03 seconds =       0.00 minutes
+	user time   =       1.98 seconds =       0.03 minutes
+	system time =       0.02 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     E_L |a,b,c,d,a_,b_| == UKS determinant energy.........................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_10003.npy> to </private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1653,7 +1653,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -1788,7 +1788,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.10003.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1937,18 +1937,18 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
-	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	user time   =       0.11 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.13 seconds =       0.04 minutes
+	user time   =       2.11 seconds =       0.04 minutes
 	system time =       0.03 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     E_L |a,b,e,a_,b_,e_| == UKS determinant energy........................................PASSED
 
-    Psi4 stopped on: Monday, 07 December 2026 03:50PM
-    Psi4 wall time for execution: 0:00:02.18
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:02.16
 
 *** Psi4 exiting successfully. Buy a developer a beer!

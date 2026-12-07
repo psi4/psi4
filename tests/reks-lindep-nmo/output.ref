@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev499 
+                               Psi4 1.12a1.dev537 
 
-                         Git: Rev {kk/reks.v22} 2ff3258 dirty
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,9 +32,9 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Monday, 07 December 2026 03:50PM
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
 
-    Process ID: 10085
+    Process ID: 29583
     Host:       constlike
     PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
@@ -117,7 +117,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:13 2026
+*** at Tue Dec  8 01:41:47 2026
 
    => Loading Basis Set <=
 
@@ -267,8 +267,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -279,11 +279,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -420,7 +420,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.692585783926   OSS1(+100%)
     E[ 2] =       0.040557611111   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -472,7 +472,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -518,21 +518,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:14 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:47 2026
 Module time:
-	user time   =       0.18 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.16 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.18 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.16 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
     Nmo < Nso (rank-reduced basis exercised)..............................................PASSED
     Nso (aug-cc-pVDZ H2)..................................................................PASSED
     Nmo (one combination removed).........................................................PASSED
     SA-REKS energy at Nmo < Nso...........................................................PASSED
 
-    Psi4 stopped on: Monday, 07 December 2026 03:50PM
-    Psi4 wall time for execution: 0:00:00.20
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:00.19
 
 *** Psi4 exiting successfully. Buy a developer a beer!

@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev499 
+                               Psi4 1.12a1.dev537 
 
-                         Git: Rev {kk/reks.v22} 2ff3258 dirty
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,9 +32,9 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Monday, 07 December 2026 03:50PM
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
 
-    Process ID: 10001
+    Process ID: 29522
     Host:       constlike
     PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
@@ -163,7 +163,7 @@ for functional in ("hf", "bhhlyp"):
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -174,7 +174,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:42 2026
 
    => Loading Basis Set <=
 
@@ -324,8 +324,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -336,11 +336,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -354,7 +354,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -410,7 +410,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.92151320473047   -9.21513e-01   0.00000e+00 
+   @REKS iter   0:    -0.92151320473047   -9.21513e-01   6.03054e-03 SHIFT
    @REKS iter   1:    -0.92151320473047    0.00000e+00   6.03054e-03 TRAH/SHIFT
    @REKS iter   2:    -0.92205325867261   -5.40054e-04   2.23064e-03 TRAH/SHIFT
    @REKS iter   3:    -0.92213012126949   -7.68626e-05   1.15655e-03 TRAH/SHIFT
@@ -479,7 +479,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.684871714267   OSS1(+100%)
     E[ 2] =      -0.068497302977   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -531,7 +531,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -577,14 +577,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:42 2026
 Module time:
 	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
 	user time   =       0.12 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
     closed TRAH: E_SA.....................................................................PASSED
     closed TRAH: n_a......................................................................PASSED
@@ -594,7 +594,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -605,7 +605,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:42 2026
 
    => Loading Basis Set <=
 
@@ -755,8 +755,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -767,11 +767,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -785,7 +785,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -841,9 +841,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.92151320473390   -9.21513e-01   0.00000e+00 
-   @REKS iter   1:    -0.92151320473390    0.00000e+00   1.65517e-03 SHIFT
-   @REKS iter   2:    -0.92205325866612   -5.40054e-04   8.65151e-04 SHIFT
+   @REKS iter   0:    -0.92151320473390   -9.21513e-01   6.03054e-03 SHIFT
+   @REKS iter   1:    -0.92151320473390    0.00000e+00   6.03054e-03 SHIFT
+   @REKS iter   2:    -0.92205325866612   -5.40054e-04   2.23064e-03 SHIFT
    @REKS iter   3:    -0.92213012127358   -7.68626e-05   1.15655e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.92216252319232   -3.24019e-05   2.01109e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.92216435433147   -1.83114e-06   2.52985e-05 ORB-GVB-DIIS/SHIFT
@@ -904,7 +904,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.684871712263   OSS1(+100%)
     E[ 2] =      -0.068497349642   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -956,7 +956,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -1002,14 +1002,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:42 2026
 Module time:
-	user time   =       0.10 seconds =       0.00 minutes
+	user time   =       0.09 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.24 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	user time   =       0.23 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
     closed GVB-DIIS ORB: E_SA.............................................................PASSED
     closed GVB-DIIS ORB: n_a..............................................................PASSED
@@ -1019,7 +1019,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1030,7 +1030,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:42 2026
 
    => Loading Basis Set <=
 
@@ -1219,8 +1219,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -1231,11 +1231,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -1257,7 +1257,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   REKS READ: transporting SA-REKS FON (IN SPIN SECTOR 0) [1.9999999529752577] from saved wavefunction
   ==> Integral Setup <==
@@ -1386,6 +1386,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.921513204734
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.294735e-11
+  Max active-virtual asymmetry: 1.684380e-02
   [FORM_C] iter=0 READ-guess path: frozen active block (guess_fon_=SET)
   [FORM_C] iter=0 read_guess_update: NO-OP on Ca_ (joint kappa+FON delegated to combined_step iter>=1)
   [FORM_C] iter=0 read_guess_update: F_MO max_off_aa=1.295e-11 max_off_av=3.369e-02
@@ -1395,7 +1400,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   0:    -0.92151320473390   -9.21513e-01   0.00000e+00 
+   @REKS iter   0:    -0.92151320473390   -9.21513e-01   6.03054e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -1467,6 +1472,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.921513204734
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.294735e-11
+  Max active-virtual asymmetry: 1.684380e-02
   [LEVEL_SHIFT] iter=1 before_shift F_diag: act[0]=-0.548293 act[1]=-0.064362 virt[2]=+1.737203 virt[3]=+1.641959 virt[4]=+1.597681 virt[5]=+1.416808
   [LEVEL_SHIFT] iter=1 after_shift  F_diag: act[0]=+0.051707 act[1]=+1.135638 virt[2]=+3.537203 virt[3]=+3.441959 virt[4]=+3.397681 virt[5]=+3.216808
   [LEVEL_SHIFT] iter=1 after_diag (shifted) eps: act[0]=+0.051646 act[1]=+1.135004 virt[2]=+2.120440 virt[3]=+2.500488 virt[4]=+2.846551 virt[5]=+2.846551
@@ -1501,7 +1511,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   1:    -0.92151320473390    0.00000e+00   1.65517e-03 SHIFT
+   @REKS iter   1:    -0.92151320473390    0.00000e+00   6.03054e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -1573,6 +1583,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.922053258666
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 8.930407e-12
+  Max active-virtual asymmetry: 9.005022e-03
   [LEVEL_SHIFT] iter=2 before_shift F_diag: act[0]=-0.549834 act[1]=-0.065037 virt[2]=+0.320563 virt[3]=+0.699980 virt[4]=+1.045026 virt[5]=+1.045026
   [LEVEL_SHIFT] iter=2 after_shift  F_diag: act[0]=+0.050166 act[1]=+1.134963 virt[2]=+2.120563 virt[3]=+2.499980 virt[4]=+2.845026 virt[5]=+2.845026
   [LEVEL_SHIFT] iter=2 after_diag (shifted) eps: act[0]=+0.050148 act[1]=+1.134912 virt[2]=+2.120581 virt[3]=+2.499994 virt[4]=+2.845026 virt[5]=+2.845026
@@ -1607,7 +1622,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   2:    -0.92205325866612   -5.40054e-04   8.65151e-04 SHIFT
+   @REKS iter   2:    -0.92205325866612   -5.40054e-04   2.23064e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -2981,7 +2996,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            AO  [   8]   -0.0000   -0.0000   +0.0000   +0.0000   +0.0000   +0.0000   +0.0000   -0.0000   +0.5802   +0.5802   +0.0285   +0.0285
            AO  [   9]   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   +0.0000   -0.0000   +0.0285   +0.0285   -0.5802   -0.5802
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -3056,7 +3071,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -3102,14 +3117,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:42 2026
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.37 seconds =       0.01 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.36 seconds =       0.01 minutes
+	system time =       0.02 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
     closed GVB-DIIS CFM: E_SA.............................................................PASSED
     closed GVB-DIIS CFM: n_a..............................................................PASSED
@@ -3119,7 +3134,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_closed.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -3130,7 +3145,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:42 2026
 
    => Loading Basis Set <=
 
@@ -3281,8 +3296,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -3293,11 +3308,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -3311,7 +3326,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -3367,21 +3382,21 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.92151320473390   -9.21513e-01   0.00000e+00 
-   @REKS iter   1:    -0.92151320473390    0.00000e+00   1.65517e-03 PLAIN/SHIFT
-   @REKS iter   2:    -0.92205325866612   -5.40054e-04   8.65151e-04 PLAIN/SHIFT
-   @REKS iter   3:    -0.92213012127358   -7.68626e-05   5.09397e-04 PLAIN/SHIFT
-   @REKS iter   4:    -0.92215168953021   -2.15683e-05   3.11900e-04 PLAIN/SHIFT
-   @REKS iter   5:    -0.92216058929562   -8.89977e-06   1.67911e-04 PLAIN/SHIFT
-   @REKS iter   6:    -0.92216350671175   -2.91742e-06   7.79351e-05 PLAIN/SHIFT
-   @REKS iter   7:    -0.92216422498926   -7.18278e-07   3.11258e-05 PLAIN/SHIFT
-   @REKS iter   8:    -0.92216436294462   -1.37955e-07   9.48942e-06 PLAIN/SHIFT
-   @REKS iter   9:    -0.92216437937028   -1.64257e-08   2.57653e-06 PLAIN/SHIFT
-   @REKS iter  10:    -0.92216438087188   -1.50160e-09   6.94957e-07 PLAIN/SHIFT
-   @REKS iter  11:    -0.92216438099098   -1.19103e-10   1.86162e-07 PLAIN/SHIFT
-   @REKS iter  12:    -0.92216438099964   -8.65419e-12   4.97995e-08 PLAIN/SHIFT
-   @REKS iter  13:    -0.92216438100025   -6.15064e-13   1.33193e-08 PLAIN/SHIFT
-   @REKS iter  14:    -0.92216438100030   -4.64073e-14   3.55933e-09 PLAIN/SHIFT
+   @REKS iter   0:    -0.92151320473390   -9.21513e-01   6.03054e-03 SHIFT
+   @REKS iter   1:    -0.92151320473390    0.00000e+00   6.03054e-03 PLAIN/SHIFT
+   @REKS iter   2:    -0.92205325866612   -5.40054e-04   2.23064e-03 PLAIN/SHIFT
+   @REKS iter   3:    -0.92213012127358   -7.68626e-05   1.15655e-03 PLAIN/SHIFT
+   @REKS iter   4:    -0.92215168953021   -2.15683e-05   6.90997e-04 PLAIN/SHIFT
+   @REKS iter   5:    -0.92216058929562   -8.89977e-06   3.72312e-04 PLAIN/SHIFT
+   @REKS iter   6:    -0.92216350671175   -2.91742e-06   1.74636e-04 PLAIN/SHIFT
+   @REKS iter   7:    -0.92216422498926   -7.18278e-07   7.11540e-05 PLAIN/SHIFT
+   @REKS iter   8:    -0.92216436294462   -1.37955e-07   2.27196e-05 PLAIN/SHIFT
+   @REKS iter   9:    -0.92216437937028   -1.64257e-08   6.50958e-06 PLAIN/SHIFT
+   @REKS iter  10:    -0.92216438087188   -1.50160e-09   1.80868e-06 PLAIN/SHIFT
+   @REKS iter  11:    -0.92216438099098   -1.19103e-10   4.90107e-07 PLAIN/SHIFT
+   @REKS iter  12:    -0.92216438099964   -8.65419e-12   1.31650e-07 PLAIN/SHIFT
+   @REKS iter  13:    -0.92216438100025   -6.15064e-13   3.52718e-08 PLAIN/SHIFT
+   @REKS iter  14:    -0.92216438100030   -4.64073e-14   9.43380e-09 PLAIN/SHIFT
   Energy and wave function converged.
 
 
@@ -3436,7 +3451,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.684871714267   OSS1(+100%)
     E[ 2] =      -0.068497302980   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -3488,7 +3503,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -3534,14 +3549,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:42 2026
 Module time:
-	user time   =       0.12 seconds =       0.00 minutes
+	user time   =       0.11 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.51 seconds =       0.01 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.49 seconds =       0.01 minutes
+	system time =       0.02 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
     closed PLAIN: E_SA....................................................................PASSED
     closed PLAIN: n_a.....................................................................PASSED
@@ -3551,7 +3566,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -3562,7 +3577,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:42 2026
 
    => Loading Basis Set <=
 
@@ -3750,8 +3765,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -3762,11 +3777,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -3788,7 +3803,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   REKS READ: transporting SA-REKS FON (IN SPIN SECTOR 0) [1.5065182607316439] from saved wavefunction
   ==> Integral Setup <==
@@ -3911,6 +3926,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885563281263
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 5.057211e-16
+  Max active-virtual asymmetry: 1.257853e-02
   [FORM_C] iter=0 READ-guess path: frozen active block (guess_fon_=SET)
   [FORM_C] iter=0 read_guess_update: NO-OP on Ca_ (joint kappa+FON delegated to combined_step iter>=1)
   [FORM_C] iter=0 read_guess_update: F_MO max_off_aa=2.914e-16 max_off_av=1.004e-02
@@ -3920,7 +3940,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   0:    -0.88556328126350   -8.85563e-01   0.00000e+00 
+   @REKS iter   0:    -0.88556328126350   -8.85563e-01   3.71550e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -5739,7 +5759,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            AO  [   8]   +0.0000   +0.0000   -0.0000   -0.0000   +0.0000   +0.0000   -0.0000   +0.0000   -0.0000   -0.0000   +0.6727   +0.6727
            AO  [   9]   +0.0000   +0.0000   -0.0000   -0.0000   +0.0000   +0.0000   +0.0000   -0.0000   +0.0000   +0.0000   +0.2157   +0.2157
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -5814,7 +5834,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -5860,14 +5880,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:42 2026
 Module time:
-	user time   =       0.12 seconds =       0.00 minutes
+	user time   =       0.11 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.65 seconds =       0.01 minutes
-	system time =       0.02 seconds =       0.00 minutes
+	user time   =       0.63 seconds =       0.01 minutes
+	system time =       0.03 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
     opening TRAH: E_SA....................................................................PASSED
     opening TRAH: n_a.....................................................................PASSED
@@ -5877,7 +5897,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -5888,7 +5908,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:42 2026
 
    => Loading Basis Set <=
 
@@ -6038,8 +6058,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -6050,11 +6070,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -6068,7 +6088,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -6124,9 +6144,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.88556350727011   -8.85564e-01   0.00000e+00 
-   @REKS iter   1:    -0.88556350727011    0.00000e+00   2.01501e-03 SHIFT
-   @REKS iter   2:    -0.88574771397356   -1.84207e-04   1.01734e-03 SHIFT
+   @REKS iter   0:    -0.88556350727011   -8.85564e-01   3.70925e-03 SHIFT
+   @REKS iter   1:    -0.88556350727011    0.00000e+00   3.70925e-03 SHIFT
+   @REKS iter   2:    -0.88574771397356   -1.84207e-04   1.86000e-03 SHIFT
    @REKS iter   3:    -0.88579418586574   -4.64719e-05   9.56294e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.88581173950720   -1.75536e-05   8.08205e-05 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.88581188275248   -1.43245e-07   1.00941e-05 ORB-GVB-DIIS/SHIFT
@@ -6187,7 +6207,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.771863680488   OSS1(+100%)
     E[ 2] =      -0.743291009532   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -6239,7 +6259,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -6285,15 +6305,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:09 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       0.77 seconds =       0.01 minutes
-	system time =       0.02 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	user time   =       0.75 seconds =       0.01 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
     opening GVB-DIIS ORB: E_SA............................................................PASSED
     opening GVB-DIIS ORB: n_a.............................................................PASSED
     opening GVB-DIIS ORB: SSR energies....................................................PASSED
@@ -6302,7 +6322,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -6313,7 +6333,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:09 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -6463,8 +6483,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -6475,11 +6495,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -6493,7 +6513,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -6549,9 +6569,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.88556350727011   -8.85564e-01   0.00000e+00 
-   @REKS iter   1:    -0.88556350727011    0.00000e+00   2.01501e-03 SHIFT
-   @REKS iter   2:    -0.88574771397356   -1.84207e-04   1.01734e-03 SHIFT
+   @REKS iter   0:    -0.88556350727011   -8.85564e-01   3.70925e-03 SHIFT
+   @REKS iter   1:    -0.88556350727011    0.00000e+00   3.70925e-03 SHIFT
+   @REKS iter   2:    -0.88574771397356   -1.84207e-04   1.86000e-03 SHIFT
    @REKS iter   3:    -0.88579418586574   -4.64719e-05   9.56294e-04 CFM-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.88580957551077   -1.53896e-05   3.31180e-04 CFM-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.88581167311572   -2.09760e-06   9.29250e-05 CFM-GVB-DIIS/SHIFT
@@ -6614,7 +6634,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.771863680258   OSS1(+100%)
     E[ 2] =      -0.743291009360   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -6666,7 +6686,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -6712,13 +6732,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
-	user time   =       0.11 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.10 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       0.90 seconds =       0.01 minutes
+	user time   =       0.87 seconds =       0.01 minutes
 	system time =       0.03 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     opening GVB-DIIS CFM: E_SA............................................................PASSED
@@ -6729,7 +6749,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -6740,7 +6760,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -6929,8 +6949,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -6941,11 +6961,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -6967,7 +6987,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   REKS READ: transporting SA-REKS FON (IN SPIN SECTOR 0) [1.5065182607316439] from saved wavefunction
   ==> Integral Setup <==
@@ -7094,6 +7114,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885563507270
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 5.057070e-16
+  Max active-virtual asymmetry: 1.255776e-02
   [FORM_C] iter=0 READ-guess path: frozen active block (guess_fon_=SET)
   [FORM_C] iter=0 read_guess_update: NO-OP on Ca_ (joint kappa+FON delegated to combined_step iter>=1)
   [FORM_C] iter=0 read_guess_update: F_MO max_off_aa=3.305e-16 max_off_av=1.003e-02
@@ -7103,7 +7128,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   0:    -0.88556350727011   -8.85564e-01   0.00000e+00 
+   @REKS iter   0:    -0.88556350727011   -8.85564e-01   3.70925e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -7173,6 +7198,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885563507270
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 5.057070e-16
+  Max active-virtual asymmetry: 1.255776e-02
   [LEVEL_SHIFT] iter=1 before_shift F_diag: act[0]=-0.320673 act[1]=-0.240500 virt[2]=+0.529800 virt[3]=+0.898254 virt[4]=+1.348583 virt[5]=+1.325651
   [LEVEL_SHIFT] iter=1 after_shift  F_diag: act[0]=+0.279327 act[1]=+0.959500 virt[2]=+2.329800 virt[3]=+2.698254 virt[4]=+3.148583 virt[5]=+3.125651
   [LEVEL_SHIFT] iter=1 after_diag (shifted) eps: act[0]=+0.279248 act[1]=+0.959467 virt[2]=+2.318729 virt[3]=+2.331695 virt[4]=+3.062324 virt[5]=+3.117100
@@ -7207,7 +7237,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   1:    -0.88556350727011    0.00000e+00   2.01501e-03 PLAIN/SHIFT
+   @REKS iter   1:    -0.88556350727011    0.00000e+00   3.70925e-03 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -7277,6 +7307,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885747713974
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 2.380310e-16
+  Max active-virtual asymmetry: 7.507104e-03
   [LEVEL_SHIFT] iter=2 before_shift F_diag: act[0]=-0.321881 act[1]=-0.241516 virt[2]=+0.517547 virt[3]=+0.530816 virt[4]=+1.260911 virt[5]=+1.315498
   [LEVEL_SHIFT] iter=2 after_shift  F_diag: act[0]=+0.278119 act[1]=+0.958484 virt[2]=+2.317547 virt[3]=+2.330816 virt[4]=+3.060911 virt[5]=+3.115498
   [LEVEL_SHIFT] iter=2 after_diag (shifted) eps: act[0]=+0.278099 act[1]=+0.958478 virt[2]=+2.317555 virt[3]=+2.330822 virt[4]=+3.060924 virt[5]=+3.115498
@@ -7311,7 +7346,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   2:    -0.88574771397353   -1.84207e-04   1.01734e-03 PLAIN/SHIFT
+   @REKS iter   2:    -0.88574771397353   -1.84207e-04   1.86000e-03 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =  -0.00000000 (should be ~0)
@@ -7378,6 +7413,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885794185866
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 2.849953e-16
+  Max active-virtual asymmetry: 3.589167e-03
   [LEVEL_SHIFT] iter=3 before_shift F_diag: act[0]=-0.322464 act[1]=-0.242016 virt[2]=+0.516919 virt[3]=+0.530333 virt[4]=+1.260162 virt[5]=+1.314656
   [LEVEL_SHIFT] iter=3 after_shift  F_diag: act[0]=+0.277536 act[1]=+0.957984 virt[2]=+2.316919 virt[3]=+2.330333 virt[4]=+3.060162 virt[5]=+3.114656
   [LEVEL_SHIFT] iter=3 after_diag (shifted) eps: act[0]=+0.277530 act[1]=+0.957983 virt[2]=+2.316922 virt[3]=+2.330334 virt[4]=+3.060165 virt[5]=+3.114656
@@ -7412,7 +7452,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =  -0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   3:    -0.88579418586573   -4.64719e-05   5.27492e-04 PLAIN/SHIFT
+   @REKS iter   3:    -0.88579418586573   -4.64719e-05   9.56294e-04 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -7479,6 +7519,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885806592239
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.819863e-16
+  Max active-virtual asymmetry: 1.827060e-03
   [LEVEL_SHIFT] iter=4 before_shift F_diag: act[0]=-0.322757 act[1]=-0.242270 virt[2]=+0.516594 virt[3]=+0.530078 virt[4]=+1.259768 virt[5]=+1.314223
   [LEVEL_SHIFT] iter=4 after_shift  F_diag: act[0]=+0.097243 act[1]=+0.597730 virt[2]=+1.776594 virt[3]=+1.790078 virt[4]=+2.519768 virt[5]=+2.574223
   [FORM_C] iter=4 adaptive_shift: 0.4200 (user=0.600)
@@ -7514,7 +7559,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   4:    -0.88580659223869   -1.24064e-05   2.82680e-04 PLAIN/SHIFT
+   @REKS iter   4:    -0.88580659223869   -1.24064e-05   5.08093e-04 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -7581,6 +7626,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885810606981
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.093202e-16
+  Max active-virtual asymmetry: 9.780794e-04
   [LEVEL_SHIFT] iter=5 before_shift F_diag: act[0]=-0.322937 act[1]=-0.242427 virt[2]=+0.516393 virt[3]=+0.529917 virt[4]=+1.259520 virt[5]=+1.313954
   [LEVEL_SHIFT] iter=5 after_shift  F_diag: act[0]=-0.112937 act[1]=+0.177573 virt[2]=+1.146393 virt[3]=+1.159917 virt[4]=+1.889520 virt[5]=+1.943954
   [FORM_C] iter=5 adaptive_shift: 0.2100 (user=0.600)
@@ -7616,7 +7666,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   5:    -0.88581060698130   -4.01474e-06   1.34801e-04 PLAIN/SHIFT
+   @REKS iter   5:    -0.88581060698130   -4.01474e-06   2.40303e-04 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -7683,6 +7733,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885811705336
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.498336e-16
+  Max active-virtual asymmetry: 3.844606e-04
   [LEVEL_SHIFT] iter=6 before_shift F_diag: act[0]=-0.323042 act[1]=-0.242519 virt[2]=+0.516275 virt[3]=+0.529819 virt[4]=+1.259371 virt[5]=+1.313796
   [LEVEL_SHIFT] iter=6 after_shift  F_diag: act[0]=-0.218042 act[1]=-0.032519 virt[2]=+0.831275 virt[3]=+0.844819 virt[4]=+1.574371 virt[5]=+1.628796
   [FORM_C] iter=6 adaptive_shift: 0.1050 (user=0.600)
@@ -7718,7 +7773,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   6:    -0.88581170533587   -1.09835e-06   4.83049e-05 PLAIN/SHIFT
+   @REKS iter   6:    -0.88581170533587   -1.09835e-06   8.58808e-05 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -7785,6 +7840,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885811870347
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.127422e-16
+  Max active-virtual asymmetry: 1.103901e-04
   [LEVEL_SHIFT] iter=7 before_shift F_diag: act[0]=-0.323082 act[1]=-0.242553 virt[2]=+0.516229 virt[3]=+0.529781 virt[4]=+1.259314 virt[5]=+1.313736
   [LEVEL_SHIFT] iter=7 after_shift  F_diag: act[0]=-0.270582 act[1]=-0.137553 virt[2]=+0.673729 virt[3]=+0.687281 virt[4]=+1.416814 virt[5]=+1.471236
   [FORM_C] iter=7 adaptive_shift: 0.0525 (user=0.600)
@@ -7820,7 +7880,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   7:    -0.88581187034714   -1.65011e-07   1.31207e-05 PLAIN/SHIFT
+   @REKS iter   7:    -0.88581187034714   -1.65011e-07   2.38190e-05 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -7887,6 +7947,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885811885184
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.178345e-17
+  Max active-virtual asymmetry: 2.511294e-05
   [LEVEL_SHIFT] iter=8 before_shift F_diag: act[0]=-0.323091 act[1]=-0.242560 virt[2]=+0.516218 virt[3]=+0.529771 virt[4]=+1.259300 virt[5]=+1.313722
   [LEVEL_SHIFT] iter=8 after_shift  F_diag: act[0]=-0.296841 act[1]=-0.190060 virt[2]=+0.594968 virt[3]=+0.608521 virt[4]=+1.338050 virt[5]=+1.392472
   [FORM_C] iter=8 adaptive_shift: 0.0262 (user=0.600)
@@ -7922,7 +7987,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   8:    -0.88581188518441   -1.48373e-08   2.91010e-06 PLAIN/SHIFT
+   @REKS iter   8:    -0.88581188518441   -1.48373e-08   5.62352e-06 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =  -0.00000000 (should be ~0)
@@ -7989,6 +8054,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885811886155
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 6.526113e-17
+  Max active-virtual asymmetry: 5.161981e-06
   [LEVEL_SHIFT] iter=9 before_shift F_diag: act[0]=-0.323093 act[1]=-0.242561 virt[2]=+0.516216 virt[3]=+0.529769 virt[4]=+1.259298 virt[5]=+1.313719
   [LEVEL_SHIFT] iter=9 after_shift  F_diag: act[0]=-0.309968 act[1]=-0.216311 virt[2]=+0.555591 virt[3]=+0.569144 virt[4]=+1.298673 virt[5]=+1.353094
   [FORM_C] iter=9 adaptive_shift: 0.0131 (user=0.600)
@@ -8024,7 +8094,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =  -0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   9:    -0.88581188615492   -9.70505e-10   5.93696e-07 PLAIN/SHIFT
+   @REKS iter   9:    -0.88581188615492   -9.70505e-10   1.24650e-06 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -8091,6 +8161,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885811886209
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 2.549364e-17
+  Max active-virtual asymmetry: 1.049204e-06
   [LEVEL_SHIFT] iter=10 before_shift F_diag: act[0]=-0.323093 act[1]=-0.242561 virt[2]=+0.516216 virt[3]=+0.529769 virt[4]=+1.259298 virt[5]=+1.313719
   [LEVEL_SHIFT] iter=10 after_shift  F_diag: act[0]=-0.313093 act[1]=-0.222561 virt[2]=+0.546216 virt[3]=+0.559769 virt[4]=+1.289298 virt[5]=+1.343719
   [FORM_C] iter=10 adaptive_shift: 0.0100 (user=0.600)
@@ -8126,7 +8201,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter  10:    -0.88581188620871   -5.37864e-11   1.20810e-07 PLAIN/SHIFT
+   @REKS iter  10:    -0.88581188620871   -5.37864e-11   2.69414e-07 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -8193,6 +8268,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885811886211
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.375106e-17
+  Max active-virtual asymmetry: 2.221667e-07
   [LEVEL_SHIFT] iter=11 before_shift F_diag: act[0]=-0.323093 act[1]=-0.242561 virt[2]=+0.516216 virt[3]=+0.529769 virt[4]=+1.259298 virt[5]=+1.313719
   [LEVEL_SHIFT] iter=11 after_shift  F_diag: act[0]=-0.313093 act[1]=-0.222561 virt[2]=+0.546216 virt[3]=+0.559769 virt[4]=+1.289298 virt[5]=+1.343719
   [FORM_C] iter=11 adaptive_shift: 0.0100 (user=0.600)
@@ -8228,7 +8308,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter  11:    -0.88581188621137   -2.66676e-12   2.56721e-08 PLAIN/SHIFT
+   @REKS iter  11:    -0.88581188621137   -2.66676e-12   5.86085e-08 PLAIN/SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -8295,6 +8375,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.885811886212
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 5.613959e-17
+  Max active-virtual asymmetry: 4.874752e-08
   [LEVEL_SHIFT] iter=12 before_shift F_diag: act[0]=-0.323093 act[1]=-0.242561 virt[2]=+0.516216 virt[3]=+0.529769 virt[4]=+1.259298 virt[5]=+1.313719
   [LEVEL_SHIFT] iter=12 after_shift  F_diag: act[0]=-0.313093 act[1]=-0.222561 virt[2]=+0.546216 virt[3]=+0.559769 virt[4]=+1.289298 virt[5]=+1.343719
   [FORM_C] iter=12 adaptive_shift: 0.0100 (user=0.600)
@@ -8330,7 +8415,114 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter  12:    -0.88581188621150   -1.28453e-13   5.64581e-09 PLAIN/SHIFT
+   @REKS iter  12:    -0.88581188621150   -1.28453e-13   1.28697e-08 PLAIN/SHIFT
+
+  === Active Orbitals (after form_D) ===
+  <r|s> =  -0.00000000 (should be ~0)
+  <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
+
+  Microstate energy computation:
+  E_const = 0.2405350958, needs_xc = 1, alpha = 0.5000
+  L=0: E_1e=-1.5415244039, E_2e=0.4419212503, E_const=0.2405350958
+        E_L(before XC)=-0.8590680578
+        E_xc=-0.2587340562, tr(D*Vxc)=-0.3313589368, 0.5*tr=-0.1656794684
+        xc_correction=-0.0930545878
+        E_L(after XC)=-0.9521226456
+  L=1: E_1e=-1.3666439112, E_2e=0.4359902963, E_const=0.2405350958
+        E_L(before XC)=-0.6901185191
+        E_xc=-0.2806402933, tr(D*Vxc)=-0.3596607127, 0.5*tr=-0.1798303564
+        xc_correction=-0.1008099369
+        E_L(after XC)=-0.7909284560
+  L=2: E_1e=-1.4540841575, E_2e=0.4340488630, E_const=0.2405350958
+        E_L(before XC)=-0.7795001987
+        E_xc=-0.2684549218, tr(D*Vxc)=-0.3438470807, 0.5*tr=-0.1719235403
+        xc_correction=-0.0965313815
+        E_L(after XC)=-0.8760315802
+  L=3: E_1e=-1.4540841575, E_2e=0.3379108719, E_const=0.2405350958
+        E_L(before XC)=-0.8756381898
+        E_xc=-0.2866489986, tr(D*Vxc)=-0.3641754168, 0.5*tr=-0.1820877084
+        xc_correction=-0.1045612902
+        E_L(after XC)=-0.9801994800
+  [E_MICRO] iter=13 E[|a,a_|]=-0.9521226456 E[|b,b_|]=-0.7909284560 E[|a,b_|]=-0.8760315802 E[|a,b|]=-0.9801994800
+  [C_MICRO] iter=13 C[|a,a_|]=0.3773334110 C[|b,b_|]=0.1226665890 C[|a,b_|]=0.5815230536 C[|a,b|]=-0.0815230536
+  [FON] iter=13 n-FON0=(1.50933364, 0.49066636)
+  [GVB-FON] iter=13 n-NR_iters=2 n-FON=(1.50933364) n-prev=(1.50933364)
+
+  === REKS Weighting Factors C_L ===
+  unit 0: fon_p = 1.509334, fon_q = 0.490666, f = 0.836954
+  SA config weights: w[0]=0.5000 w[1]=0.5000
+  C_L[0] =   0.37733341
+  C_L[1] =   0.12266659
+  C_L[2] =   0.58152305
+  C_L[3] =  -0.08152305
+  Sum C_L =   1.00000000 (should be ~1.0)
+  [REKS] iter=13 E_SA=-0.88581188621151 dE=-5.995204e-15 f0=1.50933364 df0=+1.8143e-12 fgap0=+0.080532
+
+  form_F: REKS iteration 13
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.686761e-17
+  Max active-virtual asymmetry: 1.068329e-08
+  [TRAH] iter=13 grad_check ||g_orb||=3.37352e-17 g_fon0=+3.68837e-09 g_orb: (0,1)=+3.37352e-17
+  [F_REKS] iter=13               0               1        
+  [F_REKS] iter=13    0     -0.323093       -0.000000  
+  [F_REKS] iter=13    1     -0.000000       -0.242561  
+  [F_REKS] iter=13 GVB(0,1)[0,1]=-0.080532 maxoff=0.000000 max_ca=0.000000 max_av=0.000000
+
+  === REKS Coupling Fock Matrix ===
+  tr(F_reks_AO) =    7.2587470966
+  tr(F_reks_MO) =    8.4786744878
+  lagrangian[0] =    0.0000000000
+  REKS Fock diagonal: F(0)= -0.323093 F(1)= -0.242561 F(2)=  0.516216 F(3)=  0.529769 F(4)=  1.259298 F(5)=  1.313719 F(6)=  1.313719 F(7)=  1.330816 
+  REKS Fock active block:
+    F(0,0)= -0.323093    F(0,1)= -0.000000
+    F(1,0)= -0.000000    F(1,1)= -0.242561
+  Max MO asymmetry: 0.000e+00
+
+  === REKS State-Averaged Energy ===
+  E_SA    =      -0.885811886212
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.686761e-17
+  Max active-virtual asymmetry: 1.068329e-08
+  [LEVEL_SHIFT] iter=13 before_shift F_diag: act[0]=-0.323093 act[1]=-0.242561 virt[2]=+0.516216 virt[3]=+0.529769 virt[4]=+1.259298 virt[5]=+1.313719
+  [LEVEL_SHIFT] iter=13 after_shift  F_diag: act[0]=-0.313093 act[1]=-0.222561 virt[2]=+0.546216 virt[3]=+0.559769 virt[4]=+1.289298 virt[5]=+1.343719
+  [FORM_C] iter=13 adaptive_shift: 0.0100 (user=0.600)
+  [LEVEL_SHIFT] iter=13 after_diag (shifted) eps: act[0]=-0.313093 act[1]=-0.222561 virt[2]=+0.546216 virt[3]=+0.559769 virt[4]=+1.289298 virt[5]=+1.343719
+  [LEVEL_SHIFT] iter=13 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3         4         5
+           act [   0]   -1.0000   +0.0000   +0.0000   -0.0000   +0.0000   -0.0000
+           act [   1]   -0.0000   -1.0000   -0.0000   -0.0000   -0.0000   -0.0000
+           virt[   2]   +0.0000   -0.0000   +1.0000   -0.0000   +0.0000   -0.0000
+           virt[   3]   +0.0000   +0.0000   -0.0000   -1.0000   +0.0000   +0.0000
+           virt[   4]   +0.0000   -0.0000   -0.0000   +0.0000   +1.0000   +0.0000
+           virt[   5]   +0.0000   +0.0000   -0.0000   -0.0000   +0.0000   -0.9975
+  [LEVEL_SHIFT] iter=13 shift_undo  eps: act[0]=-0.323093 act[1]=-0.242561 virt[2]=+0.516216 virt[3]=+0.529769 virt[4]=+1.259298 virt[5]=+1.313719
+  [LEVEL_SHIFT] iter=13 after_reorder eps: act[0]=-0.323093 act[1]=-0.242561 virt[2]=+0.516216 virt[3]=+0.529769 virt[4]=+1.259298 virt[5]=+1.313719
+  [LEVEL_SHIFT] iter=13 U overlap final (after phase+MOM):
+                                0         1         2         3         4         5
+           act [   0]   +1.0000   -0.0000   +0.0000   +0.0000   +0.0000   +0.0000
+           act [   1]   +0.0000   +1.0000   -0.0000   +0.0000   -0.0000   +0.0000
+           virt[   2]   -0.0000   +0.0000   +1.0000   +0.0000   +0.0000   +0.0000
+           virt[   3]   -0.0000   -0.0000   -0.0000   +1.0000   +0.0000   -0.0000
+           virt[   4]   -0.0000   +0.0000   -0.0000   -0.0000   +1.0000   -0.0000
+           virt[   5]   -0.0000   -0.0000   -0.0000   +0.0000   +0.0000   +0.9975
+  [FORM_C] iter=13 post_diag: eps= -0.323093 -0.242561 max_mix=0.0000 mix_target=3 swaps=0
+  [FORM_C] iter=13 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
+
+  === MO-basis Orbital Update ===
+  Eigenvalues around active space:
+    eps(0) =  -0.323093
+    eps(1) =  -0.242561
+    eps(2) =   0.516216
+    eps(3) =   0.529769
+
+  === Active Orbitals (after form_D) ===
+  <r|s> =  -0.00000000 (should be ~0)
+  <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
+   @REKS iter  13:    -0.88581188621151   -5.99520e-15   2.82416e-09 PLAIN/SHIFT
   Energy and wave function converged.
 
 
@@ -8357,24 +8549,24 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
        6A      1.313719     7A      1.313719     8A      1.330816  
        9A      1.330816    10A      1.449974  
 
-  @REKS Final Energy:    -0.88581188621150
+  @REKS Final Energy:    -0.88581188621151
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              0.2405350957590909
-    One-Electron Energy =                  -1.4763522863618093
-    Two-Electron Energy =                   0.6148037204848263
-    DFT Exchange-Correlation Energy =      -0.2647984160936083
+    One-Electron Energy =                  -1.4763522871566439
+    Two-Electron Energy =                   0.6148037208818615
+    DFT Exchange-Correlation Energy =      -0.2647984156958150
     Empirical Dispersion Energy =           0.0000000000000000
     VV10 Nonlocal Energy =                  0.0000000000000000
-    Total Energy =                         -0.8858118862115003
+    Total Energy =                         -0.8858118862115065
 
    => SA-REKS Energy Decomposition <=
 
     config      weight       E(config) [Eh]        w * E(config)
     ------------------------------------------------------------
-    PPS1      0.500000      -0.999760092639      -0.499880046320
-    OSS1      0.500000      -0.771863679784      -0.385931839892
+    PPS1      0.500000      -0.999760092052      -0.499880046026
+    OSS1      0.500000      -0.771863680371      -0.385931840186
     ------------------------------------------------------------
     E[SA-REKS]                                   -0.885811886212
 
@@ -8382,9 +8574,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   SI Eigenproblem: standard (S = I), dimension 3
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
-    E[ 0] =      -0.999760092639   PPS1(+100%)
-    E[ 1] =      -0.771863679784   OSS1(+100%)
-    E[ 2] =      -0.743291009624   DES1(+100%)
+    E[ 0] =      -0.999760092052   PPS1(+100%)
+    E[ 1] =      -0.771863680371   OSS1(+100%)
+    E[ 2] =      -0.743291009561   DES1(+100%)
 
   [MO-CONSISTENCY] Ca_ (post form_C) vs reel_.Ca_fock_transform (used for F_MO / SI):
                          act [   0]          act [   1]          virt[   2]          virt[   3]          virt[   4]          virt[   5]      
@@ -8392,22 +8584,22 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            AO  [   0]   +0.3224   +0.3224   +0.3750   +0.3750   +0.9179   +0.9179   +0.9116   -0.9116   +0.0809   +0.0809   -0.0000   -0.0000
            AO  [   1]   +0.3798   +0.3798   +0.4892   +0.4892   -0.7511   -0.7511   -1.1027   +1.1027   -0.1170   -0.1170   +0.0000   +0.0000
            AO  [   2]   +0.0124   +0.0124   -0.0059   -0.0059   -0.0240   -0.0240   +0.0481   -0.0481   +0.7027   +0.7027   -0.0000   -0.0000
-           AO  [   3]   +0.0000   +0.0000   +0.0000   +0.0000   -0.0000   -0.0000   -0.0000   +0.0000   +0.0000   +0.0000   +0.4460   +0.4460
-           AO  [   4]   +0.0000   +0.0000   -0.0000   -0.0000   -0.0000   -0.0000   +0.0000   -0.0000   +0.0000   +0.0000   +0.5479   +0.5479
+           AO  [   3]   +0.0000   +0.0000   +0.0000   +0.0000   -0.0000   -0.0000   -0.0000   +0.0000   +0.0000   +0.0000   +0.4961   +0.4961
+           AO  [   4]   +0.0000   +0.0000   -0.0000   -0.0000   -0.0000   -0.0000   +0.0000   -0.0000   +0.0000   +0.0000   +0.5030   +0.5030
            AO  [   5]   +0.3224   +0.3224   -0.3750   -0.3750   +0.9179   +0.9179   -0.9116   +0.9116   +0.0809   +0.0809   -0.0000   -0.0000
            AO  [   6]   +0.3798   +0.3798   -0.4892   -0.4892   -0.7511   -0.7511   +1.1027   -1.1027   -0.1170   -0.1170   +0.0000   +0.0000
            AO  [   7]   -0.0124   -0.0124   -0.0059   -0.0059   +0.0240   +0.0240   +0.0481   -0.0481   -0.7027   -0.7027   +0.0000   +0.0000
-           AO  [   8]   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   +0.0000   +0.0000   +0.0000   +0.4460   +0.4460
-           AO  [   9]   +0.0000   +0.0000   +0.0000   +0.0000   +0.0000   +0.0000   -0.0000   +0.0000   +0.0000   +0.0000   +0.5479   +0.5479
+           AO  [   8]   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   +0.0000   -0.0000   +0.0000   +0.0000   +0.4961   +0.4961
+           AO  [   9]   +0.0000   +0.0000   +0.0000   +0.0000   +0.0000   +0.0000   +0.0000   -0.0000   +0.0000   +0.0000   +0.5030   +0.5030
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
-      E[|a,b| ] =      -0.980199478742 Ha
-      E[|a,a_|] =      -0.952122646996 Ha
-      E[|a,b_|] =      -0.876031579263 Ha
-      E[|b,b_|] =      -0.790928455267 Ha
+      E[|a,b| ] =      -0.980199480003 Ha
+      E[|a,a_|] =      -0.952122645603 Ha
+      E[|a,b_|] =      -0.876031580187 Ha
+      E[|b,b_|] =      -0.790928456009 Ha
     --------------------------------------
 
 
@@ -8425,15 +8617,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     -------------------------------------------------------------------------------------
       pq      eps_pq    st:         ab
     -------------------------------------------------------------------------------------
-      ab   -0.000000           --    
+      ab    0.000000           --    
     -------------------------------------------------------------------------------------
 
     [tag4] Pre-diagonalization SI Hamiltonian (3x3)
     -----------------------------------------
                             PPS1          OSS1          DES1
-      PPS1             -0.999760     -0.000000     +0.000000
-      OSS1             -0.000000     -0.771864     -0.000000
-      DES1             +0.000000     -0.000000     -0.743291
+      PPS1             -0.999760     +0.000000     +0.000000
+      OSS1             +0.000000     -0.771864     +0.000000
+      DES1             +0.000000     +0.000000     -0.743291
     -----------------------------------------
 
     [tag5] SI Overlap S (3x3)
@@ -8446,9 +8638,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
     [tag6] Adiabatic State Energies
     ------------------------
-      SSR State S0        -0.999760092639 Ha
-      SSR State S1        -0.771863679784 Ha
-      SSR State S2        -0.743291009624 Ha
+      SSR State S0        -0.999760092052 Ha
+      SSR State S1        -0.771863680371 Ha
+      SSR State S2        -0.743291009561 Ha
     ------------------------
 
     [tag7] Excitation Energies (from S0)
@@ -8460,8 +8652,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     [tag8] Transition Dipole Moments (a.u.)
     --------------------------------
       Pair                 mu_x         mu_y         mu_z         |mu|
-      S0 -> S1          0.000000     0.000000    -1.117316     1.117316
-      S0 -> S2         -0.000000     0.000000    -0.000000     0.000000
+      S0 -> S1         -0.000000    -0.000000     1.117316     1.117316
+      S0 -> S2          0.000000    -0.000000     0.000000     0.000000
       S1 -> S2         -0.000000    -0.000000     4.081498     4.081498
     --------------------------------
 
@@ -8475,15 +8667,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
     ------------------------------------------
       k    E_k (Ha)                      PPS1          OSS1          DES1
-      0         -0.999760092639     +1.000000     +0.000000     +0.000000
-      1         -0.771863679784     -0.000000     -1.000000     -0.000000
-      2         -0.743291009624     +0.000000     +0.000000     -1.000000
+      0         -0.999760092052     +1.000000     +0.000000     +0.000000
+      1         -0.771863680371     +0.000000     +1.000000     +0.000000
+      2         -0.743291009561     +0.000000     +0.000000     +1.000000
     ------------------------------------------
 
     [tag11] Table B: per-state FONs and natural orbitals
@@ -8499,13 +8691,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
       SSR state 1:
         n_alpha:        1.000000    1.000000
-        MO 1A            +0.7071     -0.7071
-        MO 2A            +0.7071     +0.7071
+        MO 1A            +1.0000     +0.0000
+        MO 2A            +0.0000     +1.0000
 
       SSR state 2:
         n_alpha:        0.490666    1.509334
-        MO 1A            -1.0000     -0.0000
-        MO 2A            -0.0000     +1.0000
+        MO 1A            +1.0000     +0.0000
+        MO 2A            +0.0000     +1.0000
     --------------------------------------------
 
     [tag12] Integrity check
@@ -8521,14 +8713,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
-	user time   =       0.13 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	user time   =       0.12 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.05 seconds =       0.02 minutes
-	system time =       0.03 seconds =       0.00 minutes
+	user time   =       1.02 seconds =       0.02 minutes
+	system time =       0.04 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     opening PLAIN: E_SA...................................................................PASSED
     opening PLAIN: n_a....................................................................PASSED
@@ -8538,7 +8730,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -8549,7 +8741,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -8699,8 +8891,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -8711,11 +8903,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -8729,7 +8921,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -8785,7 +8977,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.86305466878234   -8.63055e-01   0.00000e+00 
+   @REKS iter   0:    -0.86305466878234   -8.63055e-01   2.47415e-03 SHIFT
    @REKS iter   1:    -0.86305466878234    0.00000e+00   2.47415e-03 TRAH/SHIFT
    @REKS iter   2:    -0.86315697128143   -1.02302e-04   1.17931e-03 TRAH/SHIFT
    @REKS iter   3:    -0.86317928628669   -2.23150e-05   5.69178e-04 TRAH/SHIFT
@@ -8851,7 +9043,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.739004555259   OSS1(+100%)
     E[ 2] =      -0.737908730778   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -8903,7 +9095,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -8949,13 +9141,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.18 seconds =       0.02 minutes
+	user time   =       1.15 seconds =       0.02 minutes
 	system time =       0.04 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     open TRAH: E_SA.......................................................................PASSED
@@ -8966,7 +9158,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -8977,7 +9169,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -9167,8 +9359,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -9179,11 +9371,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -9205,7 +9397,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   REKS READ: transporting SA-REKS FON (IN SPIN SECTOR 0) [1.1213661565295414] from saved wavefunction
   ==> Integral Setup <==
@@ -9333,6 +9525,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.863057231382
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.286532e-16
+  Max active-virtual asymmetry: 7.149056e-03
   [FORM_C] iter=0 READ-guess path: frozen active block (guess_fon_=SET)
   [FORM_C] iter=0 read_guess_update: NO-OP on Ca_ (joint kappa+FON delegated to combined_step iter>=1)
   [FORM_C] iter=0 read_guess_update: F_MO max_off_aa=2.186e-16 max_off_av=6.768e-03
@@ -9342,7 +9539,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   0:    -0.86305723138169   -8.63057e-01   0.00000e+00 
+   @REKS iter   0:    -0.86305723138169   -8.63057e-01   2.46870e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -9413,6 +9610,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.863057231382
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 1.286532e-16
+  Max active-virtual asymmetry: 7.149056e-03
   [LEVEL_SHIFT] iter=1 before_shift F_diag: act[0]=-0.279499 act[1]=-0.263784 virt[2]=+0.509971 virt[3]=+0.632120 virt[4]=+1.317104 virt[5]=+1.326690
   [LEVEL_SHIFT] iter=1 after_shift  F_diag: act[0]=+0.320501 act[1]=+0.936216 virt[2]=+2.309971 virt[3]=+2.432120 virt[4]=+3.117104 virt[5]=+3.126690
   [LEVEL_SHIFT] iter=1 after_diag (shifted) eps: act[0]=+0.320467 act[1]=+0.936182 virt[2]=+2.271876 virt[3]=+2.351265 virt[4]=+3.126672 virt[5]=+3.126672
@@ -9447,7 +9649,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   1:    -0.86305723138169    0.00000e+00   1.36110e-03 SHIFT
+   @REKS iter   1:    -0.86305723138169    0.00000e+00   2.46870e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =  -0.00000000 (should be ~0)
@@ -9518,6 +9720,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   === REKS State-Averaged Energy ===
   E_SA    =      -0.863156890222
+
+  === Generalized Fock Matrix Asymmetry ===
+  Max core-active asymmetry: 0.000000e+00
+  Max active-active asymmetry: 2.087172e-16
+  Max active-virtual asymmetry: 4.870305e-03
   [LEVEL_SHIFT] iter=2 before_shift F_diag: act[0]=-0.280084 act[1]=-0.264476 virt[2]=+0.471320 virt[3]=+0.550759 virt[4]=+1.325787 virt[5]=+1.325787
   [LEVEL_SHIFT] iter=2 after_shift  F_diag: act[0]=+0.319916 act[1]=+0.935524 virt[2]=+2.271320 virt[3]=+2.350759 virt[4]=+3.125787 virt[5]=+3.125787
   [LEVEL_SHIFT] iter=2 after_diag (shifted) eps: act[0]=+0.319907 act[1]=+0.935518 virt[2]=+2.271321 virt[3]=+2.350764 virt[4]=+3.125787 virt[5]=+3.125787
@@ -9552,7 +9759,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
   === Active Orbitals (after form_D) ===
   <r|s> =  -0.00000000 (should be ~0)
   <r|r> =   1.00000000, <s|s> =   1.00000000 (should be 1.0)
-   @REKS iter   2:    -0.86315689022207   -9.96588e-05   6.75710e-04 SHIFT
+   @REKS iter   2:    -0.86315689022207   -9.96588e-05   1.18061e-03 SHIFT
 
   === Active Orbitals (after form_D) ===
   <r|s> =   0.00000000 (should be ~0)
@@ -10229,7 +10436,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
            AO  [   8]   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   +0.0000   -0.0000   +0.6576   +0.6576   +0.2600   +0.2600
            AO  [   9]   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000   +0.0000   -0.0000   +0.2600   +0.2600   -0.6576   -0.6576
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -10304,7 +10511,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag10] Table A: SI eigenvector composition (full)
@@ -10350,14 +10557,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
-	system time =       0.00 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.30 seconds =       0.02 minutes
-	system time =       0.04 seconds =       0.00 minutes
+	user time   =       1.27 seconds =       0.02 minutes
+	system time =       0.05 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     open GVB-DIIS ORB: E_SA...............................................................PASSED
     open GVB-DIIS ORB: n_a................................................................PASSED
@@ -10367,7 +10574,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -10378,7 +10585,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -10528,8 +10735,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -10540,11 +10747,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -10558,7 +10765,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -10614,9 +10821,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.86305723138169   -8.63057e-01   0.00000e+00 
-   @REKS iter   1:    -0.86305723138169    0.00000e+00   1.36110e-03 SHIFT
-   @REKS iter   2:    -0.86315689022207   -9.96588e-05   6.75710e-04 SHIFT
+   @REKS iter   0:    -0.86305723138169   -8.63057e-01   2.46870e-03 SHIFT
+   @REKS iter   1:    -0.86305723138169    0.00000e+00   2.46870e-03 SHIFT
+   @REKS iter   2:    -0.86315689022207   -9.96588e-05   1.18061e-03 SHIFT
    @REKS iter   3:    -0.86317926692303   -2.23767e-05   5.69859e-04 CFM-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.86318556110409   -6.29418e-06   1.38089e-04 CFM-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.86318597365114   -4.12547e-07   2.13279e-05 CFM-GVB-DIIS/SHIFT
@@ -10679,7 +10886,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.739004555768   OSS1(+100%)
     E[ 2] =      -0.737908731049   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -10731,7 +10938,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -10777,14 +10984,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.43 seconds =       0.02 minutes
-	system time =       0.04 seconds =       0.00 minutes
+	user time   =       1.40 seconds =       0.02 minutes
+	system time =       0.05 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     open GVB-DIIS CFM: E_SA...............................................................PASSED
     open GVB-DIIS CFM: n_a................................................................PASSED
@@ -10794,7 +11001,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_open.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -10805,7 +11012,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -10956,8 +11163,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
@@ -10968,11 +11175,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
       E[SA-REKS] = 0.500000 * E(PPS1)
                  + 0.500000 * E(OSS1)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SI-2SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -10986,7 +11193,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -11042,17 +11249,18 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.86305723138169   -8.63057e-01   0.00000e+00 
-   @REKS iter   1:    -0.86305723138169    0.00000e+00   1.36110e-03 PLAIN/SHIFT
-   @REKS iter   2:    -0.86315689022207   -9.96588e-05   6.75710e-04 PLAIN/SHIFT
-   @REKS iter   3:    -0.86317926692317   -2.23767e-05   3.35306e-04 PLAIN/SHIFT
-   @REKS iter   4:    -0.86318439756384   -5.13064e-06   1.66963e-04 PLAIN/SHIFT
-   @REKS iter   5:    -0.86318579262023   -1.39506e-06   5.98315e-05 PLAIN/SHIFT
-   @REKS iter   6:    -0.86318597472489   -1.82105e-07   1.52170e-05 PLAIN/SHIFT
-   @REKS iter   7:    -0.86318598625156   -1.15267e-08   2.87887e-06 PLAIN/SHIFT
-   @REKS iter   8:    -0.86318598667107   -4.19516e-10   4.50508e-07 PLAIN/SHIFT
-   @REKS iter   9:    -0.86318598668328   -1.22048e-11   6.62218e-08 PLAIN/SHIFT
-   @REKS iter  10:    -0.86318598668363   -3.52052e-13   9.99282e-09 PLAIN/SHIFT
+   @REKS iter   0:    -0.86305723138169   -8.63057e-01   2.46870e-03 SHIFT
+   @REKS iter   1:    -0.86305723138169    0.00000e+00   2.46870e-03 PLAIN/SHIFT
+   @REKS iter   2:    -0.86315689022207   -9.96588e-05   1.18061e-03 PLAIN/SHIFT
+   @REKS iter   3:    -0.86317926692317   -2.23767e-05   5.69859e-04 PLAIN/SHIFT
+   @REKS iter   4:    -0.86318439756384   -5.13064e-06   2.77375e-04 PLAIN/SHIFT
+   @REKS iter   5:    -0.86318579262023   -1.39506e-06   9.69155e-05 PLAIN/SHIFT
+   @REKS iter   6:    -0.86318597472489   -1.82105e-07   2.40118e-05 PLAIN/SHIFT
+   @REKS iter   7:    -0.86318598625156   -1.15267e-08   4.51028e-06 PLAIN/SHIFT
+   @REKS iter   8:    -0.86318598667107   -4.19516e-10   7.38041e-07 PLAIN/SHIFT
+   @REKS iter   9:    -0.86318598668328   -1.22048e-11   1.17849e-07 PLAIN/SHIFT
+   @REKS iter  10:    -0.86318598668363   -3.52052e-13   1.90333e-08 PLAIN/SHIFT
+   @REKS iter  11:    -0.86318598668364   -1.06581e-14   3.22639e-09 PLAIN/SHIFT
   Energy and wave function converged.
 
 
@@ -11079,42 +11287,42 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
        6A      1.324938     7A      1.324973     8A      1.324973  
        9A      1.325442    10A      1.326025  
 
-  @REKS Final Energy:    -0.86318598668363
+  @REKS Final Energy:    -0.86318598668364
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              0.1511934887628572
-    One-Electron Energy =                  -1.2929260743003756
-    Two-Electron Energy =                   0.5410176750650598
-    DFT Exchange-Correlation Energy =      -0.2624710762111708
+    One-Electron Energy =                  -1.2929260729816432
+    Two-Electron Energy =                   0.5410176719290410
+    DFT Exchange-Correlation Energy =      -0.2624710743938954
     Empirical Dispersion Energy =           0.0000000000000000
     VV10 Nonlocal Energy =                  0.0000000000000000
-    Total Energy =                         -0.8631859866836293
+    Total Energy =                         -0.8631859866836403
 
    => SA-REKS Energy Decomposition <=
 
     config      weight       E(config) [Eh]        w * E(config)
     ------------------------------------------------------------
-    PPS1      0.500000      -0.987367420474      -0.493683710237
-    OSS1      0.500000      -0.739004552893      -0.369502276447
+    PPS1      0.500000      -0.987367418108      -0.493683709054
+    OSS1      0.500000      -0.739004555259      -0.369502277629
     ------------------------------------------------------------
     E[SA-REKS]                                   -0.863185986684
 
 
   SI Eigenproblem: standard (S = I), dimension 3
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
-    E[ 0] =      -0.987367420474   PPS1(+100%)
-    E[ 1] =      -0.739004552893   OSS1(+100%)
-    E[ 2] =      -0.737908729387   DES1(+100%)
+    E[ 0] =      -0.987367418108   PPS1(+100%)
+    E[ 1] =      -0.739004555259   OSS1(+100%)
+    E[ 2] =      -0.737908730779   DES1(+100%)
 
-  ==> 3SI-2SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
-      E[|a,b| ] =      -0.986815394794 Ha
-      E[|a,a_|] =      -0.877016406920 Ha
-      E[|a,b_|] =      -0.862909973843 Ha
-      E[|b,b_|] =      -0.848259742941 Ha
+      E[|a,b| ] =      -0.986815393389 Ha
+      E[|a,a_|] =      -0.877016406377 Ha
+      E[|a,b_|] =      -0.862909974324 Ha
+      E[|b,b_|] =      -0.848259742511 Ha
     --------------------------------------
 
 
@@ -11130,9 +11338,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
     [tag3] Adiabatic State Energies
     ------------------------
-      SSR State S0        -0.987367420474 Ha
-      SSR State S1        -0.739004552893 Ha
-      SSR State S2        -0.737908729387 Ha
+      SSR State S0        -0.987367418108 Ha
+      SSR State S1        -0.739004555259 Ha
+      SSR State S2        -0.737908730779 Ha
     ------------------------
 
     [tag4] Excitation Energies (from S0)
@@ -11145,8 +11353,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     --------------------------------
       Pair                 mu_x         mu_y         mu_z         |mu|
       S0 -> S1         -0.000000     0.000000     0.374590     0.374590
-      S0 -> S2          0.000000     0.000000     0.000000     0.000000
-      S1 -> S2         -0.000000     0.000000     6.594839     6.594839
+      S0 -> S2         -0.000000    -0.000000     0.000000     0.000000
+      S1 -> S2          0.000000    -0.000000    -6.594839     6.594839
     --------------------------------
 
     [tag6] Oscillator Strengths
@@ -11159,15 +11367,15 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SI-2SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
     ------------------------------------------
       k    E_k (Ha)                      PPS1          OSS1          DES1
-      0         -0.987367420474     +1.000000     -0.000000     +0.000000
-      1         -0.739004552893     +0.000000     +1.000000     -0.000000
-      2         -0.737908729387     +0.000000     +0.000000     +1.000000
+      0         -0.987367418108     -1.000000     -0.000000     -0.000000
+      1         -0.739004555259     +0.000000     -1.000000     -0.000000
+      2         -0.737908730779     +0.000000     -0.000000     +1.000000
     ------------------------------------------
 
     [tag8] Table B: per-state FONs and natural orbitals
@@ -11178,18 +11386,18 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
       SSR state 0:
         n_alpha:        1.113236    0.886764
-        MO 1A            -1.0000     -0.0000
-        MO 2A            +0.0000     -1.0000
+        MO 1A            -1.0000     +0.0000
+        MO 2A            -0.0000     -1.0000
 
       SSR state 1:
         n_alpha:        1.000000    1.000000
-        MO 1A            -0.7071     -0.7071
-        MO 2A            +0.7071     -0.7071
+        MO 1A            +0.7071     -0.7071
+        MO 2A            +0.7071     +0.7071
 
       SSR state 2:
         n_alpha:        0.886764    1.113236
-        MO 1A            -1.0000     +0.0000
-        MO 2A            +0.0000     +1.0000
+        MO 1A            -1.0000     -0.0000
+        MO 2A            -0.0000     +1.0000
     --------------------------------------------
 
     [tag9] Integrity check
@@ -11205,13 +11413,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.56 seconds =       0.03 minutes
+	user time   =       1.52 seconds =       0.03 minutes
 	system time =       0.05 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     open PLAIN: E_SA......................................................................PASSED
@@ -11222,7 +11430,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -11233,7 +11441,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -11329,8 +11537,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.333333    A[(core) Psi_0(a,b) ]
@@ -11343,11 +11551,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                  + 0.333333 * E(OSS1)
                  + 0.333333 * E(|a,a_|)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -11361,7 +11569,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -11415,9 +11623,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.84340239990414   -8.43402e-01   0.00000e+00 
-   @REKS iter   1:    -0.84340239990414    0.00000e+00   4.59602e-03 SHIFT
-   @REKS iter   2:    -0.84497293822561   -1.57054e-03   2.76714e-03 SHIFT
+   @REKS iter   0:    -0.84340239990414   -8.43402e-01   1.01137e-02 SHIFT
+   @REKS iter   1:    -0.84340239990414    0.00000e+00   1.01137e-02 SHIFT
+   @REKS iter   2:    -0.84497293822561   -1.57054e-03   5.96928e-03 SHIFT
    @REKS iter   3:    -0.84548924821724   -5.16310e-04   3.60135e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.84576359130613   -2.74343e-04   6.83929e-04 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.84577355375666   -9.96245e-06   3.42160e-05 ORB-GVB-DIIS/SHIFT
@@ -11475,7 +11683,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.649988662768   OSS1(+100%)
     E[ 2] =      -0.623046268855   DES1(+100%)
 
-  ==> 3SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -11527,7 +11735,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -11573,13 +11781,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:10 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
 Module time:
-	user time   =       0.08 seconds =       0.00 minutes
+	user time   =       0.06 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.66 seconds =       0.03 minutes
+	user time   =       1.61 seconds =       0.03 minutes
 	system time =       0.05 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     hf: extra label.......................................................................PASSED
@@ -11587,7 +11795,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -11598,7 +11806,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:10 2026
+*** at Tue Dec  8 01:41:43 2026
 
    => Loading Basis Set <=
 
@@ -11668,7 +11876,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -11780,20 +11988,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
 	user time   =       0.23 seconds =       0.00 minutes
 	system time =       0.04 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       1.91 seconds =       0.03 minutes
+	user time   =       1.86 seconds =       0.03 minutes
 	system time =       0.09 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     hf: closed-shell SCF..................................................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -11804,7 +12012,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -11874,7 +12082,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -12013,13 +12221,13 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
-	user time   =       0.08 seconds =       0.00 minutes
+	user time   =       0.07 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.01 seconds =       0.03 minutes
+	user time   =       1.95 seconds =       0.03 minutes
 	system time =       0.09 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     hf: high-spin SCF.....................................................................PASSED
@@ -12027,7 +12235,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <h2_opening.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -12038,7 +12246,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -12188,8 +12396,8 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                          +1/sqrt(2.0) * |q,p_|
           FON constraint: n_p + n_q = 2.0
 
-    SA pool
-    -------
+    SA-REKS ensemble
+    ----------------
 
       K    config weight      definition
       0    PPS1   0.333333    A[(core) Psi_0(a,b) ]
@@ -12202,11 +12410,11 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
                  + 0.333333 * E(OSS1)
                  + 0.333333 * E(|a,a_|)
 
-    SI pool
-    -------
+    SSR pools
+    ---------
 
-      cassette  dim  label
-      0         3    3SA-REKS(2,2)
+      pool  dim  label
+      0     3    3SA-REKS(2,2)
 
       K    config definition
       0    PPS1   A[(core) Psi_0(a,b) ]
@@ -12220,7 +12428,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -12276,9 +12484,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
                         Total Energy        Delta E     RMS |[F,P]|
 
-   @REKS iter   0:    -0.90763931506080   -9.07639e-01   0.00000e+00 
-   @REKS iter   1:    -0.90763931506080    0.00000e+00   2.35677e-03 SHIFT
-   @REKS iter   2:    -0.90788637678658   -2.47062e-04   1.12069e-03 SHIFT
+   @REKS iter   0:    -0.90763931506080   -9.07639e-01   5.04987e-03 SHIFT
+   @REKS iter   1:    -0.90763931506080    0.00000e+00   5.04987e-03 SHIFT
+   @REKS iter   2:    -0.90788637678658   -2.47062e-04   2.40210e-03 SHIFT
    @REKS iter   3:    -0.90794240543694   -5.60287e-05   1.14688e-03 ORB-GVB-DIIS/SHIFT
    @REKS iter   4:    -0.90795899602218   -1.65906e-05   8.70705e-05 ORB-GVB-DIIS/SHIFT
    @REKS iter   5:    -0.90795909781921   -1.01797e-07   5.43537e-06 ORB-GVB-DIIS/SHIFT
@@ -12340,7 +12548,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[ 1] =      -0.771049674183   OSS1(+100%)
     E[ 2] =      -0.742754297654   DES1(+100%)
 
-  ==> 3SA-REKS(2,2) State Properties (K=0) <==
+  ==> 3SA-REKS(2,2) State Properties (pool 0) <==
 
     [tag1] Microstate Energies (sorted by energy)
     --------------------------------------
@@ -12392,7 +12600,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   =========================================================================
-    SSR Natural Occupations / Orbitals (unrelaxed)  K=0  3SA-REKS(2,2)
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SA-REKS(2,2)
   -------------------------------------------------------------------------
 
     [tag7] Table A: SI eigenvector composition (full)
@@ -12438,13 +12646,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.13 seconds =       0.04 minutes
+	user time   =       2.08 seconds =       0.03 minutes
 	system time =       0.09 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     bhhlyp: extra label...................................................................PASSED
@@ -12452,7 +12660,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -12463,7 +12671,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -12587,7 +12795,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -12707,20 +12915,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
-	user time   =       0.08 seconds =       0.00 minutes
+	user time   =       0.07 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.23 seconds =       0.04 minutes
-	system time =       0.10 seconds =       0.00 minutes
+	user time   =       2.17 seconds =       0.04 minutes
+	system time =       0.09 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     bhhlyp: closed-shell SCF..............................................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.10001.180.npy> for internal processing
+ Copying restart file <determinant.npy> to </private/tmp/claude-502/psi_scratch/output.default.29522.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -12731,7 +12939,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Mon Dec  7 15:50:11 2026
+*** at Tue Dec  8 01:41:44 2026
 
    => Loading Basis Set <=
 
@@ -12855,7 +13063,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Keyword: BASIS
     atoms 1-2 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.10001.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.default.29522.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -13004,18 +13212,18 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Mon Dec  7 15:50:11 2026
+*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
 Module time:
 	user time   =       0.08 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.33 seconds =       0.04 minutes
+	user time   =       2.27 seconds =       0.04 minutes
 	system time =       0.10 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     bhhlyp: high-spin SCF.................................................................PASSED
 
-    Psi4 stopped on: Monday, 07 December 2026 03:50PM
-    Psi4 wall time for execution: 0:00:02.46
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:02.39
 
 *** Psi4 exiting successfully. Buy a developer a beer!
