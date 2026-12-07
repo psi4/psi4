@@ -1343,9 +1343,8 @@ void REKS::reks_common_init() {
 
     si_computed_ = false;
 
-    // FON interpolant delta (process-wide global).
-    reks::delta_interp = options_.get_double("REKS_FON_INTERP_DELTA");
-    if (reks::delta_interp < 0.0)
+    fon_interp_delta_ = options_.get_double("REKS_FON_INTERP_DELTA");
+    if (fon_interp_delta_ < 0.0)
         reks::report::input_error("REKS_FON_INTERP_DELTA must be >= 0.", false);
 
     reks_fon_min_ = options_.get_double("REKS_FON_MIN");
@@ -2063,7 +2062,7 @@ void REKS::reks_common_init() {
     // SA cassette: the SCF ensemble pool with the sector-less extras at the tail.
     sa_cassette_ = reks::studio::make_cassette(
         catalog_, std::move(sa_Ks), std::move(sa_weights),
-        reks::studio::CassetteRole::SA,
+        reks::studio::CassetteRole::SA, fon_interp_delta_,
         std::move(extra_microstates), std::move(extra_weights));
 
     // Multi-sector partition: positions[s] = contiguous K_indices positions of sector s (empty if SA-empty);
@@ -2135,7 +2134,7 @@ void REKS::reks_common_init() {
         std::vector<int> sl_copy(si_lists[i]);
         reks::studio::Cassette c = reks::studio::make_cassette(
             catalog_sector_view(s), std::move(sl_copy), {},
-            reks::studio::CassetteRole::SI);
+            reks::studio::CassetteRole::SI, fon_interp_delta_);
         c.run_sector = s;
         if (!si_report.empty()) c.report_states = si_report[i];
         si_cassettes_.push_back(std::move(c));
@@ -2197,7 +2196,7 @@ void REKS::reks_common_init() {
         } else {
             outfile->Printf("      FON solver:          TRAH (combined orbital+FON)\n");
         }
-        outfile->Printf("      Interpolation delta: %.4f\n", reks::delta_interp);
+        outfile->Printf("      Interpolation delta: %.4f\n", fon_interp_delta_);
         outfile->Printf("      Initial FONs:       ");
         for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
             int g = sa_cassette_.geminals_active_gen(0)[u];
@@ -2208,7 +2207,8 @@ void REKS::reks_common_init() {
         outfile->Printf("      Report level:        %d\n",
                         static_cast<int>(reks::report::level()));
         outfile->Printf("      f_interp sanity:     f(0)=%.4f f(0.25)=%.4f f(0.5)=%.4f f(1)=%.4f\n",
-                        reks::f_interp(0.0), reks::f_interp(0.25), reks::f_interp(0.5), reks::f_interp(1.0));
+                        reks::f_interp(0.0, fon_interp_delta_), reks::f_interp(0.25, fon_interp_delta_),
+                        reks::f_interp(0.5, fon_interp_delta_), reks::f_interp(1.0, fon_interp_delta_));
         outfile->Printf("\n");
     }
 
@@ -2294,7 +2294,7 @@ void REKS::compute_weighting_factors() {
             int g = sa_cassette_.geminals_active_gen(0)[u];
             double f0 = sa_fons().layers[0][g].p;
             double f1 = 2.0 - f0;
-            outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1, reks::f_interp(f0 * f1));
+            outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1, reks::f_interp(f0 * f1, fon_interp_delta_));
         }
         outfile->Printf("  SA config weights:");
         for (int K : sa_cassette_.K_indices) {
@@ -2415,7 +2415,7 @@ void REKS::compute_si() {
 
             reks::studio::Cassette union_cassette = reks::studio::make_cassette(
                 catalog_sector_view(s), std::move(union_K), {},
-                reks::studio::CassetteRole::SI);
+                reks::studio::CassetteRole::SI, fon_interp_delta_);
             union_cassette.run_sector = s;
 
             // Seed from the sector's SA-converged FON, relax the sector's SI-only
@@ -3507,7 +3507,7 @@ std::string REKS::get_microstate_label(int L) const {
 
 double REKS::get_f_value(int g, int s) const {
     const auto& fon = fon_at(g, 0, s);
-    return reks::f_interp(fon.p * fon.q);
+    return reks::f_interp(fon.p * fon.q, fon_interp_delta_);
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {

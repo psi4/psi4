@@ -108,7 +108,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
     std::vector<double> fon_cache;
     studio::build_fon_cache(si_cassette.fon_pool(), si_cassette.n_fon_pool(),
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                            fons, &f_interp, fon_cache);
+                            fons, si_cassette.fon_delta(), fon_cache);
+    const studio::EvalCtx ctx{ si_cassette.fon_delta(), fon_cache.data() };
 
     double* const H_data = H.data();
     const size_t stride = static_cast<size_t>(n);
@@ -153,7 +154,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
                 packs.eri.data(),
                 si_cassette.lagr_row_pool(), fons, E_L,
                 reel.fock_aa_row, reel.fock_aa, si_cassette.n_active_orbitals(),
-                *active_eri, lagrangians, fon_cache.data());
+                *active_eri, lagrangians, ctx);
 
             // H_ii, H_jj: written by the earlier loop, already final here.
             if (b50_active && pr.sh->has_scaling) {
@@ -188,7 +189,8 @@ void build_overlap(const studio::Reel&      reel,
     std::vector<double> fon_cache;
     studio::build_fon_cache(si_cassette.fon_pool(), si_cassette.n_fon_pool(),
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                            fons, &f_interp, fon_cache);
+                            fons, si_cassette.fon_delta(), fon_cache);
+    const studio::EvalCtx ctx{ si_cassette.fon_delta(), fon_cache.data() };
 
     // One visit per pair; writes are disjoint across iterations.
     const int nthread = Process::environment.get_n_threads();
@@ -208,7 +210,7 @@ void build_overlap(const studio::Reel&      reel,
                 si_cassette.pair_values(p, win_scratch).s_idx, si_cassette.fon_pool(),
                 si_cassette.fon_idx(), si_cassette.fon_win(), si_cassette.fon_slot_pool(),
                 si_cassette.fon_slot_idx(), si_cassette.coeff_pool(),
-                si_cassette.s_row_pool(), fons, fon_cache.data());
+                si_cassette.s_row_pool(), fons, ctx);
             tile[static_cast<size_t>(S.pos_of[i]) * b + S.pos_of[j]] = S_ij;
             tile[static_cast<size_t>(S.pos_of[j]) * b + S.pos_of[i]] = S_ij;
         }

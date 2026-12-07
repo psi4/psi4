@@ -29,7 +29,6 @@
 #include "reks_cassette.h"
 
 #include "reks_studio_eval.h"
-#include "reks_math.h"
 #include "psi4/libpsi4util/process.h"
 
 #include <algorithm>
@@ -68,10 +67,12 @@ Cassette make_cassette(Catalog                 catalog,
                        std::vector<int>          K_indices,
                        std::vector<double>       K_weights,
                        CassetteRole              role,
+                       double                    fon_delta,
                        std::vector<Microstate>   extra_microstates,
                        std::vector<double>       extra_weights) {
     Cassette c;
     c.catalog_   = catalog;
+    c.fon_delta_ = fon_delta;
     c.K_indices = std::move(K_indices);
     c.K_weights = std::move(K_weights);
     c.extra_microstates = std::move(extra_microstates);
@@ -223,7 +224,7 @@ void Cassette::compute_C_L(int K, const FONSnapshot& fons,
     for (int L : config_microstate_writes(K)) C_L[L] = 0.0;
     const Catalog::WeightBlock w = catalog_.weight_block(K);
     if (!w.row) return;
-    EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
+    EvalCtx ctx{ fon_delta_, fon_cache };
     eval_weight(w.bp, w.row->cell_off, w.row->cell_n, fons, ctx, C_L);
 }
 
@@ -234,8 +235,7 @@ void Cassette::compute_weight_derivs(int gen, int K, int g,
     for (int L : config_microstate_writes(K)) { dC[L] = 0.0; d2C[L] = 0.0; }
     const Catalog::WeightBlock w = catalog_.weight_block(K);
     if (!w.row) return;
-    DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
-                   ::psi::reks::d2f_interp };
+    DerivCtx dctx{ fon_delta_ };
     eval_weight_deriv(w.bp, w.row->cell_off, w.row->cell_n, fons, dctx, gen, g, dC, d2C);
 }
 
@@ -246,8 +246,7 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
     if (g_i == g_j) return;
     const Catalog::WeightBlock w = catalog_.weight_block(K);
     if (!w.row) return;
-    DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
-                   ::psi::reks::d2f_interp };
+    DerivCtx dctx{ fon_delta_ };
     eval_weight_mixed_deriv(w.bp, w.row->cell_off, w.row->cell_n, fons, dctx, gen, g_i, g_j,
                             d2C_mixed);
 }
@@ -255,7 +254,7 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
 int Cassette::compute_RDM_cells(int64_t cell_off, int cell_n, const FONSnapshot& fons,
                                 int N_active, RdmCell* out, const double* fon_cache) const {
     const BlockPools bp = catalog_.block_pools(catalog_.base);
-    EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
+    EvalCtx ctx{ fon_delta_, fon_cache };
     return eval_rdm_cells(bp, cell_off, cell_n, fons, ctx, N_active, out);
 }
 

@@ -171,6 +171,8 @@ struct Cassette {
                           RdmCell* out, const double* fon_cache = nullptr) const;
 
     int sector() const { return run_sector; }
+    /// Parameter delta of the FON interpolant f(x).
+    double fon_delta() const { return fon_delta_; }
 
     /// Whole-pool active geminals of generation gen (aggregate over sectors).
     const std::vector<int>& geminals_active_gen(int gen) const {
@@ -220,9 +222,11 @@ struct Cassette {
     Catalog catalog_{};
     /// Function of the blob and K_indices alone; fixed for the cassette's lifetime.
     SelectorDemand selector_demand_{};
+    /// Parameter delta of the FON interpolant f(x) in every weight this cassette evaluates.
+    double fon_delta_ = 0.0;
 
     friend Cassette make_cassette(Catalog, std::vector<int>, std::vector<double>,
-                                  CassetteRole, std::vector<Microstate>,
+                                  CassetteRole, double, std::vector<Microstate>,
                                   std::vector<double>);
     friend SelectorDemand selector_demand(const Cassette&);
 };
@@ -231,11 +235,13 @@ struct Cassette {
 /// its sector's first row.
 SelectorDemand selector_demand(const Cassette& cassette);
 
-/// Cassette over K_indices: SA unions the H[K,K] dependencies, SI adds those of H[K_i,K_j]; extras are SA-only.
+/// Cassette over K_indices: SA unions the H[K,K] dependencies, SI adds those of H[K_i,K_j]; extras are SA-only;
+/// fon_delta = parameter delta of the FON interpolant.
 Cassette make_cassette(Catalog                 catalog,
                        std::vector<int>          K_indices,
                        std::vector<double>       K_weights,
                        CassetteRole              role,
+                       double                    fon_delta,
                        std::vector<Microstate>   extra_microstates = {},
                        std::vector<double>       extra_weights     = {});
 

@@ -32,7 +32,6 @@
 #include "reks_cassette.h"
 #include "reks_studio_eval.h"
 #include "reks_si_types.h"
-#include "reks_math.h"
 
 #include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/libpsi4util.h"
@@ -1350,7 +1349,7 @@ double eval_pair_H(const PairValues& win,
                    int n_active,
                    const reks::ActiveEriTiles& active_eri,
                    const std::vector<double>& lagrangians,
-                   const double* fon_cache) {
+                   const EvalCtx& ctx) {
     double v = 0.0;
     const int n_e = win.e_pack.n / 2;   // e_pack holds (L, val_id) per element
     for (int t = 0; t < n_e; ++t) {
@@ -1358,8 +1357,7 @@ double eval_pair_H(const PairValues& win,
         const ValRow& e = e_val_pool[win.e_pack[2 * t + 1]];
         const FonWindow fw = fon_window(fon_win, e.win);
         v += coeff_pool[e.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons,
-                                     &f_interp, fon_cache)
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
                * E_L[L];
     }
     for (int t = 0; t < win.fock_idx.n; ++t) {
@@ -1369,24 +1367,21 @@ double eval_pair_H(const PairValues& win,
         const double fval = fock_aa[static_cast<size_t>(fock_aa_row[f.L]) * n_active * n_active
                                     + static_cast<size_t>(f.p) * n_active + f.q];
         v += f.coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons,
-                                     &f_interp, fon_cache)
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, ctx)
                * fval;
     }
     for (int t = 0; t < win.lagr_idx.n; ++t) {
         const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
         const FonWindow fw = fon_window(fon_win, w.win);
         v += coeff_pool[w.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons,
-                                     &f_interp, fon_cache)
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
                * lagrangians[w.w];
     }
     for (int t = 0; t < win.eri_idx.n; ++t) {
         const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack, coeff_pool,
                                      fon_win, win.eri_idx[t]);
         v += g.coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons,
-                                     &f_interp, fon_cache)
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, ctx)
                * active_eri.at(g.p, g.q, g.r, g.s);
     }
     return v;
@@ -1396,14 +1391,13 @@ double eval_pair_H(const PairValues& win,
 double eval_pair_S(const IdSpan& s_idx, const FonFactor* fon_pool,
                    const int* fon_idx, const int64_t* fon_win, const FonSlot* slot_pool,
                    const int* slot_idx, const Coeff* coeff_pool, const ValRow* s_row_pool,
-                   const FONSnapshot& fons, const double* fon_cache) {
+                   const FONSnapshot& fons, const EvalCtx& ctx) {
     double v = 0.0;
     for (int t = 0; t < s_idx.n; ++t) {
         const ValRow& s = s_row_pool[s_idx[t]];
         const FonWindow fw = fon_window(fon_win, s.win);
         v += coeff_pool[s.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons,
-                                     &f_interp, fon_cache);
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx);
     }
     return v;
 }

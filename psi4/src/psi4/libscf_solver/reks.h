@@ -129,6 +129,9 @@ class REKS : public HF {
 
     bool si_computed_ = false;
 
+    /// Parameter delta of the FON interpolant f(x) (REKS_FON_INTERP_DELTA).
+    double fon_interp_delta_ = 0.0;
+
     std::vector<reks::SIResult> si_results_;
 
     /// Primary (first) cassette result; empty while compute_si() has not run.

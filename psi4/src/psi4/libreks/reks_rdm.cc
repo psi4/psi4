@@ -29,7 +29,6 @@
 #include "reks_rdm.h"
 
 #include "reks_studio_eval.h"
-#include "reks_math.h"
 
 #include "psi4/libpsi4util/process.h"
 #include "psi4/libqt/qt.h"
@@ -60,7 +59,7 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     std::vector<double> fon_cache;
     studio::build_fon_cache(si_cassette.fon_pool(), si_cassette.n_fon_pool(),
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                            fons, &f_interp, fon_cache);
+                            fons, si_cassette.fon_delta(), fon_cache);
 
     // blk_ptr: CSR row pointer over local rows, counting each in-cassette rdm_elems pair in both directions.
     const studio::RdmRow* rdm_rows = si_cassette.rdm_elems();

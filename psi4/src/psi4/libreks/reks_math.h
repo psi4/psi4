@@ -29,11 +29,12 @@
 #ifndef REKS_MATH_H
 #define REKS_MATH_H
 
-/// Math primitives of REKS: f(x) interpolant and derivatives, symmetric and generalized eigensolvers, DIIS.
+/// Math primitives of REKS: symmetric and generalized eigensolvers, DIIS; the f(x) interpolant via reks_interp.h.
 
 #include <vector>
 #include <cmath>
 #include <string>
+#include "reks_interp.h"
 #include "reks_si_types.h"
 #include "psi4/libqt/qt.h"
 #include "psi4/libpsi4util/exception.h"
@@ -46,9 +47,6 @@
 namespace psi {
 namespace reks {
 
-/// Interpolation parameter delta for the FON interpolant f(x). Process-wide.
-inline double delta_interp = 0.4;
-
 /// Numerical thresholds for FON optimization and convergence checks.
 namespace constants {
 constexpr double ENERGY_THRESHOLD = 1e-10;
@@ -57,46 +55,6 @@ constexpr double FON_THRESHOLD = 1e-10;
 /// FON box-constraint slack: FON clamped to [eps, 2-eps]. 0.0 = full [0,2] box.
 constexpr double FON_BOUNDARY_EPS = 0.0;
 }  // namespace constants
-
-/// Interpolant f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1].
-inline double f_interp(double x) {
-    if (x <= 0.0) return 0.0;
-    if (x >= 1.0) return 1.0;
-
-    const double c = 0.5 / (1.0 + delta_interp);
-    const double exponent = 1.0 - c * (x + delta_interp);
-
-    return std::pow(x, exponent);
-}
-
-/// df/dx = f * (exponent/x - c*ln(x)) for x in (0,1); zero at boundaries.
-inline double df_interp(double x) {
-    if (x <= 1e-14) return 0.0;
-    if (x >= 1.0) return 0.0;
-
-    const double c = 0.5 / (1.0 + delta_interp);
-    const double exponent = 1.0 - c * (x + delta_interp);
-    const double f = std::pow(x, exponent);
-    const double log_x = std::log(x);
-
-    return f * (exponent / x - c * log_x);
-}
-
-/// d2f/dx2 = f * ((exp/x - c*ln x)^2 - exp/x^2 - 2c/x); zero at boundaries.
-inline double d2f_interp(double x) {
-    if (x <= 1e-14) return 0.0;
-    if (x >= 1.0) return 0.0;
-
-    const double c = 0.5 / (1.0 + delta_interp);
-    const double exponent = 1.0 - c * (x + delta_interp);
-    const double f = std::pow(x, exponent);
-    const double log_x = std::log(x);
-
-    const double term1 = exponent / x - c * log_x;
-    const double term2 = -exponent / (x * x) - 2.0 * c / x;
-
-    return f * (term1 * term1 + term2);
-}
 
 inline void lapack_diagonalize(const double* A, int n,
                                std::vector<double>& eigenvalues,

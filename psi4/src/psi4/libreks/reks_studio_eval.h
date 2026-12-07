@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "reks_arch.h"
+#include "reks_interp.h"
 
 namespace psi {
 namespace reks {
@@ -51,7 +52,7 @@ inline double fon_slot_value(const FonSlot& s, const FonsT& fons) {
 // one sqrt (rad_n==1 gives sqrt(p) exactly).
 template <typename FonsT>
 inline double fon_factor_value(const FonFactor& f, const FonSlot* sp, const int* slot_idx,
-                               const FonsT& fons, double (*f_interp)(double)) {
+                               const FonsT& fons, double delta) {
     switch (f.kind) {
         case kFonLinear:
             return fon_slot_value(sp[slot_idx[f.slot]], fons);
@@ -64,7 +65,7 @@ inline double fon_factor_value(const FonFactor& f, const FonSlot* sp, const int*
         default: {                                   // kFonFinterp
             const FonSlot& s = sp[slot_idx[f.slot]];
             const auto& c = fons.layers[s.gen][s.g];
-            return f_interp(c.p * c.q);
+            return f_interp(c.p * c.q, delta);
         }
     }
 }
@@ -81,7 +82,7 @@ inline bool fon_slot_in_snapshot(const FonSlot& s, const FonsT& fons) {
 template <typename FonsT>
 inline void build_fon_cache(const FonFactor* fp, int n_fon_pool, const FonSlot* sp,
                             const int* slot_idx, const FonsT& fons,
-                            double (*f_interp)(double), std::vector<double>& out) {
+                            double delta, std::vector<double>& out) {
     out.assign(static_cast<size_t>(n_fon_pool < 0 ? 0 : n_fon_pool),
                std::numeric_limits<double>::quiet_NaN());
     for (int k = 0; k < n_fon_pool; ++k) {
@@ -93,39 +94,38 @@ inline void build_fon_cache(const FonFactor* fp, int n_fon_pool, const FonSlot* 
         } else {
             ok = fon_slot_in_snapshot(sp[slot_idx[f.slot]], fons);
         }
-        if (ok) out[k] = fon_factor_value(f, sp, slot_idx, fons, f_interp);
+        if (ok) out[k] = fon_factor_value(f, sp, slot_idx, fons, delta);
     }
 }
+
+// delta = FON interpolant parameter; fac is an optional build_fon_cache result, null evaluates each
+// factor directly.
+struct EvalCtx {
+    double delta;
+    const double* fac;
+};
 
 // Product of n FON factors indexed by fon_idx[off, off+n).
 template <typename FonsT>
 inline double fon_product(const FonFactor* fp, const FonSlot* sp,
                           const int* fon_idx, const int* slot_idx,
                           int64_t off, int n,
-                          const FonsT& fons, double (*f_interp)(double),
-                          const double* fac = nullptr) {
+                          const FonsT& fons, const EvalCtx& ctx) {
     double v = 1.0;
-    if (fac != nullptr) {
-        for (int i = 0; i < n; ++i) v *= fac[fon_idx[off + i]];
+    if (ctx.fac != nullptr) {
+        for (int i = 0; i < n; ++i) v *= ctx.fac[fon_idx[off + i]];
         return v;
     }
     for (int i = 0; i < n; ++i)
-        v *= fon_factor_value(fp[fon_idx[off + i]], sp, slot_idx, fons, f_interp);
+        v *= fon_factor_value(fp[fon_idx[off + i]], sp, slot_idx, fons, ctx.delta);
     return v;
 }
-
-// fac is an optional build_fon_cache result; null evaluates each factor directly.
-struct EvalCtx {
-    double (*f_interp)(double);
-    const double* fac;
-};
 
 template <typename FonsT>
 inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
                         const int* fon_idx, const int* slot_idx,
                         const FonsT& fons, const EvalCtx& ctx) {
-    return tm.coeff * fon_product(fp, sp, fon_idx, slot_idx, tm.fon_off, tm.fon_n, fons,
-                                  ctx.f_interp, ctx.fac);
+    return tm.coeff * fon_product(fp, sp, fon_idx, slot_idx, tm.fon_off, tm.fon_n, fons, ctx);
 }
 
 // Cells of one RDM block, in cell-pool order; out must hold 2*cell_n entries
@@ -159,11 +159,10 @@ inline void eval_weight(const BlockPools& bp, int64_t cell_off, int cell_n, cons
     }
 }
 
-// x = p-occupation of geminal (gen, g), q = 2 - x (dp/dx = 1, dq/dx = -1); products by the Leibniz rule.
+// x = p-occupation of geminal (gen, g), q = 2 - x (dp/dx = 1, dq/dx = -1); products by the Leibniz rule;
+// delta = FON interpolant parameter.
 struct DerivCtx {
-    double (*f_interp)(double);
-    double (*df_interp)(double);
-    double (*d2f_interp)(double);
+    double delta;
 };
 
 struct FacJet { double v, d1, d2; };
@@ -204,12 +203,12 @@ inline FacJet fon_factor_jet(const FonFactor& f, const FonSlot* sp, const int* s
             const FonSlot& s = sp[slot_idx[f.slot]];
             const auto& c = fons.layers[s.gen][s.g];
             double prod = c.p * c.q;
-            double v = ctx.f_interp(prod);
+            double v = f_interp(prod, ctx.delta);
             if (s.gen != gt || s.g != ggt) return { v, 0.0, 0.0 };
             double dx = c.q - c.p;                   // d(p*q)/dx at q = 2 - p
-            double df = ctx.df_interp(prod);
+            double df = df_interp(prod, ctx.delta);
             // d2(p*q)/dx2 = -2
-            return { v, df * dx, ctx.d2f_interp(prod) * dx * dx - 2.0 * df };
+            return { v, df * dx, d2f_interp(prod, ctx.delta) * dx * dx - 2.0 * df };
         }
     }
 }
@@ -249,11 +248,11 @@ inline MixedFacJet fon_factor_mixed_jet(const FonFactor& f, const FonSlot* sp, c
             const FonSlot& s = sp[slot_idx[f.slot]];
             const auto& c = fons.layers[s.gen][s.g];
             double prod = c.p * c.q;
-            double v = ctx.f_interp(prod);
+            double v = f_interp(prod, ctx.delta);
             const bool hit_i = (s.gen == gt && s.g == gi);
             const bool hit_j = (s.gen == gt && s.g == gj);
             if (!hit_i && !hit_j) return { v, 0.0, 0.0, 0.0 };
-            double d = ctx.df_interp(prod) * (c.q - c.p);
+            double d = df_interp(prod, ctx.delta) * (c.q - c.p);
             return { v, hit_i ? d : 0.0, hit_j ? d : 0.0, 0.0 };
         }
     }
@@ -339,14 +338,13 @@ double eval_pair_H(const PairValues& win,
                    int n_active,
                    const reks::ActiveEriTiles& active_eri,
                    const std::vector<double>& lagrangians,
-                   const double* fon_cache = nullptr);
+                   const EvalCtx& ctx);
 
-// S_ij = <K_i|K_j> pure-FON SI overlap over the pair's s channel. A null fon_cache
-// evaluates each FON factor directly.
+// S_ij = <K_i|K_j> pure-FON SI overlap over the pair's s channel.
 double eval_pair_S(const IdSpan& s_idx, const FonFactor* fon_pool,
                    const int* fon_idx, const int64_t* fon_win, const FonSlot* slot_pool,
                    const int* slot_idx, const Coeff* coeff_pool, const ValRow* s_row_pool,
-                   const FONSnapshot& fons, const double* fon_cache = nullptr);
+                   const FONSnapshot& fons, const EvalCtx& ctx);
 
 }  // namespace coupling
 
