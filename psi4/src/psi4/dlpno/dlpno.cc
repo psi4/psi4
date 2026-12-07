@@ -47,6 +47,7 @@
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
+#include <limits>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -272,6 +273,15 @@ void DLPNO::C_DGESV_wrapper(SharedMatrix A, SharedMatrix B) {
     }
 }
 
+int DLPNO::checked_diis_length(size_t elements) {
+    constexpr int max_length = std::numeric_limits<int>::max();
+    if (elements > static_cast<size_t>(max_length)) {
+        throw PSIEXCEPTION("The flattened DLPNO DIIS vector requires " + std::to_string(elements) +
+                           " elements, exceeding the Psi4 Vector limit of " + std::to_string(max_length) + ".");
+    }
+    return static_cast<int>(elements);
+}
+
 /*
  * In order to use DIIS to accelerate convergence of the MP2 amplitudes,
  * we need to "flatten" the sparse data structure (list of Matrix objects)
@@ -283,7 +293,7 @@ SharedVector DLPNO::flatten_mats(const std::vector<SharedMatrix>& mat_list) {
         total_size += mat->size();
     }
 
-    auto flat = std::make_shared<Vector>("flattened matrix list", total_size);
+    auto flat = std::make_shared<Vector>("flattened matrix list", checked_diis_length(total_size));
     double* flatp = flat->pointer();
 
     size_t flat_ind = 0;

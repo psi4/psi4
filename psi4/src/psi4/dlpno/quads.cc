@@ -3077,6 +3077,9 @@ void DLPNOCCSDTQ::estimate_memory() {
         print_estimate("Updated DLPNO-CCSDTQ Memory Requirements");
     }
 
+    // Check the final vector length after the memory policy has decided whether to include T4.
+    checked_diis_length(iteration_vector_words());
+
     if (toggle_memory_ && required_memory * sizeof(double) > 0.9 * memory_) {
         outfile->Printf(
             "  Total required memory remains more than 90%% of available memory after all safe toggles.\n");
@@ -3609,7 +3612,7 @@ SharedVector DLPNOCCSDTQ::flatten_ccsdtq_diis(
         }
     }
 
-    auto flat = std::make_shared<Vector>("flattened LCCSDTQ DIIS vector", total_size);
+    auto flat = std::make_shared<Vector>("flattened LCCSDTQ DIIS vector", checked_diis_length(total_size));
     double* flat_data = flat->pointer();
     size_t offset = 0;
     for (const auto& matrix : matrices) {
