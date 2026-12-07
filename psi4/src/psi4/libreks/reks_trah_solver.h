@@ -224,7 +224,7 @@ class TrustRegionSolver {
             }
             if (std::sqrt(newton_norm_sq) <= h) {
                 mu = 0.0;
-                build_step_from_eigdecomp(gt, lambda, V, N, 0.0, step);
+                eigen_shifted_step(gt, lambda, V, N, 0.0, step);
                 return;
             }
         }
@@ -250,7 +250,7 @@ class TrustRegionSolver {
         // Hard case: g orthogonal to the lambda_min eigenvector, |s| <= h even at mu_hi.
         if (step_norm_at(mu_hi) <= h) {
             mu = mu_hi;
-            build_step_from_eigdecomp(gt, lambda, V, N, mu, step);
+            eigen_shifted_step(gt, lambda, V, N, mu, step);
             return;
         }
 
@@ -273,16 +273,7 @@ class TrustRegionSolver {
             if (std::abs(sn / h - 1.0) < 1e-3) break;
         }
 
-        build_step_from_eigdecomp(gt, lambda, V, N, mu, step);
-    }
-
-    /// s = -sum_i gt[i] / (lambda[i] - mu) V[:,i]
-    static void build_step_from_eigdecomp(const std::vector<double>& gt, const std::vector<double>& lambda,
-                                          const std::vector<double>& V, int N, double mu, double* step) {
-        std::vector<double> coeff(N);
-        for (int i = 0; i < N; ++i) coeff[i] = -gt[i] / (lambda[i] - mu);
-        // s = V coeff (transa='N': eigenvector i is column i of row-major V).
-        C_DGEMV('N', N, N, 1.0, const_cast<double*>(V.data()), N, coeff.data(), 1, 0.0, step, 1);
+        eigen_shifted_step(gt, lambda, V, N, mu, step);
     }
 };
 

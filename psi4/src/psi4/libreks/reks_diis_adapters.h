@@ -196,18 +196,7 @@ class CfmAdapter final : public IEngineAdapter {
             C_DSYRK('U', 'N', nso, k, sgn, sp, kb, 1.0, Fao[0], nso);
         }
 
-        // Mirror to full storage in one tiled pass: the strided lower-triangle writes
-        // stay inside a tile.
-        {
-            constexpr int T = 64;
-            for (int i0 = 0; i0 < nso; i0 += T)
-                for (int j0 = i0; j0 < nso; j0 += T) {
-                    const int i1 = std::min(i0 + T, nso);
-                    const int j1 = std::min(j0 + T, nso);
-                    for (int i = i0; i < i1; ++i)
-                        for (int j = std::max(j0, i + 1); j < j1; ++j) Fao[j][i] = Fao[i][j];
-                }
-        }
+        mirror_upper_to_lower(Fao, nso);
 
         engine_->store(F_g_AO, std::move(error));
         if (report::reports(5)) print_gradient_breakdown(ctx);

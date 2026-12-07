@@ -46,22 +46,67 @@ namespace reks {
 /// occupations by local active slot, Fock diagonals by global MO.
 enum class Block { AA, CA, CV, AV };
 
+/// fn(idx, active[i], active[j]) over the active pairs i < j, idx in AA order.
+template <class Fn>
+inline void for_each_active_pair(const std::vector<int>& active, Fn&& fn) {
+    const int n_act = static_cast<int>(active.size());
+    int idx = 0;
+    for (int i = 0; i < n_act; ++i)
+        for (int j = i + 1; j < n_act; ++j) fn(idx++, active[i], active[j]);
+}
+
+/// Non-redundant rotations (p, q), p < q, over core [0, Ncore), the active MOs and virtual [first_virt, nmo),
+/// first_virt = last active MO + 1.
+struct RotationSpace {
+    RotationSpace(const std::vector<int>& active_mo, int n_core, int n_mo)
+        : active(active_mo),
+          Ncore(n_core),
+          nmo(n_mo),
+          n_act(static_cast<int>(active_mo.size())),
+          first_virt(n_act > 0 ? active_mo.back() + 1 : n_core),
+          n_virt(n_mo - first_virt) {}
+
+    const std::vector<int>& active;
+    int Ncore, nmo, n_act, first_virt, n_virt;
+
+    /// fn(idx, p, q) over the rotations of block b in their index order.
+    template <class Fn>
+    void for_each(Block b, Fn&& fn) const {
+        switch (b) {
+            case Block::AA:
+                for_each_active_pair(active, fn);
+                break;
+            case Block::CA:
+                for (int c = 0; c < Ncore; ++c)
+                    for (int k = 0; k < n_act; ++k) fn(c * n_act + k, c, active[k]);
+                break;
+            case Block::CV:
+                for (int c = 0; c < Ncore; ++c)
+                    for (int v = first_virt; v < nmo; ++v) fn(c * n_virt + (v - first_virt), c, v);
+                break;
+            case Block::AV:
+                for (int k = 0; k < n_act; ++k)
+                    for (int v = first_virt; v < nmo; ++v) fn(k * n_virt + (v - first_virt), active[k], v);
+                break;
+        }
+    }
+};
+
+/// A_pq = F_gen[q][p] - F_gen[p][q]; virtual rows of F_gen are zero, so A_pq = -F_gen[p][q] in CV, AV.
+inline double rotation_force(Block b, double* const* F_gen, int p, int q) {
+    return (b == Block::CV || b == Block::AV) ? -F_gen[p][q] : F_gen[q][p] - F_gen[p][q];
+}
+
 /// Pure-curvature inputs: excludes the additive gamma correction added in assemble_B.
 struct CurvatureInputs {
     const std::vector<std::vector<double>>* F_MO_diag_a_L = nullptr;
     const std::vector<std::vector<double>>* F_MO_diag_b_L = nullptr;
     const std::vector<double>* C_L = nullptr;
     const studio::Cassette* sa_cassette = nullptr;
-    const std::vector<int>* active_mo_indices = nullptr;
-    int Ncore = 0;
-    int nmo = 0;
-    int n_act = 0;
-    int first_virt = 0;
-    int n_virt = 0;
+    const RotationSpace* rs = nullptr;
 };
 
-/// prepare() batch-fills all four block tables once per iteration; accessors are
-/// plain O(1) table reads.
+/// prepare() batch-fills all four block tables once per iteration; h() is a plain O(1) table read.
 class CurvatureProvider {
    public:
     virtual ~CurvatureProvider() = default;
@@ -69,10 +114,14 @@ class CurvatureProvider {
     /// Deterministic; must leave the four tables sized for the block layouts.
     virtual void prepare(const CurvatureInputs& in) = 0;
 
-    double aa(int idx) const { return h_aa_[idx]; }
-    double ca(int idx) const { return h_ca_[idx]; }
-    double cv(int idx) const { return h_cv_[idx]; }
-    double av(int idx) const { return h_av_[idx]; }
+    double h(Block b, int idx) const {
+        switch (b) {
+            case Block::AA: return h_aa_[idx];
+            case Block::CA: return h_ca_[idx];
+            case Block::CV: return h_cv_[idx];
+            default:        return h_av_[idx];
+        }
+    }
 
    protected:
     std::vector<double> h_aa_, h_ca_, h_cv_, h_av_;
@@ -83,14 +132,14 @@ class CurvatureProvider {
 class Composite1eProvider final : public CurvatureProvider {
    public:
     void prepare(const CurvatureInputs& in) override {
-        const int n_act = in.n_act;
-        const int Ncore = in.Ncore;
-        const int nmo = in.nmo;
-        const int first_virt = in.first_virt;
-        const int n_virt = in.n_virt;
+        const int n_act = in.rs->n_act;
+        const int Ncore = in.rs->Ncore;
+        const int nmo = in.rs->nmo;
+        const int first_virt = in.rs->first_virt;
+        const int n_virt = in.rs->n_virt;
         const auto& C_L = *in.C_L;
         const auto& sa_cassette = *in.sa_cassette;
-        const auto& active_mo_indices = *in.active_mo_indices;
+        const auto& active_mo_indices = in.rs->active;
 
         h_aa_.assign(n_act * (n_act - 1) / 2, 0.0);
         h_ca_.assign(Ncore * n_act, 0.0);
@@ -216,6 +265,52 @@ class DenominatorPolicy {
 /// Newton step for one rotation.
 inline double raw_step(double A, double denom) { return A / denom; }
 
+/// One rotation of the Newton model: A = rotation_force, h curvature, B = assemble_B, x = raw_step(A, denom(B)).
+struct RotationStep {
+    double A, h, B, denom, x;
+    bool clamped;  ///< denom = -B_floor
+};
+
+/// Newton model of one iterate over a RotationSpace: Composite1eProvider curvature, gamma corrections
+/// (empty = none), DenominatorPolicy of the config.
+class RotationNewton {
+   public:
+    RotationNewton(const RotationSpace& rs, double* const* F_gen,
+                   const std::vector<std::vector<double>>& F_MO_diag_a_L,
+                   const std::vector<std::vector<double>>& F_MO_diag_b_L,
+                   const std::vector<double>& C_L, const studio::Cassette& sa_cassette,
+                   const std::vector<double>& gamma_aa, const std::vector<double>& gamma_ca,
+                   const DiisConfig& cfg)
+        : F_gen_(F_gen), denom_policy_(cfg) {
+        CurvatureInputs cin;
+        cin.F_MO_diag_a_L = &F_MO_diag_a_L;
+        cin.F_MO_diag_b_L = &F_MO_diag_b_L;
+        cin.C_L = &C_L;
+        cin.sa_cassette = &sa_cassette;
+        cin.rs = &rs;
+        curvature_.prepare(cin);
+        corr_.gamma_aa = &gamma_aa;
+        corr_.gamma_ca = &gamma_ca;
+    }
+
+    RotationStep step(Block b, int idx, int p, int q) const {
+        RotationStep s;
+        s.A = rotation_force(b, F_gen_, p, q);
+        s.h = curvature_.h(b, idx);
+        s.B = assemble_B(b, idx, s.h, corr_);
+        s.denom = denom_policy_.shape(s.B);
+        s.clamped = denom_policy_.clamped(s.B);
+        s.x = raw_step(s.A, s.denom);
+        return s;
+    }
+
+   private:
+    double* const* F_gen_;
+    Composite1eProvider curvature_;
+    BAssemblyInputs corr_;
+    DenominatorPolicy denom_policy_;
+};
+
 /// Per-block Frobenius norms of the orbital gradient.
 struct GradientBlocks {
     double aa = 0.0;
@@ -229,40 +324,23 @@ struct GradientBlocks {
 inline double orbital_gradient_norm(double* const* Fg, const std::vector<int>& active_mo_indices,
                                     int Ncore, int nmo, const std::vector<char>& frozen,
                                     GradientBlocks* blocks) {
-    const int n_act = static_cast<int>(active_mo_indices.size());
-    const int first_virt = active_mo_indices.back() + 1;
+    const RotationSpace rs(active_mo_indices, Ncore, nmo);
+    const int n_frozen = static_cast<int>(frozen.size());
     double norm_sq = 0.0;
-    double aa_sq = 0.0, ca_sq = 0.0, cv_sq = 0.0, av_sq = 0.0;
-
-    int rot_idx = 0;
-    for (int i = 0; i < n_act; ++i)
-        for (int j = i + 1; j < n_act; ++j) {
-            const bool is_frozen = rot_idx < static_cast<int>(frozen.size()) && frozen[rot_idx] != 0;
-            ++rot_idx;
-            if (is_frozen) continue;
-            const int ai = active_mo_indices[i], aj = active_mo_indices[j];
-            const double g = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
+    auto block_sq = [&](Block b) {
+        double sq = 0.0;
+        rs.for_each(b, [&](int idx, int p, int q) {
+            if (b == Block::AA && idx < n_frozen && frozen[idx] != 0) return;
+            const double g = 2.0 * rotation_force(b, Fg, p, q);
             norm_sq += g * g;
-            aa_sq += g * g;
-        }
-    for (int c = 0; c < Ncore; ++c)
-        for (int ai : active_mo_indices) {
-            const double g = -2.0 * (Fg[c][ai] - Fg[ai][c]);
-            norm_sq += g * g;
-            ca_sq += g * g;
-        }
-    for (int c = 0; c < Ncore; ++c)
-        for (int v = first_virt; v < nmo; ++v) {
-            const double g = -2.0 * Fg[c][v];
-            norm_sq += g * g;
-            cv_sq += g * g;
-        }
-    for (int ai : active_mo_indices)
-        for (int v = first_virt; v < nmo; ++v) {
-            const double g = -2.0 * Fg[ai][v];
-            norm_sq += g * g;
-            av_sq += g * g;
-        }
+            sq += g * g;
+        });
+        return sq;
+    };
+    const double aa_sq = block_sq(Block::AA);
+    const double ca_sq = block_sq(Block::CA);
+    const double cv_sq = block_sq(Block::CV);
+    const double av_sq = block_sq(Block::AV);
     if (blocks) {
         blocks->aa = std::sqrt(aa_sq);
         blocks->ca = std::sqrt(ca_sq);

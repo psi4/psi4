@@ -226,6 +226,29 @@ inline void lapack_diagonalize(const double* A, int n,
     }
 }
 
+/// s = -sum_i gt[i] / (lambda[i] - mu) V[:, i], gt = V^T g, V row-major eigenvectors from lapack_diagonalize.
+inline void eigen_shifted_step(const std::vector<double>& gt, const std::vector<double>& lambda,
+                               const std::vector<double>& V, int N, double mu, double* step) {
+    std::vector<double> coeff(N);
+    for (int i = 0; i < N; ++i) coeff[i] = -gt[i] / (lambda[i] - mu);
+    // s = V coeff (transa='N': eigenvector i is column i of row-major V).
+    C_DGEMV('N', N, N, 1.0, const_cast<double*>(V.data()), N, coeff.data(), 1, 0.0, step, 1);
+}
+
+/// M[j][i] = sign M[i][j] for i < j < n (sign = 1 symmetric, -1 skew), in 64 x 64 tiles so the
+/// transposed writes stay inside one tile's cache lines.
+inline void mirror_upper_to_lower(double** M, int n, double sign = 1.0) {
+    constexpr int kTile = 64;
+    for (int i0 = 0; i0 < n; i0 += kTile) {
+        const int i1 = std::min(i0 + kTile, n);
+        for (int j0 = i0; j0 < n; j0 += kTile) {
+            const int j1 = std::min(j0 + kTile, n);
+            for (int i = i0; i < i1; ++i)
+                for (int j = std::max(j0, i + 1); j < j1; ++j) M[j][i] = sign * M[i][j];
+        }
+    }
+}
+
 /// DIIS min c^T G c, 1^T c = 1, from the bordered system [[0, -1^T], [-1, G]] [l; c] = [-1; 0] (C_DGESV);
 /// m >= 2; false, c = 0 if singular (Pulay, P. Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556).
 inline bool diis_bordered_coefficients(const double* G, int m,

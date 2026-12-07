@@ -139,12 +139,9 @@ void GvbDiisDriver::reset_to_activation(GvbFockContext& ctx) {
     outcome_guard_.arm();
 
     if (diis_formulation_ == DIISFormulation::ORBITAL) {
-        int nmo_act = ctx.Ca->colspi()[0];
-        int n_act = static_cast<int>(ctx.active.size());
-        int first_virt = (n_act > 0) ? ctx.active.back() + 1 : ctx.Ncore;
-        int n_virt = nmo_act - first_virt;
+        const RotationSpace rs(ctx.active, ctx.Ncore, ctx.Ca->colspi()[0]);
         orb_adapter_.reset();
-        orbital_diis_cum_kappa_.assign(reks::OrbAdapter::n_nonred(ctx.Ncore, n_act, n_virt), 0.0);
+        orbital_diis_cum_kappa_.assign(reks::OrbAdapter::n_nonred(rs.Ncore, rs.n_act, rs.n_virt), 0.0);
         // Anchor: Ca_ref = Ca, cum_kappa = 0.
         reks::StepContext anchor_ctx;
         anchor_ctx.Ca = &ctx.Ca;

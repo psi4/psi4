@@ -33,6 +33,7 @@
 #include "reks_cassette.h"
 #include "reks_diis_config.h"
 #include "reks_diis_core.h"
+#include "reks_diis_step.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
@@ -48,44 +49,25 @@ namespace reks {
 /// DIIS on kappa = [core-act c n_act + k | core-virt c n_virt + v' | act-virt k n_virt + v' | act-act i < j], C exp(K);
 /// v' = v - first_virt; e_pq = (F_gen[q][p] - F_gen[p][q]) / -max(|-H_pq/2 + gamma_pq|, B_floor), gamma for aa, ca.
 /// Ionova, I. V.; Carter, E. A. J. Chem. Phys. 1995, 102, 1251. Sethio, D. et al. J. Phys. Chem. A 2024, 128, 2472.
-class OrbitalDIISEngine {
+class OrbitalDIISEngine : public PayloadDiis<std::vector<double>> {
    public:
     OrbitalDIISEngine() : OrbitalDIISEngine(DiisConfig{}) {}
-    explicit OrbitalDIISEngine(DiisConfig cfg)
-        : config_(cfg),
-          core_(cfg.max_vectors),
-          chain_(assemble_conditioning_chain(cfg)) {}
+    explicit OrbitalDIISEngine(DiisConfig cfg) : PayloadDiis(cfg) {}
 
     static int n_nonred(int Ncore, int n_act, int n_virt) {
         return Ncore * n_act + Ncore * n_virt + n_act * n_virt + n_act * (n_act - 1) / 2;
     }
 
-    /// Start index of block b in the packed kappa vector.
-    static int offset_block(int b, int Ncore, int n_act, int n_virt) {
-        int o0 = 0;
-        int o1 = o0 + Ncore * n_act;
-        int o2 = o1 + Ncore * n_virt;
-        int o3 = o2 + n_act * n_virt;
-        switch (b) {
-            case 0: return o0;
-            case 1: return o1;
-            case 2: return o2;
-            case 3: return o3;
-            default: return -1;
-        }
-    }
+    /// Block order of the packed kappa vector.
+    static constexpr Block kKappaBlocks[4] = {Block::CA, Block::CV, Block::AV, Block::AA};
 
-    /// K[q][p] = -K[p][q] over the strict upper triangle; tiled traversal keeps the
-    /// transposed write within one tile's cache lines.
-    static void mirror_skew_lower(double** K, int n) {
-        constexpr int kTile = 64;
-        for (int i0 = 0; i0 < n; i0 += kTile) {
-            const int i1 = std::min(i0 + kTile, n);
-            for (int j0 = i0; j0 < n; j0 += kTile) {
-                const int j1 = std::min(j0 + kTile, n);
-                for (int i = i0; i < i1; ++i)
-                    for (int j = std::max(j0, i + 1); j < j1; ++j) K[j][i] = -K[i][j];
-            }
+    /// Start index of block b in the packed kappa vector.
+    static int kappa_offset(Block b, const RotationSpace& rs) {
+        switch (b) {
+            case Block::CA: return 0;
+            case Block::CV: return rs.Ncore * rs.n_act;
+            case Block::AV: return rs.Ncore * (rs.n_act + rs.n_virt);
+            default:        return rs.Ncore * (rs.n_act + rs.n_virt) + rs.n_act * rs.n_virt;
         }
     }
 
@@ -93,50 +75,14 @@ class OrbitalDIISEngine {
     /// Inverse of the packing produced by compute_newton_rotation().
     static void unpack_kappa_to_K(const std::vector<double>& kappa,
                                   SharedMatrix K_out,
-                                  const std::vector<int>& active_mo_indices,
-                                  int Ncore, int nmo) {
+                                  const RotationSpace& rs) {
         K_out->zero();
         double** K = K_out->pointer(0);
-        const int n_act = static_cast<int>(active_mo_indices.size());
-        const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
-        const int n_virt = nmo - first_virt;
-
-        const int o0 = offset_block(0, Ncore, n_act, n_virt);
-        const int o1 = offset_block(1, Ncore, n_act, n_virt);
-        const int o2 = offset_block(2, Ncore, n_act, n_virt);
-        const int o3 = offset_block(3, Ncore, n_act, n_virt);
-
-        // block 0: core-active. Pair (c, ai) with c<ai by construction.
-        for (int c = 0; c < Ncore; ++c) {
-            for (int k = 0; k < n_act; ++k) {
-                K[c][active_mo_indices[k]] = kappa[o0 + c * n_act + k];
-            }
+        for (Block b : kKappaBlocks) {
+            const int o = kappa_offset(b, rs);
+            rs.for_each(b, [&](int idx, int p, int q) { K[p][q] = kappa[o + idx]; });
         }
-
-        // block 1: core-virt
-        for (int c = 0; c < Ncore; ++c) {
-            for (int v = first_virt; v < nmo; ++v)
-                K[c][v] = kappa[o1 + c * n_virt + (v - first_virt)];
-        }
-
-        // block 2: active-virt
-        for (int k = 0; k < n_act; ++k) {
-            int ai = active_mo_indices[k];
-            for (int v = first_virt; v < nmo; ++v)
-                K[ai][v] = kappa[o2 + k * n_virt + (v - first_virt)];
-        }
-
-        // block 3: active-active i<j pairs
-        int idx = 0;
-        for (int i = 0; i < n_act; ++i) {
-            int ai = active_mo_indices[i];
-            for (int j = i + 1; j < n_act; ++j) {
-                K[ai][active_mo_indices[j]] = kappa[o3 + idx];
-                ++idx;
-            }
-        }
-
-        mirror_skew_lower(K, first_virt);
+        mirror_upper_to_lower(K, rs.first_virt, -1.0);
     }
 
     /// Newton rotation e_pq in the kappa layout, H_diag from the per-L MO Fock diagonals and SA weights.
@@ -152,130 +98,40 @@ class OrbitalDIISEngine {
         const std::vector<double>& gamma_ca = {},
         int iteration = -1) const {
 
-        const int n_act = static_cast<int>(active_mo_indices.size());
-        const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
-        const int n_virt = nmo - first_virt;
+        const RotationSpace rs(active_mo_indices, Ncore, nmo);
+        const int n_act = rs.n_act;
+        const int n_virt = rs.n_virt;
+        std::vector<double> kappa(n_nonred(Ncore, n_act, n_virt), 0.0);
 
-        const int n_total = n_nonred(Ncore, n_act, n_virt);
-        std::vector<double> kappa(n_total, 0.0);
-
-        double** Fgen = F_gen->pointer(0);
-
-        Composite1eProvider curvature;
-        {
-            CurvatureInputs cin;
-            cin.F_MO_diag_a_L = &F_MO_diag_a_L;
-            cin.F_MO_diag_b_L = &F_MO_diag_b_L;
-            cin.C_L = &C_L;
-            cin.sa_cassette = &sa_cassette;
-            cin.active_mo_indices = &active_mo_indices;
-            cin.Ncore = Ncore;
-            cin.nmo = nmo;
-            cin.n_act = n_act;
-            cin.first_virt = first_virt;
-            cin.n_virt = n_virt;
-            curvature.prepare(cin);
-        }
-
-        BAssemblyInputs corr;
-        corr.gamma_aa = &gamma_aa;
-        corr.gamma_ca = &gamma_ca;
-
-        const DenominatorPolicy denom_policy(config_);
+        const RotationNewton newton(rs, F_gen->pointer(0), F_MO_diag_a_L, F_MO_diag_b_L, C_L, sa_cassette,
+                                    gamma_aa, gamma_ca, config_);
         const bool sat = config_.two_level_saturation;
-
-        // x = A / denom, saturated as the 2-level angle 0.5 atan(2x) (= x - 4x^3/3 small, +-pi/4 large).
-        auto step_value = [&](double A, double B_total) -> double {
-            const double denom = denom_policy.shape(B_total);
-            double raw = raw_step(A, denom);
-            return sat ? 0.5 * std::atan(2.0 * raw) : raw;
-        };
 
         if (report::reports(5)) {
             outfile->Printf("  [Kappa-DBG] iter=%d per-rotation Newton steps:\n", iteration);
             outfile->Printf("  %-4s %5s %5s  %12s  %12s  %12s  %12s  %12s  %12s  %s\n", "blk", "p",
                             "q", "A", "B_1e", "gamma", "B_total", "denom", "kappa", "sat?");
         }
-        auto dbg_row = [&](const char* blk, int p, int q, double A, double H, double B_total,
-                           double kap) {
-            if (!report::reports(5)) return;
-            const double B_1e = -H / 2.0;
-            const double denom = denom_policy.shape(B_total);
-            outfile->Printf("  %-4s %5d %5d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
-                            blk, p, q, A, B_1e, B_total - B_1e, B_total, denom, kap,
-                            (sat && std::abs(kap) < std::abs(raw_step(A, denom))) ? "YES" : "no");
-        };
-
-        // Block 0: core-active
-        const int o0 = offset_block(0, Ncore, n_act, n_virt);
-
-        for (int c = 0; c < Ncore; ++c) {
-            for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices[k];
-                int idx = c * n_act + k;
-                double A = Fgen[a][c] - Fgen[c][a];
-                double B_total = assemble_B(Block::CA, idx, curvature.ca(idx), corr);
-                kappa[o0 + idx] = step_value(A, B_total);
-                dbg_row("ca", c, a, A, curvature.ca(idx), B_total, kappa[o0 + idx]);
-            }
-        }
-
-        // Blocks 1 and 2: core-virt and active-virt
-        const int o1 = offset_block(1, Ncore, n_act, n_virt);
-        const int o2 = offset_block(2, Ncore, n_act, n_virt);
-
-        // Block 1: core-virt
-        {
-            int idx = 0;
-            for (int c = 0; c < Ncore; ++c) {
-                for (int v = first_virt; v < nmo; ++v) {
-                    // F_gen[v][c] = 0 (virtual rows zero) -> A = -F_gen[c][v]
-                    double A = -Fgen[c][v];
-                    double B_total = assemble_B(Block::CV, idx, curvature.cv(idx), corr);
-                    kappa[o1 + idx] = step_value(A, B_total);
-                    dbg_row("cv", c, v, A, curvature.cv(idx), B_total, kappa[o1 + idx]);
-                    ++idx;
+        for (Block b : kKappaBlocks) {
+            const int o = kappa_offset(b, rs);
+            const char* blk = b == Block::CA ? "ca" : b == Block::CV ? "cv" : b == Block::AV ? "av" : "aa";
+            rs.for_each(b, [&](int idx, int p, int q) {
+                const RotationStep s = newton.step(b, idx, p, q);
+                // x saturated as the 2-level angle 0.5 atan(2x) (= x - 4x^3/3 small, +-pi/4 large).
+                const double kap = sat ? 0.5 * std::atan(2.0 * s.x) : s.x;
+                kappa[o + idx] = kap;
+                if (report::reports(5)) {
+                    const double B_1e = -s.h / 2.0;
+                    outfile->Printf("  %-4s %5d %5d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
+                                    blk, p, q, s.A, B_1e, s.B - B_1e, s.B, s.denom, kap,
+                                    (sat && std::abs(kap) < std::abs(s.x)) ? "YES" : "no");
                 }
-            }
-        }
-
-        // Block 2: active-virt
-        {
-            int idx = 0;
-            for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices[k];
-                for (int v = first_virt; v < nmo; ++v) {
-                    // F_gen[v][a] = 0 (virtual rows zero) -> A = -F_gen[a][v]
-                    double A = -Fgen[a][v];
-                    double B_total = assemble_B(Block::AV, idx, curvature.av(idx), corr);
-                    kappa[o2 + idx] = step_value(A, B_total);
-                    dbg_row("av", a, v, A, curvature.av(idx), B_total, kappa[o2 + idx]);
-                    ++idx;
-                }
-            }
-        }
-
-        // Block 3: active-active i<j
-        const int o3 = offset_block(3, Ncore, n_act, n_virt);
-        const int n_rot_aa = n_act * (n_act - 1) / 2;
-
-        {
-            int idx = 0;
-            for (int i = 0; i < n_act; ++i) {
-                for (int j = i + 1; j < n_act; ++j) {
-                    int ai = active_mo_indices[i];
-                    int aj = active_mo_indices[j];
-                    double A = Fgen[aj][ai] - Fgen[ai][aj];
-                    double B_total = assemble_B(Block::AA, idx, curvature.aa(idx), corr);
-                    kappa[o3 + idx] = step_value(A, B_total);
-                    dbg_row("aa", ai, aj, A, curvature.aa(idx), B_total, kappa[o3 + idx]);
-                    ++idx;
-                }
-            }
+            });
         }
 
         if (report::reports(4)) {
-            auto block_norm = [&](int off, int len) {
+            auto block_norm = [&](Block b, int len) {
+                const int off = kappa_offset(b, rs);
                 double s = 0.0;
                 for (int i = 0; i < len; ++i) s += kappa[off + i] * kappa[off + i];
                 return std::sqrt(s);
@@ -283,45 +139,28 @@ class OrbitalDIISEngine {
             outfile->Printf(
                 "  [ORB-DIIS] iter=%d kappa-newton block norms: ca=%.3e cv=%.3e av=%.3e aa=%.3e\n",
                 iteration,
-                block_norm(o0, Ncore * n_act),
-                block_norm(o1, Ncore * n_virt),
-                block_norm(o2, n_act * n_virt),
-                block_norm(o3, n_rot_aa));
+                block_norm(Block::CA, Ncore * n_act),
+                block_norm(Block::CV, Ncore * n_virt),
+                block_norm(Block::AV, n_act * n_virt),
+                block_norm(Block::AA, n_act * (n_act - 1) / 2));
         }
 
         return kappa;
     }
 
-    /// cum_kappa = total rotation from the frame anchor Ca_ref; error = Newton step at this
-    /// iterate. Mirrors the core store, keeping cum_kappa_ keyed by core slot.
-    void store(std::vector<double> cum_kappa, std::vector<double> error) {
-        DiisCore::StoreResult sr = core_.store(std::move(error));
-        if (sr.wrote == static_cast<int>(cum_kappa_.size()))
-            cum_kappa_.push_back(std::move(cum_kappa));
-        else
-            cum_kappa_[sr.wrote] = std::move(cum_kappa);
-    }
-
-    /// Removes the entry written by the last store(); no-op if no store is tracked.
-    void drop_newest() {
-        int dropped = core_.drop_newest();
-        if (dropped >= 0 && dropped < static_cast<int>(cum_kappa_.size()))
-            cum_kappa_.erase(cum_kappa_.begin() + dropped);
-    }
-
+    /// Payload: cum_kappa = total rotation from the frame anchor Ca_ref; error = Newton step at this iterate.
     /// kappa^opt = sum_i c_i cum_kappa_i (pruned slots c_i = 0); empty when the core does not extrapolate.
     std::vector<double> extrapolate() {
-        auto combine = [this](const std::vector<double>& c) -> std::vector<double> {
-            const int n = core_.count();
-            const int kappa_size = static_cast<int>(cum_kappa_[0].size());
-            std::vector<double> kappa_opt(kappa_size, 0.0);
-            for (int i = 0; i < n; ++i) {
-                if (c[i] == 0.0) continue;
-                C_DAXPY(kappa_size, c[i], cum_kappa_[i].data(), 1, kappa_opt.data(), 1);
-            }
-            return kappa_opt;
-        };
-        return core_.extrapolate(chain_, combine);
+        return extrapolate_payload(
+            [](const std::vector<std::vector<double>>& cum_kappa, const std::vector<double>& c) {
+                const int kappa_size = static_cast<int>(cum_kappa[0].size());
+                std::vector<double> kappa_opt(kappa_size, 0.0);
+                for (size_t i = 0; i < c.size(); ++i) {
+                    if (c[i] == 0.0) continue;
+                    C_DAXPY(kappa_size, c[i], cum_kappa[i].data(), 1, kappa_opt.data(), 1);
+                }
+                return kappa_opt;
+            });
     }
 
     /// Rescales kappa_opt uniformly to max_i |kappa_opt[i]| <= max_step_kappa; true if the
@@ -343,12 +182,12 @@ class OrbitalDIISEngine {
                         const std::vector<double>& kappa,
                         const std::vector<int>& active_mo_indices,
                         int Ncore, int nmo) const {
-        const int n_act = static_cast<int>(active_mo_indices.size());
-        const int no = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;  // first_virt
-        const int nv = nmo - no;
+        const RotationSpace rs(active_mo_indices, Ncore, nmo);
+        const int no = rs.first_virt;
+        const int nv = rs.n_virt;
 
         auto K = std::make_shared<Matrix>("K_cum (orbital DIIS)", no, nmo);
-        unpack_kappa_to_K(kappa, K, active_mo_indices, Ncore, nmo);
+        unpack_kappa_to_K(kappa, K, rs);
         double** Kp = K->pointer(0);
 
         // Qb = basis of range(B^T), B = K[0:no, no:nmo], by pivoted QR (rank m at relative |R_kk| tolerance);
@@ -421,23 +260,6 @@ class OrbitalDIISEngine {
         C_DGEMM('N', 'N', nso, nmo, r, 1.0, W.data(), r, M.data(), nmo, 1.0,
                 Ca_out->pointer(0)[0], nmo);
     }
-
-    void reset() {
-        core_.reset();
-        cum_kappa_.clear();
-    }
-
-    int count() const { return core_.count(); }
-    double last_max_error() const { return core_.last_max_error(); }
-    double last_c_norm_sq() const { return core_.last_c_norm_sq(); }
-
-    std::vector<double> last_coefficients() const { return core_.last_coefficients(); }
-
-   private:
-    DiisConfig config_;
-    DiisCore core_;
-    ConditioningChain chain_;
-    std::vector<std::vector<double>> cum_kappa_;  ///< cumulative-kappa payload, keyed by core slot
 };
 
 }  // namespace reks

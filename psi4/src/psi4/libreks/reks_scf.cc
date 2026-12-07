@@ -849,16 +849,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                 F[i][j] += 0.5 * Facc[i][j];
     }
 
-    // Symmetrize F (lower triangle from upper) in kTile x kTile blocks.
-    constexpr int kTile = 64;
-    for (int i0 = 0; i0 < N; i0 += kTile) {
-        const int i1 = std::min(i0 + kTile, N);
-        for (int j0 = i0; j0 < N; j0 += kTile) {
-            const int j1 = std::min(j0 + kTile, N);
-            for (int i = i0; i < i1; ++i)
-                for (int j = std::max(j0, i + 1); j < j1; ++j) F[j][i] = F[i][j];
-        }
-    }
+    mirror_upper_to_lower(F, N);
 }
 
 void compute_gamma_vectors(int                        Ncore,

@@ -28,6 +28,7 @@
 
 #include "reks_trah.h"
 
+#include "reks_diis_step.h"
 #include "reks_fon_derivs.h"
 #include "reks_math.h"
 #include "reks_objectives.h"
@@ -74,16 +75,9 @@ std::vector<double> extract_orbital_gradient(SharedMatrix F_gen,
     int n_rot = n_act * (n_act - 1) / 2;
     std::vector<double> g_orb(n_rot);
     double** Fg = F_gen->pointer(0);
-
-    int idx = 0;
-    for (int i = 0; i < n_act; ++i) {
-        for (int j = i + 1; j < n_act; ++j) {
-            int ai = active[i];
-            int aj = active[j];
-            g_orb[idx] = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
-            ++idx;
-        }
-    }
+    for_each_active_pair(active, [&](int idx, int ai, int aj) {
+        g_orb[idx] = 2.0 * rotation_force(Block::AA, Fg, ai, aj);
+    });
     return g_orb;
 }
 

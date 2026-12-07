@@ -338,6 +338,57 @@ class DiisCore {
     mutable std::vector<double> fcol_scratch_;
 };
 
+/// DiisCore with a payload ring keyed by the core slot; extrapolate_payload(combine) calls
+/// combine(payloads, c) with the slot-indexed coefficients c.
+template <class Payload>
+class PayloadDiis {
+   public:
+    explicit PayloadDiis(const DiisConfig& cfg)
+        : config_(cfg), core_(cfg.max_vectors), chain_(assemble_conditioning_chain(cfg)) {}
+
+    /// Store the payload and its error in the slot the core ring wrote.
+    void store(Payload payload, std::vector<double> error) {
+        DiisCore::StoreResult sr = core_.store(std::move(error));
+        if (sr.wrote == static_cast<int>(payload_.size()))
+            payload_.push_back(std::move(payload));
+        else
+            payload_[sr.wrote] = std::move(payload);
+    }
+
+    /// Removes the entry written by the last store(); no-op if no store is tracked.
+    void drop_newest() {
+        int dropped = core_.drop_newest();
+        if (dropped >= 0 && dropped < static_cast<int>(payload_.size()))
+            payload_.erase(payload_.begin() + dropped);
+    }
+
+    /// Clear DIIS history and the payload ring.
+    void reset() {
+        core_.reset();
+        payload_.clear();
+    }
+
+    int count() const { return core_.count(); }
+    double last_max_error() const { return core_.last_max_error(); }
+    double last_c_norm_sq() const { return core_.last_c_norm_sq(); }
+
+    /// DIIS coefficients c_i from the last extrapolate() call, slot-indexed.
+    std::vector<double> last_coefficients() const { return core_.last_coefficients(); }
+
+   protected:
+    template <class CombineFn>
+    auto extrapolate_payload(CombineFn&& combine) {
+        return core_.extrapolate(chain_, [&](const std::vector<double>& c) { return combine(payload_, c); });
+    }
+
+    DiisConfig config_;
+
+   private:
+    DiisCore core_;
+    ConditioningChain chain_;
+    std::vector<Payload> payload_;
+};
+
 }  // namespace reks
 }  // namespace psi
 

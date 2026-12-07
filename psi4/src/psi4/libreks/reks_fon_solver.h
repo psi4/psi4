@@ -31,7 +31,6 @@
 
 #include "reks_report_level.h"
 #include "reks_math.h"
-#include "psi4/libpsi4util/exception.h"
 #include "psi4/libqt/qt.h"
 
 #include <functional>
@@ -39,7 +38,6 @@
 #include <algorithm>
 #include <limits>
 #include <vector>
-#include <string>
 
 namespace psi {
 namespace reks {
@@ -259,8 +257,8 @@ private:
         double actual_step_norm;
     };
 
-    /// Regularized Newton dx = -H_reg^{-1} g via DSYEV; eigenvalues clamped to
-    /// min_eigenvalue. Scalar fast path for N=1. Throws if DSYEV fails.
+    /// Regularized Newton dx = -H_reg^{-1} g; eigenvalues clamped to min_eigenvalue. Scalar fast
+    /// path for N=1.
     std::vector<double> compute_newton_step(
         const std::vector<double>& grad,
         const std::vector<double>& hess,
@@ -273,7 +271,7 @@ private:
         }
 
         std::vector<double> V, w;
-        eigh_hessian(hess, V, w);
+        lapack_diagonalize(hess.data(), ndim_, w, V);
 
         for (int i = 0; i < ndim_; ++i) {
             if (w[i] < min_eigenvalue) w[i] = min_eigenvalue;
@@ -283,14 +281,13 @@ private:
     }
 
     /// Raw Newton dx = -H^{-1} g; dx = -fallback_fraction*g if some |w_i| < hess_threshold.
-    /// Throws if DSYEV fails.
     std::vector<double> compute_raw_nr_step(
         const std::vector<double>& grad,
         const std::vector<double>& hess,
         const MicroSolverConfig& cfg) const {
 
         std::vector<double> V, w;
-        eigh_hessian(hess, V, w);
+        lapack_diagonalize(hess.data(), ndim_, w, V);
 
         for (int i = 0; i < ndim_; ++i) {
             if (std::abs(w[i]) < cfg.hess_threshold) {
@@ -303,38 +300,15 @@ private:
         return eigen_inverse_step(V, w, grad);
     }
 
-    /// H = V diag(w) V^T via C_DSYEV; V column-major, column i = eigenvector i. Throws if DSYEV fails.
-    void eigh_hessian(const std::vector<double>& hess,
-                      std::vector<double>& V,
-                      std::vector<double>& w) const {
-        V.assign(hess.begin(), hess.begin() + ndim_ * ndim_);
-        w.assign(ndim_, 0.0);
-        int lwork = std::max(3 * ndim_ - 1, 1);
-        std::vector<double> work(lwork);
-        int info = C_DSYEV('V', 'L', ndim_, V.data(), ndim_, w.data(), work.data(), lwork);
-        if (info != 0)
-            throw PSIEXCEPTION("reks::FONMicroSolver: C_DSYEV of the FON Hessian failed, info=" +
-                               std::to_string(info));
-    }
-
-    /// dx = V diag(-1/w) V^T g: g_e = V^T g, dx_e = -g_e/w, dx = V dx_e.
+    /// dx = -V diag(1/w) V^T g, V row-major eigenvectors from lapack_diagonalize.
     std::vector<double> eigen_inverse_step(const std::vector<double>& V,
                                            const std::vector<double>& w,
                                            const std::vector<double>& grad) const {
         std::vector<double> g_e(ndim_, 0.0);
-        for (int i = 0; i < ndim_; ++i)
-            for (int j = 0; j < ndim_; ++j)
-                g_e[i] += V[j + i * ndim_] * grad[j];
-
-        std::vector<double> dx_e(ndim_);
-        for (int i = 0; i < ndim_; ++i)
-            dx_e[i] = -g_e[i] / w[i];
-
-        std::vector<double> dx(ndim_, 0.0);
-        for (int i = 0; i < ndim_; ++i)
-            for (int j = 0; j < ndim_; ++j)
-                dx[i] += V[i + j * ndim_] * dx_e[j];
-
+        C_DGEMV('T', ndim_, ndim_, 1.0, const_cast<double*>(V.data()), ndim_,
+                const_cast<double*>(grad.data()), 1, 0.0, g_e.data(), 1);
+        std::vector<double> dx(ndim_);
+        eigen_shifted_step(g_e, w, V, ndim_, 0.0, dx.data());
         return dx;
     }
 
