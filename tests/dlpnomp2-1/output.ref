@@ -747,7 +747,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/PAO integrals in sparse format.
-    Required memory: 0.000 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.000 [GiB] (0.00 % reduction from dense format)
 
   ==> Transforming 3-Index Integrals to LMO/PAO basis <==
 
@@ -1123,7 +1123,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/PAO integrals in sparse format.
-    Required memory: 0.000 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.000 [GiB] (0.00 % reduction from dense format)
 
   ==> Transforming 3-Index Integrals to LMO/PAO basis <==
 

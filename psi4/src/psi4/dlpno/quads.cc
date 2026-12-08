@@ -1022,13 +1022,10 @@ void DLPNOCCSDT_Q::estimate_memory() {
         return std::make_tuple(resident_memory, build_peak, iteration_peak);
     };
 
-    const double DOUBLES_TO_GB = 1.0e-9 * sizeof(double);
-    const double BYTES_TO_GB = 1.0e-9;
-
     auto print_estimate = [&](const char* title) {
         const auto [resident_memory, build_peak, iteration_peak] = memory_peaks();
         auto print_memory_line = [&](const std::string& label, size_t words) {
-            outfile->Printf("    %-48s : %8.3f [GB]\n", label.c_str(), words * DOUBLES_TO_GB);
+            outfile->Printf("    %-48s : %8.3f [GiB]\n", label.c_str(), words * DOUBLES_TO_GIB);
         };
 
         outfile->Printf("\n  ==> %s <==\n\n", title);
@@ -1051,7 +1048,7 @@ void DLPNOCCSDT_Q::estimate_memory() {
         print_memory_line("Estimated resident memory", resident_memory);
         print_memory_line("Estimated Gamma/(Q0) build peak", build_peak);
         print_memory_line("Estimated iterative-(Q) peak", iteration_peak);
-        outfile->Printf("    %-48s : %8.3f [GB]\n\n", "Total memory given", memory_ * BYTES_TO_GB);
+        outfile->Printf("    %-48s : %8.3f [GiB]\n\n", "Total memory given", memory_ * BYTES_TO_GIB);
     };
 
     print_estimate("DLPNO-CCSDT(Q) Memory Requirements");
@@ -2977,12 +2974,10 @@ void DLPNOCCSDTQ::estimate_memory() {
         return peaks;
     };
 
-    const double DOUBLES_TO_GB = 1.0e-9 * sizeof(double);
-    const double BYTES_TO_GB = 1.0e-9;
     auto print_estimate = [&](const char* title) {
         const auto peaks = memory_peaks();
         auto print_memory_line = [&](const std::string& label, size_t words) {
-            outfile->Printf("    %-52s : %8.3f [GB]\n", label.c_str(), words * DOUBLES_TO_GB);
+            outfile->Printf("    %-52s : %8.3f [GiB]\n", label.c_str(), words * DOUBLES_TO_GIB);
         };
 
         outfile->Printf("\n  ==> %s <==\n\n", title);
@@ -3035,7 +3030,7 @@ void DLPNOCCSDTQ::estimate_memory() {
         print_memory_line("Estimated DIIS peak", peaks.diis);
         print_memory_line("Estimated iteration peak", peaks.iteration);
         print_memory_line("Estimated DLPNO-CCSDTQ peak", peaks.overall_peak_words());
-        outfile->Printf("    %-52s : %8.3f [GB]\n\n", "Total memory given", memory_ * BYTES_TO_GB);
+        outfile->Printf("    %-52s : %8.3f [GiB]\n\n", "Total memory given", memory_ * BYTES_TO_GIB);
     };
 
     print_estimate("DLPNO-CCSDTQ Memory Requirements");

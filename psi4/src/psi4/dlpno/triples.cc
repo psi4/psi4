@@ -568,18 +568,14 @@ void DLPNOCCSD_T::estimate_memory() {
 
     size_t total_memory = qij_memory_ + qia_memory_ + qab_memory_ + W3_memory + V3_memory + T3_memory;
 
-    // 1 GB = 1000^3 = 10^9 Bytes
-    const double DOUBLES_TO_GB = pow(10.0, -9) * sizeof(double);
-    const double WORDS_TO_GB = pow(10.0, -9);
-
-    outfile->Printf("    (q | i j) integrals    : %.3f [GB]\n", qij_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (q | i a) integrals    : %.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (q | a b) integrals    : %.3f [GB]\n", qab_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    W_{ijk}^{abc}          : %.3f [GB]\n", W3_memory * DOUBLES_TO_GB);
-    outfile->Printf("    V_{ijk}^{abc}          : %.3f [GB]\n", V3_memory * DOUBLES_TO_GB);
-    outfile->Printf("    T_{ijk}^{abc}          : %.3f [GB]\n", T3_memory * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Required  : %.3f [GB]\n", total_memory * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Given     : %.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+    outfile->Printf("    (q | i j) integrals    : %.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (q | i a) integrals    : %.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (q | a b) integrals    : %.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    W_{ijk}^{abc}          : %.3f [GiB]\n", W3_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    V_{ijk}^{abc}          : %.3f [GiB]\n", V3_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    T_{ijk}^{abc}          : %.3f [GiB]\n", T3_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Required  : %.3f [GiB]\n", total_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Given     : %.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
     
 
     // Memory checks!!!
@@ -593,7 +589,7 @@ void DLPNOCCSD_T::estimate_memory() {
         W3_memory = 0.0, V3_memory = 0.0;
         write_intermediates_ = true;
         memory_changed = true;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", total_memory * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", total_memory * DOUBLES_TO_GIB);
     }
 
     if (toggle_memory_ && !write_amplitudes_ && total_memory * sizeof(double) > 0.9 * memory_) {
@@ -604,7 +600,7 @@ void DLPNOCCSD_T::estimate_memory() {
         T3_memory = 0.0;
         write_amplitudes_ = true;
         memory_changed = true;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", total_memory * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", total_memory * DOUBLES_TO_GIB);
     }
 
     // This will likely never be executed, barring a pathological case 
@@ -616,14 +612,14 @@ void DLPNOCCSD_T::estimate_memory() {
 
     if (memory_changed) {
         outfile->Printf("\n  ==> (Updated) DLPNO-(T) Memory Requirements <== \n\n");
-        outfile->Printf("    (q | i j) integrals    : %.3f [GB]\n", qij_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (q | i a) integrals    : %.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (q | a b) integrals    : %.3f [GB]\n", qab_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    W_{ijk}^{abc}          : %.3f [GB]\n", W3_memory * DOUBLES_TO_GB);
-        outfile->Printf("    V_{ijk}^{abc}          : %.3f [GB]\n", T3_memory * DOUBLES_TO_GB);
-        outfile->Printf("    T_{ijk}^{abc}          : %.3f [GB]\n", V3_memory * DOUBLES_TO_GB);
-        outfile->Printf("    Total Memory Required  : %.3f [GB]\n", total_memory * DOUBLES_TO_GB);
-        outfile->Printf("    Total Memory Given     : %.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+        outfile->Printf("    (q | i j) integrals    : %.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (q | i a) integrals    : %.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (q | a b) integrals    : %.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    W_{ijk}^{abc}          : %.3f [GiB]\n", W3_memory * DOUBLES_TO_GIB);
+        outfile->Printf("    V_{ijk}^{abc}          : %.3f [GiB]\n", T3_memory * DOUBLES_TO_GIB);
+        outfile->Printf("    T_{ijk}^{abc}          : %.3f [GiB]\n", V3_memory * DOUBLES_TO_GIB);
+        outfile->Printf("    Total Memory Required  : %.3f [GiB]\n", total_memory * DOUBLES_TO_GIB);
+        outfile->Printf("    Total Memory Given     : %.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
         
     }
 
@@ -1922,13 +1918,10 @@ void DLPNOCCSDT::estimate_memory() {
         return std::make_pair(integral_peak, iteration_peak);
     };
 
-    const double DOUBLES_TO_GB = 1.0e-9 * sizeof(double);
-    const double BYTES_TO_GB = 1.0e-9;
-
     auto print_estimate = [&](const char* title) {
         const auto [integral_peak, iteration_peak] = memory_peaks();
         auto print_memory_line = [&](const std::string& label, size_t words) {
-            outfile->Printf("    %-46s : %8.3f [GB]\n", label.c_str(), words * DOUBLES_TO_GB);
+            outfile->Printf("    %-46s : %8.3f [GiB]\n", label.c_str(), words * DOUBLES_TO_GIB);
         };
         outfile->Printf("\n  ==> %s <==\n\n", title);
         print_memory_line("Inherited DLPNO-CCSD baseline estimate", ccsd_baseline_memory_doubles_);
@@ -1949,7 +1942,7 @@ void DLPNOCCSDT::estimate_memory() {
                           contraction_workspace_per_thread);
         print_memory_line("Estimated integral-build peak", integral_peak);
         print_memory_line("Estimated CCSDT-iteration peak", iteration_peak);
-        outfile->Printf("    %-46s : %8.3f [GB]\n\n", "Total memory given", memory_ * BYTES_TO_GB);
+        outfile->Printf("    %-46s : %8.3f [GiB]\n\n", "Total memory given", memory_ * BYTES_TO_GIB);
     };
 
     print_estimate("DLPNO-CCSDT Memory Requirements");
