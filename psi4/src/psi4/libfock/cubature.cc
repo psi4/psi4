@@ -2073,9 +2073,9 @@ class RadialGridMgr {
     static std::map<std::string, SchemeTable> radialschemes;
 
    public:
-    static std::string MuraKnowlesHack(std::string scheme, int Z);
+    static std::string MuraKnowlesHack(const std::string &scheme, int Z);
     static void validateScheme(const std::string &schemeName);
-    static void makeRadialGrid(int n, std::string schemeName, double r[], double w[], double Rparam);
+    static void makeRadialGrid(int n, const std::string &schemeName, double r[], double w[], double Rparam);
     static bool isOutermostFirst(int n, const double r[]);
 };
 
@@ -2408,7 +2408,7 @@ std::map<std::string, RadialGridMgr::SchemeTable> RadialGridMgr::radialschemes =
 };
 // clang-format on
 
-std::string RadialGridMgr::MuraKnowlesHack(std::string scheme, int Z) {
+std::string RadialGridMgr::MuraKnowlesHack(const std::string &scheme, int Z) {
     // Darn you, Mura-Knowles...
     if (scheme == "MURA" && muraKnowlesAlphaIsReallySeven(Z))
         return "MURA7";
@@ -2425,7 +2425,7 @@ void RadialGridMgr::validateScheme(const std::string &schemeName) {
     throw PSIEXCEPTION("Unrecognized radial scheme!");
 }
 
-void RadialGridMgr::makeRadialGrid(int n, std::string schemeName, double r[], double w[], double Rparam) {
+void RadialGridMgr::makeRadialGrid(int n, const std::string &schemeName, double r[], double w[], double Rparam) {
     // Get the polynomial roots in the "nice" interval.
     //   .at() throws std::out_of_range on an unregistered scheme in every build
     radialschemes.at(schemeName).getRoots(n, r, w);
@@ -2489,7 +2489,7 @@ class StandardGridMgr {
         double rparam;  // Oftentimes the Bragg-Slater radius of the atom
     };
 
-    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, std::string radscheme, MassPoint *grid_out);
+    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
     static void Initialize_SG0();
     static void Initialize_SG1();
 
@@ -2560,7 +2560,8 @@ const MassPoint *StandardGridMgr::GetSG1grid(int Z) {
     return SG1_grids_[Z];
 }
 
-void StandardGridMgr::makeCubatureGridFromPruneSpec(PruneSpec const &spec, std::string radscheme, MassPoint *grid_out) {
+void StandardGridMgr::makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme,
+                                                    MassPoint *grid_out) {
     std::vector<double> r(spec.nrad), wr(spec.nrad);
     RadialGridMgr::makeRadialGrid(spec.nrad, radscheme, r.data(), wr.data(), spec.rparam);
 
