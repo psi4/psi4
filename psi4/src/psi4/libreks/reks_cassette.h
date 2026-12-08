@@ -112,8 +112,6 @@ struct Cassette {
     DiagDepsView diag_deps(int K) const;
     /// Catalog record for L < n_catalog_microstates, runtime extra determinant beyond.
     const Microstate&       microstate(int L) const;
-    const LagrangianPair&   lagrangian_pair(int p) const;
-    std::vector<LagrangianPair> lagrangian_pairs_view() const;
     /// Geminal templates: one table shared across all FON generations (geometry
     /// is generation-independent). Length n_geminals().
     const GeminalTemplate*  geminal_templates() const;
@@ -123,7 +121,6 @@ struct Cassette {
     int n_active_orbitals()     const;
     int n_geminals()            const;   ///< total geminal slots in the catalog, generation-independent
     int n_generations()         const;   ///< FON generations = active pairs = M/2
-    int n_lagrangian_pairs()    const;
     int n_configs()             const;
     int n_electrons()           const;
     int scheme()                const;
@@ -153,9 +150,11 @@ struct Cassette {
     /// Distinct-row pools per family (null if absent); FOCK and ERI split into idx/val parts and a row pack.
     const coupling::FockIdxPart* fock_idxpart() const { return catalog_.fock_idxpart(catalog_.base); }
     const coupling::ValRow*      fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
+    /// K2b halves: bounds k2b_half_ptr[r], k2b_half_ptr[r + 1] (n_active_orbitals + 1 entries) into k2b_half rows.
+    const int64_t*               k2b_half_ptr() const { return catalog_.k2b_half_ptr(); }
+    const coupling::K2bHalf*     k2b_half()     const { return catalog_.k2b_half(); }
     const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.eri_idxpart(catalog_.base); }
     const coupling::ValRow*      eri_valpart()  const { return catalog_.eri_valpart(catalog_.base); }
-    const coupling::LagrTerm* lagr_row_pool() const { return catalog_.lagr_row_pool(catalog_.base); }
     const coupling::ValRow*      e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }
     const coupling::ValRow*      s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
     /// Coefficient palette, numbered over the whole catalog (not per-family).

@@ -276,14 +276,6 @@ const Microstate& Cassette::microstate(int L) const {
                          : extra_microstates[L - n_catalog];
 }
 
-const LagrangianPair& Cassette::lagrangian_pair(int p) const {
-    return catalog_.lagrangian_pairs(catalog_.base)[p];
-}
-
-std::vector<LagrangianPair> Cassette::lagrangian_pairs_view() const {
-    return reks::studio::lagrangian_pairs_view(catalog_);
-}
-
 const GeminalTemplate* Cassette::geminal_templates() const {
     return catalog_.geminal_templates(catalog_.base);
 }
@@ -294,7 +286,6 @@ int Cassette::n_geminals()            const { return catalog_.data->n_geminals; 
 int Cassette::n_generations()         const {
     return n_generations_agg_ >= 0 ? n_generations_agg_ : catalog_.sector_n_generations();
 }
-int Cassette::n_lagrangian_pairs()    const { return catalog_.data->n_lagrangian_pairs; }
 int Cassette::n_configs()             const { return catalog_.n_configs(); }
 int Cassette::n_electrons()           const { return catalog_.data->n_electrons; }
 int Cassette::scheme()                const { return catalog_.data->scheme; }

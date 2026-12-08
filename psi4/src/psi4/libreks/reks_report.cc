@@ -417,14 +417,10 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
     outfile->Printf("    --------------------------------------\n\n");
 }
 
-void print_lagrangian_eri_table(const studio::Cassette&               cassette,
-                                const std::vector<double>&          lagrangians,
-                                const ActiveEriTiles&               pair_eris) {
+// (pq|st) over active pairs p<q, s<t; the diagonal pq == st is printed as "--".
+void print_active_eri_table(const studio::Cassette& cassette, const ActiveEriTiles& pair_eris) {
     if (!reports(4)) return;
     const int N = cassette.n_active_orbitals();
-
-    const std::vector<studio::LagrangianPair> lagrangian_pairs =
-        cassette.lagrangian_pairs_view();
 
     std::vector<std::pair<int,int>> pairs;
     pairs.reserve(static_cast<size_t>(N) * (N - 1) / 2);
@@ -436,32 +432,21 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
     for (int i = 0; i < M; ++i)
         pair_label[i] = orbital_label(pairs[i].first) + orbital_label(pairs[i].second);
 
-    std::vector<double> eps_orb(static_cast<size_t>(N) * N, 0.0);
-    for (size_t k = 0; k < lagrangian_pairs.size(); ++k) {
-        const int i = lagrangian_pairs[k].orb_from;
-        const int j = lagrangian_pairs[k].orb_to;
-        if (i < 0 || j < 0 || i >= N || j >= N) continue;
-        eps_orb[i * N + j] = lagrangians[k];
-        eps_orb[j * N + i] = lagrangians[k];
-    }
-
     const int eri_cell_w = 11;
-    const int header_w = 2 + 4 + 4 + 10 + 3 + eri_cell_w * M + 1;
-    const int rule_w = std::max(85, header_w);
-    std::string rule(rule_w, '-');
+    const int header_w = 2 + 4 + 4 + 3 + eri_cell_w * M + 1;
+    std::string rule(header_w, '-');
 
-    outfile->Printf("\n    %s Lagrangian eps_pq and ERI (pq|st) for building SSR(%d,%d) Hamiltonian matrix\n",
+    outfile->Printf("\n    %s ERI (pq|st) for building SSR(%d,%d) Hamiltonian matrix\n",
                     next_table_tag().c_str(), N, N);
     outfile->Printf("    %s\n", rule.c_str());
-    outfile->Printf("      pq      eps_pq    st:");
+    outfile->Printf("      pq   st:");
     for (int j = 0; j < M; ++j) outfile->Printf(" %10s", pair_label[j].c_str());
     outfile->Printf("\n");
     outfile->Printf("    %s\n", rule.c_str());
     for (int i = 0; i < M; ++i) {
         const int p = pairs[i].first;
         const int q = pairs[i].second;
-        const double eps_pq = eps_orb[p * N + q];
-        outfile->Printf("      %-2s  %10.6f      ", pair_label[i].c_str(), eps_pq);
+        outfile->Printf("      %-2s      ", pair_label[i].c_str());
         for (int j = 0; j < M; ++j) {
             if (i == j) {
                 outfile->Printf("     --    ");

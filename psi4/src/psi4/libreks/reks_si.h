@@ -40,30 +40,28 @@ namespace psi {
 namespace reks {
 namespace si {
 
-/// SI H: H_ii = sum_L C_L(K_i) E_L, H_ij from the pair rows with reel.fock_aa and active_eri (packs = this
-/// cassette's selector rows); B50 scaling when hf_exchange_fraction < 1.
-void build_hamiltonian(const studio::Reel&                 reel,
-                            const studio::Cassette&             si_cassette,
-                            const studio::SelectorPacks&      packs,
-                            const std::vector<double>&        E_L,
-                            const std::vector<double>&        lagrangians,
-                            double                            hf_exchange_fraction,
-                            std::vector<double>&              H,
-                            int&                              n_out,
-                            const ActiveEriTiles*             active_eri = nullptr);
+/// SI H: H_ii = sum_L C_L(K_i) E_L (E_L from reel); H_ij from the pair rows with reel.fock_act and
+/// active_eri; packs = selector rows of si_cassette; B50 scaling when hf_exchange_fraction < 1.
+void build_hamiltonian(const studio::Reel&          reel,
+                       const studio::Cassette&      si_cassette,
+                       const studio::SelectorPacks& packs,
+                       double                       hf_exchange_fraction,
+                       std::vector<double>&         H,
+                       int&                         n_out,
+                       const ActiveEriTiles&        active_eri);
 
 /// SI overlap: S_ii = 1, S_ij from the pure-FON s channel of the pair (zero without it).
-void build_overlap(const studio::Reel&      reel,
-                        const studio::Cassette&  si_cassette,
-                        BlockedMatrix&         S);
+void build_overlap(const studio::Reel&     reel,
+                   const studio::Cassette& si_cassette,
+                   BlockedMatrix&          S);
 
 /// H c = E S c: standard eigensolver if S = I (to 1e-12), else canonical orthogonalization dropping S
 /// eigenvalues below overlap_cutoff * s_max; H and S move into the result.
-reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
-                                          std::vector<double>    H,
-                                          BlockedMatrix          S,
-                                          int                    n,
-                                          double                 overlap_cutoff);
+reks::SIResult diagonalize(const studio::Cassette& si_cassette,
+                           std::vector<double>     H,
+                           BlockedMatrix           S,
+                           int                     n,
+                           double                  overlap_cutoff);
 
 }  // namespace si
 }  // namespace reks

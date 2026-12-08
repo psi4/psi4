@@ -137,11 +137,6 @@ struct GeminalTemplate {
     std::array<int, 2> orbitals{};
 };
 
-struct LagrangianPair {
-    int orb_from = 0;
-    int orb_to   = 0;
-};
-
 // Off-diagonal integral forms. Equation/appendix numbers refer to
 // Filatov, M. et al. J. Chem. Phys. 2017, 147, 064104.
 enum class DeltaKind : int {
@@ -177,7 +172,6 @@ struct SectorEntry {
     uint64_t base_eri_idxpart;
     uint64_t base_eri_valpart;
     uint64_t base_eri_pack;       ///< ROW origin in eri_pack (2 ids per row)
-    uint64_t base_lagr_row;
     uint64_t base_s_row;
     uint64_t base_fon_idx;        ///< origin in fon_idx; fon_win entries already include it
     uint64_t base_fon_win;        ///< origin in fon_win of the value rows' window ids
@@ -270,8 +264,8 @@ inline Term load_term(const BlockPools& bp, int64_t t) {
                 static_cast<int>(bp.term_win[s.win + 1] - bp.term_win[s.win])};
 }
 
-// Off-diagonal H_ij = <K_i|H|K_j> coupling IR: 5-channel decomposition
-// (energy, Fock, Lagrangian, ERI, overlap-FON).
+// Off-diagonal H_ij = <K_i|H|K_j> coupling IR: 4-channel decomposition
+// (energy, Fock, ERI, overlap-FON).
 namespace coupling {
 
 // The value part every coupling channel shares: the row's FON window id
@@ -280,12 +274,43 @@ namespace coupling {
 struct ValRow { int64_t win; int coeff; };
 #pragma pack(pop)
 
-// coeff * prod(fons) * W[w];  w = lagrangian_pairs index.
-struct LagrTerm{ int64_t win; int coeff; int w; };
+// Index part of a Fock term on active p, q, the sum over its halves (for_each_half)
+//   X = sum_h w_h F^{s_h}_{L_h}(p,q),  s = 1 F^alpha, 2 F^beta, 3 F^alpha - F^beta, 4 F^beta - F^alpha;
+// joined to its ValRow via a (idxpart_id, valpart_id) pack entry.
+// K1 row (L1 >= 0): halves (L1, s1), (L2, s2) at w = 1/2. K2b row of common orbital r:
+// L1 = -1 - r, s1 = L2 = s2 = 0; its halves are the K2bHalf rows [k2b_ptr[r], k2b_ptr[r + 1]).
+struct FockIdxPart { int L1; int p; int q; int s1; int L2; int s2; };
 
-// Index part (L, p, q) of a Fock term; joined to its ValRow via a
-// (idxpart_id, valpart_id) pack entry.
-struct FockIdxPart { int L; int p; int q; };
+// One half of the K2b list of common orbital r: microstate L, spin code 3 or 4, weight w.
+struct K2bHalf { int32_t microstate; int32_t spin; double w; };
+
+// Calls fn(L, s, w) for every half of Fock index row ip; k2b_ptr / k2b_rows are the K2b lists.
+template <class Fn>
+inline void for_each_half(const FockIdxPart& ip, const int64_t* k2b_ptr, const K2bHalf* k2b_rows,
+                          Fn&& fn) {
+    if (ip.L1 >= 0) {
+        fn(ip.L1, ip.s1, 0.5);
+        fn(ip.L2, ip.s2, 0.5);
+        return;
+    }
+    const int r = -1 - ip.L1;
+    for (int64_t h = k2b_ptr[r]; h < k2b_ptr[r + 1]; ++h)
+        fn(static_cast<int>(k2b_rows[h].microstate), static_cast<int>(k2b_rows[h].spin), k2b_rows[h].w);
+}
+
+// Signs of (F^alpha, F^beta) by spin code 1-4.
+inline constexpr int kSpinSign[5][2] = {{0, 0}, {1, 0}, {0, 1}, {1, -1}, {-1, 1}};
+
+// Active Fock element (p, q) of row `row` of fock_act (per row: F^alpha block, then F^beta block,
+// n_active^2 each, row-major) by spin code s:
+//   kSpinSign[s][0] F^alpha(p,q) + kSpinSign[s][1] F^beta(p,q).
+inline double active_fock(const std::vector<double>& fock_act, int row, int n_active, int s, int p,
+                          int q) {
+    const size_t na2 = static_cast<size_t>(n_active) * n_active;
+    const double* Fa = fock_act.data() + static_cast<size_t>(row) * 2 * na2;
+    const size_t pq = static_cast<size_t>(p) * n_active + q;
+    return kSpinSign[s][0] * Fa[pq] + kSpinSign[s][1] * Fa[na2 + pq];
+}
 
 // Index part (p, q, r, s) of an ERI term; joined to its ValRow via a
 // (idxpart_id, valpart_id) pack entry.
@@ -296,7 +321,7 @@ struct EriIdxPart { int p; int q; int r; int s; };
 struct PairShape {
     int has_scaling;          // element carries an empirical damping header
     int n_e;                  // n_e (L, val_id) pairs; 2*n_e ints in the window
-    int n_fock, n_lagr, n_eri, n_s;
+    int n_fock, n_eri, n_s;
     PairDeps deps;            // SI active-set footprint: fock/geminal/delta reads
 };
 
@@ -307,12 +332,11 @@ struct PairRef {
     const PairShape* sh;      ///< palette row carrying the counts and the damping flag
 };
 
-/// The five value channels of one pair, decoded out of its varint block.
+/// The four value channels of one pair, decoded out of its varint block.
 struct PairValues {
     IdSpan e_pack;            ///< 2*n_e ids: (L, val_id) pairs into e_val_pool
     IdSpan fock_idx;          ///< selector rows into the fock pack
-    IdSpan lagr_idx;          ///< rows of lagr_row_pool
-    IdSpan eri_idx;           ///< selector rows into the eri pack
+    IdSpan eri_idx;          ///< selector rows into the eri pack
     IdSpan s_idx;             ///< rows of s_row_pool
 };
 
@@ -324,7 +348,7 @@ void scan_pair_values(const uint8_t* base, uint64_t& off,
                       const coupling::PairShape& sh,
                       long long& fock_rows, long long& eri_rows);
 
-/// Decode a pair's five value channels from the blob, advancing `off` to its dependency windows; L maps
+/// Decode a pair's four value channels from the blob, advancing `off` to its dependency windows; L maps
 /// through `l_global`, the spans live in `scratch` until its next use.
 coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
                                         const coupling::PairShape& sh, const int* l_global,
@@ -343,7 +367,6 @@ struct CatalogData {
     int64_t n_configs;
     int64_t n_geminals;              ///< slot g names a (scheme, pair), generation-independent
     int64_t n_generations;           ///< FON generations, max over sectors (per-sector count in SectorEntry)
-    int64_t n_lagrangian_pairs;
     int64_t n_active_orbitals;
     int64_t n_electrons;             ///< active electrons; N==M variants have n_electrons == n_active_orbitals
     int64_t scheme;                  ///< variant scheme selector (0 = default; multi-scheme variants use higher values)
@@ -354,7 +377,6 @@ struct CatalogData {
 
     uint64_t off_microstates;        // count n_microstates
     uint64_t off_geminal_templates;  // count n_geminals
-    uint64_t off_lagrangian_pairs;   // count n_lagrangian_pairs
     uint64_t off_diag_deps;          // count n_configs (DiagDeps records)
     uint64_t off_si_config_names;    // count n_configs (u32[] of relative string offsets)
     uint64_t off_si_config_defs;     // count n_configs (u32[]); valid iff has_si_config_defs
@@ -384,7 +406,6 @@ struct CatalogData {
     int64_t n_eri_idxpart;   uint64_t off_eri_idxpart;
     int64_t n_eri_valpart;   uint64_t off_eri_valpart;
     int64_t n_eri_pack_rows; uint64_t off_eri_pack;    int64_t eri_pack_bytes;
-    int64_t n_lagr_pool;     uint64_t off_lagr_row_pool;
     int64_t n_e_val_pool;    uint64_t off_e_val_pool;
     int64_t n_s_row_pool;    uint64_t off_s_row_pool;
     int64_t n_weight_elems;  uint64_t off_weight_elems;   // one WeightRow per config, in config order
@@ -405,6 +426,10 @@ struct CatalogData {
     int64_t n_term_pack;     uint64_t off_term_pack;
 
     int64_t n_sectors;       uint64_t off_sectors;  // SectorEntry table; one per spin manifold
+
+    // K2b lists: int64 k2b_half_ptr[n_active_orbitals + 1], then the K2bHalf rows; the halves of common
+    // orbital r are rows [ptr[r], ptr[r + 1]).
+    uint64_t off_k2b_half;
 };
 
 /// One mapped blob of a shelf with its config/microstate/delta maps onto shelf numbering; renumbered or
@@ -417,7 +442,9 @@ struct CatalogFile {
     std::vector<int>                   l_global;      ///< file L -> shelf L
     std::vector<coupling::PairShape>   pair_shapes;   ///< shape palette, widened to kMaxGen
     std::vector<CellPq>                cell_pq;       ///< weight cells (q == -1) carry shelf L in p
-    std::vector<coupling::FockIdxPart> fock_idxpart;  ///< L is shelf L
+    std::vector<coupling::FockIdxPart> fock_idxpart;  ///< L1, L2 >= 0 are shelf L
+    std::vector<int64_t>               k2b_half_ptr;  ///< n_active_orbitals + 1 bounds of the K2b lists
+    std::vector<coupling::K2bHalf>     k2b_half;      ///< microstate is shelf L
 };
 
 /// One spin manifold of a shelf; sectors ascend in 2S. Its configs occupy the shelf
@@ -513,9 +540,6 @@ struct Catalog {
     const GeminalTemplate* geminal_templates(const uint8_t* b) const {
         return pool_<GeminalTemplate>(b, data->off_geminal_templates, data->n_geminals);
     }
-    const LagrangianPair* lagrangian_pairs(const uint8_t* b) const {
-        return pool_<LagrangianPair>(b, data->off_lagrangian_pairs, data->n_lagrangian_pairs);
-    }
     const FonFactor* fon_pool(const uint8_t* b) const {
         return pool_<FonFactor>(b, data->off_fon_pool, data->n_fon_pool);
     }
@@ -535,6 +559,9 @@ struct Catalog {
         return sector_pool_(file->fock_idxpart.empty() ? nullptr : file->fock_idxpart.data(),
                             bound_sector(b).base_fock_idxpart);
     }
+    /// K2b list bounds and rows of the bound file (whole-file, no sector origin).
+    const int64_t*           k2b_half_ptr() const { return file->k2b_half_ptr.data(); }
+    const coupling::K2bHalf* k2b_half()     const { return file->k2b_half.data(); }
     const coupling::ValRow* fock_valpart(const uint8_t* b) const {
         return sector_pool_(pool_<coupling::ValRow>(b, data->off_fock_valpart, data->n_fock_valpart),
                             bound_sector(b).base_fock_valpart);
@@ -546,10 +573,6 @@ struct Catalog {
     const coupling::ValRow* eri_valpart(const uint8_t* b) const {
         return sector_pool_(pool_<coupling::ValRow>(b, data->off_eri_valpart, data->n_eri_valpart),
                             bound_sector(b).base_eri_valpart);
-    }
-    const coupling::LagrTerm* lagr_row_pool(const uint8_t* b) const {
-        return sector_pool_(pool_<coupling::LagrTerm>(b, data->off_lagr_row_pool, data->n_lagr_pool),
-                            bound_sector(b).base_lagr_row);
     }
     const coupling::ValRow* e_val_pool(const uint8_t* b) const {
         return sector_pool_(pool_<coupling::ValRow>(b, data->off_e_val_pool, data->n_e_val_pool),
@@ -699,9 +722,6 @@ bool variant_supported(int N, int M);
 /// Installed active spaces formatted as "[N,M], ...".
 std::string supported_variants_str();
 
-/// Owning-vector copy of the catalog's lagrangian_pairs (length n_lagrangian_pairs).
-std::vector<LagrangianPair> lagrangian_pairs_view(const Catalog& cat);
-
 // ABI lock: fixed-stride struct geometry and constants == reks_layout.json (source of layout_hash);
 // Microstate, DiagDeps and PairShape are decoded at load and are not ABI.
 static_assert(sizeof(FonFactor) == 16 && alignof(FonFactor) == 4, "FonFactor");
@@ -709,20 +729,19 @@ static_assert(sizeof(FonSlot) == 12 && alignof(FonSlot) == 4, "FonSlot");
 static_assert(sizeof(Coeff) == 8 && alignof(Coeff) == 8, "Coeff");
 static_assert(sizeof(CellPq) == 8 && alignof(CellPq) == 4, "CellPq");
 static_assert(sizeof(GeminalTemplate) == 12 && alignof(GeminalTemplate) == 4, "GeminalTemplate");
-static_assert(sizeof(LagrangianPair) == 8 && alignof(LagrangianPair) == 4, "LagrangianPair");
-static_assert(sizeof(coupling::FockIdxPart) == 12 && alignof(coupling::FockIdxPart) == 4, "FockIdxPart");
+static_assert(sizeof(coupling::FockIdxPart) == 24 && alignof(coupling::FockIdxPart) == 4, "FockIdxPart");
+static_assert(sizeof(coupling::K2bHalf) == 16 && alignof(coupling::K2bHalf) == 8, "K2bHalf");
 static_assert(sizeof(coupling::EriIdxPart) == 16 && alignof(coupling::EriIdxPart) == 4, "EriIdxPart");
 static_assert(sizeof(coupling::ValRow) == 12 && alignof(coupling::ValRow) == 4, "ValRow");
-static_assert(sizeof(coupling::LagrTerm) == 16 && alignof(coupling::LagrTerm) == 8, "LagrTerm");
 static_assert(sizeof(CellSel) == 12 && alignof(CellSel) == 4, "CellSel");
 static_assert(sizeof(TermSel) == 12 && alignof(TermSel) == 4, "TermSel");
 static_assert(sizeof(WeightRow) == 12 && alignof(WeightRow) == 4, "WeightRow");
 static_assert(sizeof(RdmRow) == 16 && alignof(RdmRow) == 8, "RdmRow");
 static_assert(sizeof(DeltaSpec) == 40 && alignof(DeltaSpec) == 4, "DeltaSpec");
-static_assert(sizeof(SectorEntry) == 120 && alignof(SectorEntry) == 8, "SectorEntry");
+static_assert(sizeof(SectorEntry) == 112 && alignof(SectorEntry) == 8, "SectorEntry");
 static_assert(offsetof(SectorEntry, off_sa_default) == 24, "SectorEntry.off_sa_default");
 // make_catalog memcpy's the header out of the blob by sizeof, so its size/layout is ABI.
-static_assert(sizeof(CatalogData) == 648 && alignof(CatalogData) == 8, "CatalogData");
+static_assert(sizeof(CatalogData) == 624 && alignof(CatalogData) == 8, "CatalogData");
 static_assert(std::is_trivially_copyable<CatalogData>::value, "CatalogData trivially copyable");
 static_assert(kFonLinear == 0 && kFonSqrtGroup == 1 && kFonFinterp == 2, "FonKind values");
 static_assert(static_cast<int>(DeltaKind::K2b_Fock) == 0 &&

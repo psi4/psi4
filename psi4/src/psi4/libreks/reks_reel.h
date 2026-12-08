@@ -43,8 +43,8 @@ namespace psi {
 namespace reks {
 namespace studio {
 
-/// Per-run REKS state (FONs, per-L Fock/energy caches, coupling Fock, JK caches, Lagrangians, TRAH
-/// scratch); MO-sized members are sized at the first Fock build.
+/// Per-run REKS state (FONs, per-L Fock/energy caches, coupling Fock, JK caches, TRAH scratch);
+/// MO-sized members are sized at the first Fock build.
 struct Reel {
     /// Owned copy of the SCF MO coefficients.
     SharedMatrix Ca_fock_transform;
@@ -64,10 +64,10 @@ struct Reel {
     std::vector<SharedMatrix>        F_MO_arows_a_L;
     std::vector<SharedMatrix>        F_MO_arows_b_L;
 
-    /// Active block (F_MO_a - F_MO_b)(p, Ncore + q) per L: fock_aa rows of n_active^2 in first-build order,
-    /// fock_aa_row[L] its row (-1 before).
-    std::vector<int>    fock_aa_row;
-    std::vector<double> fock_aa;
+    /// Active blocks F_MO_a(p, Ncore + q) then F_MO_b(p, Ncore + q) of microstate L: row fock_act_row[L]
+    /// of fock_act (2 n_active^2 per row), -1 if not yet built.
+    std::vector<int>    fock_act_row;
+    std::vector<double> fock_act;
 
     /// MO diagonal per Fock slot [slot * stride + q] (stride nmo, 0 if windowed): J_act[k] -> (qq|kk),
     /// K_act[k] -> (qk|qk); slot_diag_K < 0 without exact exchange.
@@ -117,9 +117,6 @@ struct Reel {
     std::vector<SharedMatrix> J_act;
     std::vector<SharedMatrix> K_act;
     std::vector<SharedMatrix> wK_act;
-
-    /// Lagrangians, size catalog.data->n_lagrangian_pairs.
-    std::vector<double> lagrangians;
 
     SharedMatrix temp_buffer;
     SharedMatrix C_core_buffer;              ///< Ncore cols of Ca (nso x Ncore)

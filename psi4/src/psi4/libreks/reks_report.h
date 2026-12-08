@@ -170,10 +170,8 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);
 
-/// eps_pq and (pq|st) over orbital pairs (level 4); pair_eris covers every pair p < q.
-void print_lagrangian_eri_table(const studio::Cassette&               cassette,
-                                const std::vector<double>&          lagrangians,
-                                const ActiveEriTiles&               pair_eris);
+/// (pq|st) over orbital pairs (level 4); pair_eris covers every pair p < q.
+void print_active_eri_table(const studio::Cassette& cassette, const ActiveEriTiles& pair_eris);
 
 /// Static masthead: title, method line, authors, institution.
 void print_studio_banner();

@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -57,18 +58,39 @@ inline FonWindow fon_window(const int64_t* fon_win, int64_t win) {
     return FonWindow{fon_win[win], static_cast<int>(fon_win[win + 1] - fon_win[win])};
 }
 
-// H_{KL} = sum_t c_t * prod_{f in FONs_t} f * X_t over the e/fock/lagr/eri terms of the pair,
-//   X_t in {E_L, (F_a - F_b)_{pq}, W_w, (pq|rs)}.
-// fock_pack / eri_pack entries are (idxpart_id, valpart_id) pairs.
+// X[r] = sum_h w_h F^{s_h}_{L_h}(p,q) over the halves of Fock selector row r (fock_pack entries are
+// (idxpart_id, valpart_id) pairs); NaN when a half has no Fock row.
+std::vector<double> fock_values(const Cassette& c, const std::vector<int64_t>& fock_pack,
+                                const Reel& reel) {
+    const FockIdxPart* const fock_idxpart = c.fock_idxpart();
+    const int64_t* const k2b_ptr = c.k2b_half_ptr();
+    const K2bHalf* const k2b_rows = c.k2b_half();
+    const int n_active = c.n_active_orbitals();
+    const size_t n_rows = fock_pack.size() / 2;
+    std::vector<double> x(n_rows);
+    for (size_t r = 0; r < n_rows; ++r) {
+        const FockIdxPart& ip = fock_idxpart[fock_pack[2 * r]];
+        double v = 0.0;
+        for_each_half(ip, k2b_ptr, k2b_rows, [&](int L, int s, double w) {
+            const int row = reel.fock_act_row[L];
+            v += row < 0 ? std::numeric_limits<double>::quiet_NaN()
+                         : w * active_fock(reel.fock_act, row, n_active, s, ip.p, ip.q);
+        });
+        x[r] = v;
+    }
+    return x;
+}
+
+// H_{KL} = sum_t c_t * prod_{f in FONs_t} f * X_t over the e/fock/eri terms of the pair,
+//   X_t in {E_L, fock_x[r], (pq|rs)}; fock_pack / eri_pack entries are (idxpart_id, valpart_id) pairs.
 double eval_pair_H(const Cassette& c,
                    const PairValues& win,
                    const int64_t* fock_pack,
                    const int64_t* eri_pack,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
-                   const Reel& reel,
+                   const double* fock_x,
                    const reks::ActiveEriTiles& active_eri,
-                   const std::vector<double>& lagrangians,
                    const EvalCtx& ctx) {
     const FonFactor* const fon_pool = c.fon_pool();
     const int* const fon_idx = c.fon_idx();
@@ -77,15 +99,12 @@ double eval_pair_H(const Cassette& c,
     const int* const slot_idx = c.fon_slot_idx();
     const Coeff* const coeff_pool = c.coeff_pool();
     const ValRow* const e_val_pool = c.e_val_pool();
-    const FockIdxPart* const fock_idxpart = c.fock_idxpart();
     const ValRow* const fock_valpart = c.fock_valpart();
     const EriIdxPart* const eri_idxpart = c.eri_idxpart();
     const ValRow* const eri_valpart = c.eri_valpart();
-    const LagrTerm* const lagr_row_pool = c.lagr_row_pool();
-    const int n_active = c.n_active_orbitals();
 
-    // c_t * prod(FONs_t) of one term row (ValRow or LagrTerm).
-    const auto term = [&](const auto& r) {
+    // c_t * prod(FONs_t) of one value row.
+    const auto term = [&](const ValRow& r) {
         const FonWindow fw = fon_window(fon_win, r.win);
         return coeff_pool[r.coeff].coeff
                * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx);
@@ -97,17 +116,8 @@ double eval_pair_H(const Cassette& c,
         const int64_t L = win.e_pack[2 * t];
         v += term(e_val_pool[win.e_pack[2 * t + 1]]) * E_L[L];
     }
-    for (int64_t id : win.fock_idx) {
-        const FockIdxPart& ip = fock_idxpart[fock_pack[2 * id]];
-        // Active block of F_MO_a - F_MO_b: row = ip.p, column = ip.q, both in active order.
-        const double fval = reel.fock_aa[static_cast<size_t>(reel.fock_aa_row[ip.L]) * n_active * n_active
-                                         + static_cast<size_t>(ip.p) * n_active + ip.q];
-        v += term(fock_valpart[fock_pack[2 * id + 1]]) * fval;
-    }
-    for (int64_t id : win.lagr_idx) {
-        const LagrTerm& w = lagr_row_pool[id];
-        v += term(w) * lagrangians[w.w];
-    }
+    for (int64_t id : win.fock_idx)
+        v += term(fock_valpart[fock_pack[2 * id + 1]]) * fock_x[id];
     for (int64_t id : win.eri_idx) {
         const EriIdxPart& ip = eri_idxpart[eri_pack[2 * id]];
         v += term(eri_valpart[eri_pack[2 * id + 1]]) * active_eri.at(ip.p, ip.q, ip.r, ip.s);
@@ -181,15 +191,14 @@ std::vector<std::vector<int>> overlap_blocks(const studio::Cassette& si_cassette
 
 }  // namespace
 
-void build_hamiltonian(const studio::Reel&                 reel,
-                            const studio::Cassette&             si_cassette,
-                            const studio::SelectorPacks&      packs,
-                            const std::vector<double>&        E_L,
-                            const std::vector<double>&        lagrangians,
-                            double                            hf_exchange_fraction,
-                            std::vector<double>&              H,
-                            int&                              n_out,
-                            const ActiveEriTiles*             active_eri) {
+void build_hamiltonian(const studio::Reel&          reel,
+                       const studio::Cassette&      si_cassette,
+                       const studio::SelectorPacks& packs,
+                       double                       hf_exchange_fraction,
+                       std::vector<double>&         H,
+                       int&                         n_out,
+                       const ActiveEriTiles&        active_eri) {
+    const std::vector<double>& E_L = reel.E_L;
     const int n = static_cast<int>(si_cassette.K_indices.size());
     n_out = n;
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
@@ -207,6 +216,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
     double* const H_data = H.data();
     const size_t stride = static_cast<size_t>(n);
     const int nthread = Process::environment.get_n_threads();
+    // H_ii = sum_L C_L(K_i) E_L
 #pragma omp parallel for schedule(static) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
@@ -226,6 +236,9 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
     thread_local std::vector<int64_t> win_scratch;
 
+    // Fock term values, once per selector row.
+    const std::vector<double> fock_x = studio::coupling::fock_values(si_cassette, packs.fock, reel);
+
     // Row lengths vary widely across the catalog; dynamic scheduling balances load.
 #pragma omp parallel for schedule(dynamic, 8) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
@@ -238,7 +251,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
             const studio::coupling::PairRef pr = si_cassette.pair_ref(p);
             double H_ij = studio::coupling::eval_pair_H(
                 si_cassette, si_cassette.pair_values(p, win_scratch), packs.fock.data(),
-                packs.eri.data(), fons, E_L, reel, *active_eri, lagrangians, ctx);
+                packs.eri.data(), fons, E_L, fock_x.data(), active_eri, ctx);
 
             // H_ii, H_jj: written by the earlier loop, already final here.
             if (b50_active && pr.sh->has_scaling) {

@@ -45,14 +45,13 @@ void allocate_reel(Reel& reel,
     reel.E_L.assign(n_micro_total, 0.0);
     reel.C_L.assign(n_micro_total, 0.0);
 
-    // Outer global-L vectors only; per-L contents stay empty here.
-    reel.F_MO_diag_a_L .assign(n_micro_total, std::vector<double>{});
+    reel.F_MO_diag_a_L.assign(n_micro_total, std::vector<double>{});
     reel.F_MO_diag_b_L .assign(n_micro_total, std::vector<double>{});
     reel.F_MO_arows_a_L.assign(n_micro_total, SharedMatrix{});
     reel.F_MO_arows_b_L.assign(n_micro_total, SharedMatrix{});
 
-    reel.fock_aa_row.assign(n_micro_total, -1);
-    reel.fock_aa.clear();
+    reel.fock_act_row.assign(n_micro_total, -1);
+    reel.fock_act.clear();
 
     reel.F_alpha_AO_buffer = std::make_shared<Matrix>(
         "F_alpha_AO_buffer", nsopi, nsopi);
@@ -65,7 +64,6 @@ void allocate_reel(Reel& reel,
     reel.tr_D_Vxc_a_L.assign(n_micro_total, 0.0);
     reel.tr_D_Vxc_b_L.assign(n_micro_total, 0.0);
 
-    // Outer global-L vectors only; per-L arows/diag stay empty.
     reel.Vxc_arows_a_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_arows_b_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_diag_a_L .assign(n_micro_total, std::vector<double>{});
@@ -80,8 +78,6 @@ void allocate_reel(Reel& reel,
     // carried by its one-electron trace, indexed by the same bitmask.
     reel.D_core = std::make_shared<Matrix>("D_core", nsopi, nsopi);
     reel.base_density_e1.assign(n_base, 0.0);
-
-    reel.lagrangians.assign(catalog.data->n_lagrangian_pairs, 0.0);
 
     reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso, nso);
 }

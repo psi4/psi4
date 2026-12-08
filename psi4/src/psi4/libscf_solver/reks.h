@@ -72,7 +72,7 @@ class REKS : public HF {
     /// Offset-ABI view of the loaded catalog blob (base pointer + header).
     reks::studio::Catalog catalog_{};
 
-    /// Runtime state (FONs, per-L Focks and energies, Lagrangians, base densities), sized from catalog_.
+    /// Runtime state (FONs, per-L Focks and energies, base densities), sized from catalog_.
     reks::studio::Reel reel_;
 
     /// SCF ensemble pool over the run's sectors, extra determinants at the tail; dispatches over global L.

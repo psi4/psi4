@@ -546,8 +546,6 @@ void build_sa_focks_MO(
     std::vector<std::vector<double>> w_a_L(chunk, std::vector<double>(n_active));
     std::vector<std::vector<double>> w_b_L(chunk, std::vector<double>(n_active));
 
-    reel.fock_aa.reserve(reel.fock_aa.size() + static_cast<size_t>(nL) * n_act2);
-
     auto fill_coef = [&](double* c, const double* w_s) {
         c[0] = 1.0;
         for (int i = 0; i < n_active; ++i) c[slot_J + i] = w_ab[i];
@@ -645,21 +643,24 @@ void build_sa_focks_MO(
                 C_DAXPY(arow_w, 1.0, Vxb, 1, reel.F_MO_arows_b_L[L]->pointer(0)[0], 1);
             }
 
-            // Active block of the spin difference. Appended on first build,
-            // overwritten on every later one.
-            int aa_row = reel.fock_aa_row[L];
-            if (aa_row < 0) {
-                aa_row = static_cast<int>(reel.fock_aa.size() / n_act2);
-                reel.fock_aa_row[L] = aa_row;
-                reel.fock_aa.resize(reel.fock_aa.size() + n_act2);
+            // Active blocks F_MO_a then F_MO_b. Appended on first build, overwritten on
+            // every later one.
+            int act_row = reel.fock_act_row[L];
+            if (act_row < 0) {
+                act_row = static_cast<int>(reel.fock_act.size() / (2 * n_act2));
+                reel.fock_act_row[L] = act_row;
+                reel.fock_act.resize(reel.fock_act.size() + 2 * n_act2);
             }
-            double*       aa = reel.fock_aa.data() + static_cast<size_t>(aa_row) * n_act2;
+            double*       fa = reel.fock_act.data() + static_cast<size_t>(act_row) * 2 * n_act2;
+            double*       fb = fa + n_act2;
             const double* Fa = reel.F_MO_arows_a_L[L]->pointer(0)[0] + act_col;
             const double* Fb = reel.F_MO_arows_b_L[L]->pointer(0)[0] + act_col;
             for (int p = 0; p < n_active; ++p) {
                 const size_t off = static_cast<size_t>(p) * mo_width;
-                for (int q = 0; q < n_active; ++q)
-                    aa[p * n_active + q] = Fa[off + q] - Fb[off + q];
+                for (int q = 0; q < n_active; ++q) {
+                    fa[p * n_active + q] = Fa[off + q];
+                    fb[p * n_active + q] = Fb[off + q];
+                }
             }
         }
     }
@@ -708,7 +709,7 @@ void fill_missing_si_focks(
                       D_core, /*need_full_diag=*/false,
                       /*mo_lo=*/Ncore, /*mo_width=*/n_active);
 
-    // Release per-L rows; the active block stays in reel.fock_aa.
+    // Release per-L rows; the active blocks stay in reel.fock_act.
     for (int L : L_to_build) {
         reel.F_MO_arows_a_L[L].reset();
         reel.F_MO_arows_b_L[L].reset();
@@ -741,19 +742,15 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
     }
 }
 
-void assemble_F_reks_MO(studio::Reel&                        reel,
+void assemble_F_reks_MO(const studio::Reel&                  reel,
                         const studio::Cassette&              sa_cassette,
-                        const std::vector<double>&         C_L,
                         const std::vector<int>&            active_mo,
                         int                                Ncore,
                         int                                N,
                         SharedMatrix                       F_reks_MO) {
     F_reks_MO->zero();
-    reel.lagrangians.assign(
-        static_cast<size_t>(sa_cassette.n_lagrangian_pairs()), 0.0);
 
     const int n_active       = sa_cassette.n_active_orbitals();
-    const int n_pairs        = sa_cassette.n_lagrangian_pairs();
     double**  F              = F_reks_MO->pointer(0);
 
     // f_eff is independent of L (depends only on reel.fon_state).
@@ -773,7 +770,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     // i<j C_L (n_s[i] - n_s[j]) sign(f_i - f_j) F[i][aj]; 1/f and 1/(1 - f) gated at FON_THRESHOLD.
     for (int L : sa_cassette.microstates()) {
         const auto&   micro = sa_cassette.microstate(L);
-        const double  Cl    = C_L[L];
+        const double  Cl    = reel.C_L[L];
         // Per-L store: full diagonal + active rows (row i = MO Ncore+i).
         // F_MO is symmetric, so core-active F_MO(c,ai) = Farows_a[i][c].
         const double* Fdiag_a  = reel.F_MO_diag_a_L[L].data();
@@ -820,16 +817,6 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                 double Wij_b = Cl * (n_beta[i]  - n_beta[j])  * sign_ij;
                 F[ai][aj] += Wij_a * Farows_a[i][aj] + Wij_b * Farows_b[i][aj];
             }
-        }
-
-        // Lagrange multiplier per pair (orb_from -> orb_to):
-        //   lambda_p += sum_s C_L n_s[orb_from] * F_arows_s[orb_from][act[orb_to]]
-        for (int p = 0; p < n_pairs; ++p) {
-            const auto& pr = sa_cassette.lagrangian_pair(p);
-            int aj = act[pr.orb_to];
-            reel.lagrangians[p] +=
-                Cl * (n_alpha[pr.orb_from] * Farows_a[pr.orb_from][aj]
-                    + n_beta [pr.orb_from] * Farows_b[pr.orb_from][aj]);
         }
     }
 

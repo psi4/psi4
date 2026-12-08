@@ -143,30 +143,30 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
                           const FockExchangePolicy& pol, double wKcore, const double* wK);
 
 /// Per L: E_Fa/Fb_L = tr(D F_L) (+ tr(D V_xc)), MO diagonal (all MOs if need_full_diag, else active) and active
-/// rows over the build_microstate_xc window of F_L + V_xc^L, active block of F_a - F_b; D_core used windowed.
+/// rows over the build_microstate_xc window of F_L + V_xc^L, active blocks of F_a and F_b; D_core used windowed.
 void build_sa_focks_MO(
     studio::Reel&                        reel,
     const studio::Cassette&              sa_cassette,
     const std::vector<int>&              microstate_Ls,
-    int                                Ncore,
-    psi::SuperFunctional&              functional,
-    const SharedMatrix&                H,
-    const SharedMatrix&                D_core,
-    bool                               need_full_diag,
-    int                                mo_lo,
-    int                                mo_width);
+    int                                  Ncore,
+    psi::SuperFunctional&                functional,
+    const SharedMatrix&                  H,
+    const SharedMatrix&                  D_core,
+    bool                                 need_full_diag,
+    int                                  mo_lo,
+    int                                  mo_width);
 
-/// Per-L Fock scalars and active-block fock_aa of SI microstates outside the SA set, from the last SCF JK
+/// Per-L Fock scalars and active-block fock_act of SI microstates outside the SA set, from the last SCF JK
 /// cache and Ca_fock_transform; their per-L rows are released again.
 void fill_missing_si_focks(
     studio::Reel&                          reel,
     const studio::Cassette&                sa_cassette,
     const std::vector<studio::Cassette>&   si_cassettes,
-    int                                Ncore,
-    psi::SuperFunctional&              functional,
-    reks::xc::MicrostateXC*            xc,
-    const SharedMatrix&                Ca_full,
-    const SharedMatrix&                H);
+    int                                    Ncore,
+    psi::SuperFunctional&                  functional,
+    reks::xc::MicrostateXC*                xc,
+    const SharedMatrix&                    Ca_full,
+    const SharedMatrix&                    H);
 
 /// E_L of the cassette's microstates outside the SA set, from the cached per-L Fock/XC scalars and
 /// base_density_e1.
@@ -177,15 +177,13 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
                                bool                               needs_xc,
                                std::vector<double>&               E_L);
 
-/// Symmetric MO coupling Fock F_reks_MO over the SA microstates (bulk from reel.F_acc_MO) and the
-/// Lagrangian multipliers reel.lagrangians.
-void assemble_F_reks_MO(studio::Reel&                        reel,
+/// Symmetric MO coupling Fock F_reks_MO over the SA microstates (bulk from reel.F_acc_MO).
+void assemble_F_reks_MO(const studio::Reel&                  reel,
                         const studio::Cassette&              sa_cassette,
-                        const std::vector<double>&         C_L,
-                        const std::vector<int>&            active_mo,
-                        int                                Ncore,
-                        int                                N,
-                        SharedMatrix                       F_reks_MO);
+                        const std::vector<int>&              active_mo,
+                        int                                  Ncore,
+                        int                                  N,
+                        SharedMatrix                         F_reks_MO);
 
 /// 2e Hessian diagonals gamma_aa, gamma_ca = 2 sum_L C_L A2e(L,pq) from the pair ERIs (pp|kk), (pk|pk) in
 /// reel.slot_diag (full MO extent).

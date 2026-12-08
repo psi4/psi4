@@ -164,11 +164,11 @@ void validate_preamble(const uint8_t* base, size_t size) {
     if (blob_size != size)         throw PSIEXCEPTION("REKS catalog blob: size mismatch");
 }
 
-// Byte strides of the Microstate/DiagDeps/PairShape pools from the header: one byte per active orbital
-// per spin string, one window slot and one geminal count per FON generation.
+// Record strides in bytes: Microstate 2*n_active (one byte per orbital per spin string),
+// DiagDeps 16 + 16*n_gen, PairShape 28 + 4*n_gen.
 size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbitals; }
 size_t diag_deps_stride(const CatalogData* h)  { return 16u + 16u * h->n_generations; }
-size_t pair_shape_stride(const CatalogData* h) { return 32u + 4u * h->n_generations; }
+size_t pair_shape_stride(const CatalogData* h) { return 28u + 4u * h->n_generations; }
 
 // LEB128 zigzag varint (7 bits per byte, low first, bit 7 = continue): v = (acc >> 1) ^ -(acc & 1);
 // `off` advances past the element.
@@ -288,10 +288,10 @@ void copy_occupations(std::array<int8_t, kMaxActiveOrb>& dst, const uint8_t* src
     for (int k = 0; k < len; ++k) dst[k] = static_cast<int8_t>(src[k]);
 }
 
-// Elements the five value channels occupy: e_pack is plain-coded at two ints per
-// element, the other four are one each.
+// Elements the four value channels occupy: e_pack is plain-coded at two ints per
+// element, the other three are one each.
 long long pair_value_elements(const coupling::PairShape& sh) {
-    return 2ll * sh.n_e + sh.n_fock + sh.n_lagr + sh.n_eri + sh.n_s;
+    return 2ll * sh.n_e + sh.n_fock + sh.n_eri + sh.n_s;
 }
 
 // Widen the variable-stride pools into fixed-stride records in file numbering (shape palette into `f`,
@@ -322,7 +322,7 @@ void decode_records(CatalogFile& f, std::vector<Microstate>& microstates,
             std::memcpy(&d.gem[g], r + 16 + 16 * g, 2 * sizeof(uint64_t));
     }
 
-    // Shape palette: (has_scaling, six window counts, one geminal count per
+    // Shape palette: (has_scaling, five window counts, one geminal count per
     // generation, the delta count).
     const size_t shape_stride = pair_shape_stride(h);
     const auto* shapes = h->n_pair_shapes > 0
@@ -337,13 +337,12 @@ void decode_records(CatalogFile& f, std::vector<Microstate>& microstates,
         ps.has_scaling = row[0];
         ps.n_e    = row[1];
         ps.n_fock = row[2];
-        ps.n_lagr = row[3];
-        ps.n_eri  = row[4];
-        ps.n_s    = row[5];
-        ps.deps.fock_n = static_cast<uint32_t>(row[6]);
+        ps.n_eri  = row[3];
+        ps.n_s    = row[4];
+        ps.deps.fock_n = static_cast<uint32_t>(row[5]);
         for (int g = 0; g < n_gen; ++g)
-            ps.deps.gem_n[g] = static_cast<uint32_t>(row[7 + g]);
-        ps.deps.delta_n = static_cast<uint32_t>(row[7 + n_gen]);
+            ps.deps.gem_n[g] = static_cast<uint32_t>(row[6 + g]);
+        ps.deps.delta_n = static_cast<uint32_t>(row[6 + n_gen]);
     }
 }
 
@@ -547,15 +546,14 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
 void scan_pair_values(const uint8_t* base, uint64_t& off,
                       const coupling::PairShape& sh,
                       long long& fock_rows, long long& eri_rows) {
-    // pair_windows order: e_pack (plain, 2 ints per element), four delta runs; only fock_idx and eri_idx
-    // are folded.
+    // Value order: e_pack (plain, 2 ints per element), then delta runs fock_idx, eri_idx, s;
+    // only the fock_idx and eri_idx maxima are folded.
     varint_skip(base, off, 2ll * sh.n_e);
     long long run = 0;
     for (int t = 0; t < sh.n_fock; ++t) {
         run += varint_read(base, off);
         fock_rows = std::max(fock_rows, run + 1);
     }
-    varint_skip(base, off, sh.n_lagr);
     run = 0;
     for (int t = 0; t < sh.n_eri; ++t) {
         run += varint_read(base, off);
@@ -573,7 +571,6 @@ coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
     varint_window(base, off, 2 * sh.n_e, false, scratch);
     for (int t = 0; t < sh.n_e; ++t) scratch[2 * t] = l_global[scratch[2 * t]];
     varint_window(base, off, sh.n_fock, true, scratch);
-    varint_window(base, off, sh.n_lagr, true, scratch);
     varint_window(base, off, sh.n_eri, true, scratch);
     varint_window(base, off, sh.n_s, true, scratch);
 
@@ -586,7 +583,6 @@ coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
     coupling::PairValues v;
     v.e_pack   = take(2 * sh.n_e);
     v.fock_idx = take(sh.n_fock);
-    v.lagr_idx = take(sh.n_lagr);
     v.eri_idx  = take(sh.n_eri);
     v.s_idx    = take(sh.n_s);
     return v;
@@ -657,7 +653,7 @@ uint32_t microstate_key(const Microstate& m, int n_active) {
 }
 
 // Throws unless blob f describes the same active space as blob f0: the dimensions
-// every sector shares, the geminal slots and the lagrangian pairs.
+// every sector shares and the geminal slots.
 void check_same_active_space(const CatalogFile& f0, const std::filesystem::path& p0,
                              const CatalogFile& f, const std::filesystem::path& p) {
     auto fail = [&](const std::string& what) {
@@ -666,17 +662,12 @@ void check_same_active_space(const CatalogFile& f0, const std::filesystem::path&
     };
     const CatalogData& a = f0.hdr;
     const CatalogData& b = f.hdr;
-    if (a.n_geminals != b.n_geminals || a.n_lagrangian_pairs != b.n_lagrangian_pairs ||
-        a.n_orbitals_per_geminal != b.n_orbitals_per_geminal || a.scheme != b.scheme)
+    if (a.n_geminals != b.n_geminals || a.n_orbitals_per_geminal != b.n_orbitals_per_geminal || a.scheme != b.scheme)
         fail("the geminal layout");
     if (a.n_geminals > 0 &&
         std::memcmp(f0.base + a.off_geminal_templates, f.base + b.off_geminal_templates,
                     static_cast<size_t>(a.n_geminals) * sizeof(GeminalTemplate)) != 0)
         fail("the geminal slots");
-    if (a.n_lagrangian_pairs > 0 &&
-        std::memcmp(f0.base + a.off_lagrangian_pairs, f.base + b.off_lagrangian_pairs,
-                    static_cast<size_t>(a.n_lagrangian_pairs) * sizeof(LagrangianPair)) != 0)
-        fail("the lagrangian pairs");
 }
 
 // Shelf of (N,M) from its installed blobs; throws on a repeated or interleaved 2S manifold or on
@@ -753,8 +744,8 @@ CatalogShelf build_shelf(int N, int M) {
         k_total += static_cast<int>(cf.hdr.n_configs);
         d_total += static_cast<int>(cf.hdr.n_delta_specs);
 
-        // Pools whose rows name a microstate, owned with it in shelf L. Weight cells
-        // are the cell palette's q == -1 entries, p their microstate.
+        // Microstate indices of pool rows -> shelf L; weight cells are the cell_pq
+        // entries with q == -1 (p = microstate).
         const CellPq* pq = reinterpret_cast<const CellPq*>(cf.base + cf.hdr.off_cell_pq);
         if (cf.hdr.n_cell_pq > 0) cf.cell_pq.assign(pq, pq + cf.hdr.n_cell_pq);
         for (CellPq& c : cf.cell_pq)
@@ -762,7 +753,16 @@ CatalogShelf build_shelf(int N, int M) {
         const auto* fi = reinterpret_cast<const coupling::FockIdxPart*>(
             cf.base + cf.hdr.off_fock_idxpart);
         if (cf.hdr.n_fock_idxpart > 0) cf.fock_idxpart.assign(fi, fi + cf.hdr.n_fock_idxpart);
-        for (coupling::FockIdxPart& x : cf.fock_idxpart) x.L = cf.l_global[x.L];
+        for (coupling::FockIdxPart& x : cf.fock_idxpart) {
+            if (x.L1 < 0) continue;
+            x.L1 = cf.l_global[x.L1];
+            x.L2 = cf.l_global[x.L2];
+        }
+        const auto* kp = reinterpret_cast<const int64_t*>(cf.base + cf.hdr.off_k2b_half);
+        cf.k2b_half_ptr.assign(kp, kp + n_act + 1);
+        const auto* kh = reinterpret_cast<const coupling::K2bHalf*>(kp + n_act + 1);
+        cf.k2b_half.assign(kh, kh + cf.k2b_half_ptr[n_act]);
+        for (coupling::K2bHalf& k : cf.k2b_half) k.microstate = cf.l_global[k.microstate];
         const auto* ds = reinterpret_cast<const DeltaSpec*>(cf.base + cf.hdr.off_delta_specs);
         shelf.delta_specs.insert(shelf.delta_specs.end(), ds, ds + cf.hdr.n_delta_specs);
 
@@ -889,11 +889,6 @@ const char* Catalog::si_config_def(int K) const {
 }
 
 Catalog make_catalog(int N, int M) { return shelf_catalog(N, M).bound_to(0); }
-
-std::vector<LagrangianPair> lagrangian_pairs_view(const Catalog& cat) {
-    const LagrangianPair* lp = cat.lagrangian_pairs(cat.base);
-    return std::vector<LagrangianPair>(lp, lp + cat.data->n_lagrangian_pairs);
-}
 
 }  // namespace studio
 }  // namespace reks

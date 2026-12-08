@@ -577,8 +577,7 @@ void REKS::finalize() {
                     sa_cassette_, cassette.microstates_active, reel_.E_L);
                 reks::report::print_fon_table(frame, cassette);
 
-                reks::report::print_lagrangian_eri_table(
-                    sa_cassette_, reel_.lagrangians, active_eri_pool_);
+                reks::report::print_active_eri_table(sa_cassette_, active_eri_pool_);
 
                 reks::report::print_si_hamiltonian_overlap(frame, cassette, sir);
                 reks::report::print_adiabatic_energies(sir);
@@ -1577,8 +1576,7 @@ void REKS::assemble_F_reks_MO() {
     }
 
     reks::scf::assemble_F_reks_MO(
-        reel_, sa_cassette_,
-        reel_.C_L, active_mo_indices_, Ncore_, nmo, reel_.F_reks_MO);
+        reel_, sa_cassette_, active_mo_indices_, Ncore_, nmo, reel_.F_reks_MO);
 }
 
 void REKS::assemble_F_reks() {
@@ -1754,7 +1752,7 @@ void REKS::compute_si() {
         timer_off("REKS: fon_relax");
     }
 
-    // Sorted union of call_sheet_.eri_pairs and, for the level-4 Lagrangian/ERI table (sa_ran, n_act >= 2),
+    // Sorted union of call_sheet_.eri_pairs and, for the level-4 ERI table (sa_ran, n_act >= 2),
     // every active pair p < q, in the k <= l order compute_active_mo_eri needs; empty -> no JK pass.
     {
         std::set<std::pair<int,int>> pair_set(call_sheet_.eri_pairs.begin(),
@@ -1792,9 +1790,8 @@ void REKS::compute_si() {
                 timer_off("REKS: si_selector_packs");
                 timer_on("REKS: si_build_hamiltonian");
                 reks::si::build_hamiltonian(
-                    reel_, cassette, selector_packs, reel_.E_L,
-                    reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
-                    &active_eri_pool_);
+                    reel_, cassette, selector_packs, functional_->x_alpha(), H_si, n_out,
+                    active_eri_pool_);
                 timer_off("REKS: si_build_hamiltonian");
             }
             timer_on("REKS: si_build_overlap");
@@ -1826,7 +1823,7 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
 
     const int nso = Ca_->rowspi()[0];
 
-    // Same MOs used to build F_MO and Lagrangians.
+    // Same MOs used to build F_MO.
     auto C_active = reks::studio::active_orbital_columns(reel_, Ca_, active_mo_indices);
     double** Ca = C_active->pointer();
 
@@ -2295,10 +2292,6 @@ void REKS::form_F() {
         outfile->Printf("\n  === REKS Coupling Fock Matrix ===\n");
         outfile->Printf("  tr(F_reks_AO) = %15.10f\n", reel_.F_reks->trace());
         outfile->Printf("  tr(F_reks_MO) = %15.10f\n", reel_.F_reks_MO->trace());
-        const auto& lagr = reel_.lagrangians;
-        for (size_t i = 0; i < lagr.size(); ++i) {
-            outfile->Printf("  lagrangian[%zu] = %15.10f\n", i, lagr[i]);
-        }
 
         double** Fmo = reel_.F_reks_MO->pointer(0);
         outfile->Printf("  REKS Fock diagonal: ");

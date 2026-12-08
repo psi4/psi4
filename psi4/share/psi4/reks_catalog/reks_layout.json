@@ -31,7 +31,8 @@
     "sa_default": {"pack": "<i"},
     "si_config_names": {"pack": "<I"},
     "si_config_defs": {"pack": "<I"},
-    "diag_deps_windows": {"pack": "<i"}
+    "diag_deps_windows": {"pack": "<i"},
+    "k2b_half_ptr": {"pack": "<q"}
   },
   "pack_columns": {
     "order": [
@@ -49,7 +50,6 @@
     "order": [
       "e_pack",
       "fock_idx",
-      "lagr_idx",
       "eri_idx",
       "s_idx",
       "fon_prod",
@@ -63,7 +63,6 @@
     ],
     "delta_coded": [
       "fock_idx",
-      "lagr_idx",
       "eri_idx",
       "s_idx",
       "fon_prod",
@@ -71,16 +70,17 @@
       "delta"
     ]
   },
-  "_value_rows_doc": "A value row names its FON window (win, sector-local) and its coefficient (coeff, an index into coeff_pool); a Lagrangian row adds its SA-Lagrangian pair w. Window g = base_fon_win + win spans fon_idx[fon_win[g] : fon_win[g + 1]); window 0 of every sector is the empty product.",
+  "_value_rows_doc": "A value row names its FON window (win, sector-local) and its coefficient (coeff, an index into coeff_pool). Window g = base_fon_win + win spans fon_idx[fon_win[g] : fon_win[g + 1]); window 0 of every sector is the empty product.",
+  "_fock_idxpart_doc": "A Fock row on active indices p <= q, of two kinds told apart by L1. K1 row (L1 >= 0): coeff * 1/2 [F^s1_L1(p, q) + F^s2_L2(p, q)], L1 and L2 file microstates, (L1, s1) < (L2, s2) lexicographically, never equal. Spin code s: 1 F^alpha, 2 F^beta, 3 F^alpha - F^beta, 4 F^beta - F^alpha. A K1 term c (p|F|q)_[D] is one row whose halves are the ket D and the bra D' (D with the occupations of p and q toggled in the integral's spin), each named by its spin-canonical table microstate. K2b row (L1 < 0): (-1 - r, p, q, 0, 0, 0), p < q, r the common orbital of the K2b term c (p r|q r), one row per (r, p, q) and sector; it reads coeff * K_r(p, q), K_r(p, q) = sum_h w_h kSpinSign[spin_h] . (F^alpha, F^beta)_{L_h}(p, q) over the rows h of r in k2b_half, kSpinSign[3] = (1, -1), kSpinSign[4] = (-1, 1). No DeltaSpec of kind K2b_Fock or K2b_ERI is written; every DeltaSpec is K2c_ERI. Every microstate a row reads (K1: L1 and L2; K2b: every K2bHalf microstate of r) is in its pair's fon_prod window.",
+  "_k2b_half_doc": "K2b half lists (k2b_half), one set per file, shared by its sectors: at off_k2b_half int64 k2b_half_ptr[n_active_orbitals + 1], then right after it (8-aligned) K2bHalf rows[k2b_half_ptr[n_active_orbitals]]; the rows of common orbital r are [k2b_half_ptr[r], k2b_half_ptr[r + 1]), (microstate, spin) ascending. The prefix is always written, so off_k2b_half != 0 even with every list empty. K_r(p,q) = (1/|O|) sum_{R in O} K_r^R(p,q), O = G R0 the orbit of the leading determinant R0 of scheme 0 under the relabel group G of the catalog's pairing schemes (one G for every file of a catalog); K_r^R = (1/n_s) sum_{s in S_R(r)} 1/2 [D(Cl' r^a s^b O_R^a) + D(Cl' r^a s^a O_R^b)], S_R(r) = V_R if r in Cl_R, Cl_R if r in V_R, Cl' = Cl_R minus {r, s}, n_s = |S_R(r)|; r a SOMO of R: 1/2 [D(Cl_R r^a O'^a) + D(Cl_R r^a O'^b)], O' = O_R minus r, n_s = 1; D_L = F^beta_L - F^alpha_L. So sum_h w_h kSpinSign[spin_h] . (F^alpha, F^beta)_{L_h}(p,q) = K_r(p,q), = (p r|q r) in HF. A file lists every r of the K2b determinant pairs of its sectors' expansions (a superset of the r its K2b rows name); every row names a file microstate, the halves the sectors lack being appended to the microstate table, named by no weight. K2bHalf: microstate = file microstate id of the half's canonical form, spin = 3 (F^alpha - F^beta) or 4 (F^beta - F^alpha) as read on that stored microstate, w = 1/(2 |O| n_s), equal (microstate, spin) rows of one r merged by adding w.",
   "header": {
-    "size": 648,
+    "size": 624,
     "align": 8,
     "fields": [
       "n_microstates",
       "n_configs",
       "n_geminals",
       "n_generations",
-      "n_lagrangian_pairs",
       "n_active_orbitals",
       "n_electrons",
       "scheme",
@@ -89,7 +89,6 @@
       "has_si_config_defs",
       "off_microstates",
       "off_geminal_templates",
-      "off_lagrangian_pairs",
       "off_diag_deps",
       "off_si_config_names",
       "off_si_config_defs",
@@ -125,8 +124,6 @@
       "n_eri_pack_rows",
       "off_eri_pack",
       "eri_pack_bytes",
-      "n_lagr_pool",
-      "off_lagr_row_pool",
       "n_e_val_pool",
       "off_e_val_pool",
       "n_s_row_pool",
@@ -156,7 +153,8 @@
       "n_term_pack",
       "off_term_pack",
       "n_sectors",
-      "off_sectors"
+      "off_sectors",
+      "off_k2b_half"
     ]
   },
   "structs": {
@@ -207,16 +205,6 @@
         "coeff"
       ]
     },
-    "LagrTerm": {
-      "pack": "<qii",
-      "size": 16,
-      "align": 8,
-      "fields": [
-        "win",
-        "coeff",
-        "w"
-      ]
-    },
     "CellSel": {
       "pack": "<qi",
       "size": 12,
@@ -245,23 +233,17 @@
         "orb1"
       ]
     },
-    "LagrangianPair": {
-      "pack": "<2i",
-      "size": 8,
-      "align": 4,
-      "fields": [
-        "orb_from",
-        "orb_to"
-      ]
-    },
     "FockIdxPart": {
-      "pack": "<3i",
-      "size": 12,
+      "pack": "<6i",
+      "size": 24,
       "align": 4,
       "fields": [
-        "L",
+        "L1",
         "p",
-        "q"
+        "q",
+        "s1",
+        "L2",
+        "s2"
       ]
     },
     "EriIdxPart": {
@@ -314,14 +296,13 @@
       ]
     },
     "PairShape": {
-      "pack": "<{8 + n_generations}i",
-      "size": "32 + 4*n_generations",
+      "pack": "<{7 + n_generations}i",
+      "size": "28 + 4*n_generations",
       "align": 4,
       "fields": [
         "has_scaling",
         "n_e",
         "n_fock",
-        "n_lagr",
         "n_eri",
         "n_s",
         "n_fon_prod",
@@ -342,9 +323,19 @@
         "eri_idx[4]"
       ]
     },
+    "K2bHalf": {
+      "pack": "<iid",
+      "size": 16,
+      "align": 8,
+      "fields": [
+        "microstate",
+        "spin",
+        "w"
+      ]
+    },
     "SectorEntry": {
-      "pack": "<5i4x12Q",
-      "size": 120,
+      "pack": "<5i4x11Q",
+      "size": 112,
       "align": 8,
       "fields": [
         "spin2",
@@ -360,7 +351,6 @@
         "base_eri_idxpart",
         "base_eri_valpart",
         "base_eri_pack",
-        "base_lagr_row",
         "base_s_row",
         "base_fon_idx",
         "base_fon_win"
