@@ -84,8 +84,33 @@ def select_scf_gradient(name, **kwargs):
         # manifestation of `"""No analytic derivatives for SCF_TYPE CD."""`.
         #   here, only hits upon `gradient("scf")` so above message also present in driver.py to catch e.g., mp2 gradient atop a cd reference.
         func = None
+    elif _composite_k_lacks_derivatives(name):
+        func = None
     else:
         func = run_scf_gradient
+
+    if func is None:
+        raise ManagedMethodError([__name__, name, type_var, mtd_type, reference, module])
+
+    if kwargs.pop('probe', False):
+        return
+    else:
+        return func(name, **kwargs)
+
+
+def select_scf_hessian(name, **kwargs):
+    """Function selecting the algorithm for an SCF hessian call
+    and directing to specified or best-performance default modules.
+
+    """
+    reference = core.get_option('SCF', 'REFERENCE')
+    type_var, _, mtd_type = method_algorithm_type("scf")
+    module = core.get_global_option('QC_MODULE')
+
+    if _composite_k_lacks_derivatives(name, hessian=True):
+        func = None
+    else:
+        func = run_scf_hessian
 
     if func is None:
         raise ManagedMethodError([__name__, name, type_var, mtd_type, reference, module])
@@ -2835,6 +2860,17 @@ def run_scf(name, **kwargs):
     optstash_scf.restore()
     optstash_mp2.restore()
     return scf_wfn
+
+
+def _composite_k_lacks_derivatives(name, hessian=False):
+    scf_type = core.get_option("SCF", "SCF_TYPE")
+    analytic_grad_k_algs = set()
+    analytic_hess_k_algs = set()
+    analytic_k_algs = analytic_hess_k_algs if hessian else analytic_grad_k_algs
+    if "+" not in scf_type or scf_type.split("+")[1] in analytic_k_algs:
+        return False
+    functional = dft.build_superfunctional(name, True)[0]
+    return functional.is_x_hybrid() or functional.is_x_lrc()
 
 
 def run_scf_gradient(name, **kwargs):
