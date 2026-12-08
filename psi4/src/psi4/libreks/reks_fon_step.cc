@@ -28,11 +28,8 @@
 
 #include "reks_fon_step.h"
 
-#include "reks_math.h"
 #include "reks_objectives.h"
 #include "reks_report_level.h"
-#include "psi4/libmints/matrix.h"
-#include "psi4/libmints/vector.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
 
@@ -57,64 +54,14 @@ void FonStep::configure(const MicroSolverConfig& cfg, double boundary_skin, doub
     fon_min_ = fon_min;
 }
 
-void FonStep::relax(FonStepContext& ctx) {
+void FonStep::relax(const FonStepContext& ctx) {
     timer_on("REKS: gvb_fon_step");
 
     const int n_sec = ctx.sa_cassette.n_sectors();
     const int n_gen = ctx.sa_cassette.n_generations();
-    const auto& gen0_pool = ctx.sa_cassette.geminals_active_gen(0);
-    const int P = static_cast<int>(gen0_pool.size());
-    const auto* templ = ctx.sa_cassette.geminal_templates();
-
-    // Relabel of a swapped pair: FON -> 2 - FON for every (sector, generation) geminal on it (columns are
-    // shared); generations >= 1 report the new value.
-    auto reflect_pair = [&](int orb0, int orb1, int pair_idx) {
-        for (int sec = 0; sec < n_sec; ++sec) {
-            for (int gen = 0; gen < n_gen; ++gen) {
-                for (int gg : ctx.sa_cassette.geminals_active(sec, gen)) {
-                    const auto& go = templ[gg].orbitals;
-                    if (!((go[0] == orb0 && go[1] == orb1) ||
-                          (go[0] == orb1 && go[1] == orb0))) continue;
-                    const double f_new = 2.0 - ctx.reel.fon_state[sec].layers[gen][gg].p;
-                    ctx.reel.fon_state[sec].layers[gen][gg] = {f_new, 2.0 - f_new};
-                    if (gen >= 1 && reports(4))
-                        outfile->Printf("  [GVB-FON] iter=%d %s-geminal %d synced (-> %.6f) with pair %d swap\n",
-                                        ctx.iteration, reks::studio::fon_channel_name(gen, sec).c_str(),
-                                        gg, f_new, pair_idx);
-                }
-            }
-        }
-    };
+    const int P = static_cast<int>(ctx.sa_cassette.geminals_active_gen(0).size());
 
     if (!initialized_) {
-        // Pre-NR swap of bonding/antibonding columns where eps[mo_q] < eps[mo_p]; multi-sector runs reflect
-        // every sector's FONs with it.
-        bool any_swap = false;
-        if (ctx.epsilon) {
-            double* eps = ctx.epsilon->pointer(0);
-            for (int p = 0; p < P; ++p) {
-                int g = gen0_pool[p];
-                const auto& orbs = templ[g].orbitals;
-                int i_idx = ctx.active[orbs[0]];
-                int j_idx = ctx.active[orbs[1]];
-                double gap = eps[j_idx] - eps[i_idx];
-                if (gap < 0.0) {
-                    if (reports(4)) {
-                        outfile->Printf(
-                            "  [GVB-FON] iter=%d INV-SWAP pair %d (fgap=%+.6f -> swap MO %d <-> %d)\n",
-                            ctx.iteration, p, gap, i_idx, j_idx);
-                    }
-                    ctx.Ca->swap_columns(0, i_idx, j_idx);
-                    double e_tmp = eps[i_idx];
-                    eps[i_idx] = eps[j_idx];
-                    eps[j_idx] = e_tmp;
-                    ctx.swapped = true;
-                    any_swap = true;
-                    if (n_sec > 1) reflect_pair(orbs[0], orbs[1], p);
-                }
-            }
-        }
-
         // No active n-geminal (e.g. OSS-only pool): no n-FON to solve, and no zero-size DSYEV.
         if (P == 0) {
             initialized_ = true;
@@ -195,7 +142,7 @@ void FonStep::relax(FonStepContext& ctx) {
                 outfile->Printf("  [GVB-FON] iter=%d init: FON=(", ctx.iteration);
                 for (int p = 0; p < P_s; ++p)
                     outfile->Printf("%.6f%s", best_fon[p], p + 1 < P_s ? "," : "");
-                outfile->Printf(")%s\n", any_swap ? " (after fgap inv-swap)" : "");
+                outfile->Printf(")\n");
             }
         }
 
@@ -209,13 +156,7 @@ void FonStep::relax(FonStepContext& ctx) {
         return ctx.fon_lower[gen] >= 0.0 ? ctx.fon_lower[gen] : fon_min_;
     };
 
-    // gen-0 crossing record, keyed by the aggregate pair position (union of all
-    // sectors' gen-0 pairs); ORs across sectors that share the pair.
-    std::vector<int> g0_to_pos(ctx.sa_cassette.n_geminals(), -1);
-    for (int p = 0; p < P; ++p) g0_to_pos[gen0_pool[p]] = p;
-    std::vector<char> crossed(P, 0);
     const bool trace = reports(4);
-    std::vector<double> swap_before(trace ? P : 0, 0.0), swap_after(trace ? P : 0, 0.0);
 
     // Newton-Raphson per (sector, generation) block against its sector's snapshot; the FON Hessian is
     // block-diagonal, so the order is free.
@@ -239,7 +180,7 @@ void FonStep::relax(FonStepContext& ctx) {
 
             auto res = solver.solve(obj, x0, cfg);
 
-            // Snap to the boundary only on a fresh crossing.
+            // Clamp to a bound only when the step reached it from strictly inside (x0 not already past it).
             for (int k = 0; k < Pg; ++k) {
                 if (res.fon[k] >= 2.0 - fon_min_ && x0[k] < 2.0 - fon_min_)
                     res.fon[k] = 2.0 - fon_min_;
@@ -248,22 +189,6 @@ void FonStep::relax(FonStepContext& ctx) {
             }
 
             studio::set_fon_vector(ctx.reel, ctx.sa_cassette, sec, gen, res.fon);
-
-            // gen-0 FON crossing 1.0 flags the shared pair for an orbital swap.
-            if (gen == 0) {
-                for (int k = 0; k < Pg; ++k) {
-                    const bool cr =
-                        (x0[k] > 1.0 && res.fon[k] < 1.0) ||
-                        (x0[k] < 1.0 && res.fon[k] > 1.0);
-                    if (!cr) continue;
-                    const int p = g0_to_pos[gem[k]];
-                    crossed[p] = 1;
-                    if (trace) {
-                        swap_before[p] = x0[k];
-                        swap_after[p] = res.fon[k];
-                    }
-                }
-            }
 
             if (trace) {
                 const std::string chan = reks::studio::fon_channel_name(gen, sec);
@@ -277,23 +202,6 @@ void FonStep::relax(FonStepContext& ctx) {
                 outfile->Printf(")\n");
             }
         }
-    }
-
-    // A gen-0 FON crossing 1.0 swaps its pair's columns once and reflects every FON on the pair.
-    for (int p = 0; p < P; ++p) {
-        if (!crossed[p]) continue;
-
-        if (trace) {
-            outfile->Printf("  [GVB-FON] iter=%d swap pair %d (FON %.6f -> %.6f)\n",
-                            ctx.iteration, p, swap_before[p], swap_after[p]);
-        }
-        const int g0 = gen0_pool[p];
-        const auto& orbs = templ[g0].orbitals;
-        const int i_idx = ctx.active[orbs[0]];
-        const int j_idx = ctx.active[orbs[1]];
-        ctx.Ca->swap_columns(0, i_idx, j_idx);
-        ctx.swapped = true;
-        reflect_pair(orbs[0], orbs[1], p);
     }
 
     timer_off("REKS: gvb_fon_step");

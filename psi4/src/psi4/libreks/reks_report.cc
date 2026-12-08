@@ -139,7 +139,7 @@ void print_studio_banner() {
     outfile->Printf("             State-Averaged (SA) and State-Interaction (SI)\n\n");
     outfile->Printf("            Konstantin Komarov, Michael Filatov, Seung Kyu Min\n\n");
     outfile->Printf(
-        "    Ulsan National Institute of Science and Technology (UNIST), South Korea\n");
+        "    Ulsan National Institute of Science and Technology (UNIST), South Korea\n\n");
     outfile->Printf(
         "   =========================================================================\n\n");
 }
@@ -857,31 +857,29 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
         for (const auto& d : v) n += d.size();
         return n;
     };
-    const std::size_t e_F_AO_a = mat_elems(frame.reel.F_alpha_AO_buffer);
-    const std::size_t e_F_MO_a = vec_elems(frame.reel.F_MO_arows_a_L)
-                               + diag_elems(frame.reel.F_MO_diag_a_L);
-    const std::size_t e_F_MO_b = vec_elems(frame.reel.F_MO_arows_b_L)
-                               + diag_elems(frame.reel.F_MO_diag_b_L);
-    const std::size_t e_F_acc  = mat_elems(frame.reel.F_acc_AO) + mat_elems(frame.reel.F_acc_MO);
-    const std::size_t e_Vxc_a  = vec_elems(frame.reel.Vxc_arows_a_L) + diag_elems(frame.reel.Vxc_diag_a_L)
-                               + mat_elems(frame.reel.V_acc_xc_a);
-    const std::size_t e_Vxc_b  = vec_elems(frame.reel.Vxc_arows_b_L) + diag_elems(frame.reel.Vxc_diag_b_L)
-                               + mat_elems(frame.reel.V_acc_xc_b);
-    const std::size_t e_Dcore  = mat_elems(frame.reel.D_core);
-    const std::size_t e_J_act  = vec_elems(frame.reel.J_act);
-    const std::size_t e_K_act  = vec_elems(frame.reel.K_act);
-    const std::size_t e_wK_act = vec_elems(frame.reel.wK_act);
-    const std::size_t e_J_core = mat_elems(frame.reel.J_core);
-    const std::size_t e_K_core = mat_elems(frame.reel.K_core);
-    const std::size_t e_wK_core= mat_elems(frame.reel.wK_core);
-    const std::size_t e_Freks  = mat_elems(frame.reel.F_reks);
-    const std::size_t e_Twork  = mat_elems(frame.reel.temp_buffer);
-    const std::size_t e_Ca     = mat_elems(wfn.Ca());
-    const std::size_t e_Cb     = mat_elems(wfn.Cb());
-    const std::size_t e_Da     = mat_elems(wfn.Da());
-    const std::size_t e_Db     = mat_elems(wfn.Db());
-    const std::size_t e_H      = mat_elems(wfn.H());
-    const std::size_t e_S      = mat_elems(wfn.S());
+    const std::size_t e_F_AO_a  = mat_elems(frame.reel.F_alpha_AO_buffer);
+    const std::size_t e_F_MO_a  = vec_elems(frame.reel.F_MO_arows_a_L) + diag_elems(frame.reel.F_MO_diag_a_L);
+    const std::size_t e_F_MO_b  = vec_elems(frame.reel.F_MO_arows_b_L) + diag_elems(frame.reel.F_MO_diag_b_L);
+    const std::size_t e_F_acc   = mat_elems(frame.reel.F_acc_AO) + mat_elems(frame.reel.F_acc_MO);
+    const std::size_t e_Vxc_a   = vec_elems(frame.reel.Vxc_arows_a_L) + diag_elems(frame.reel.Vxc_diag_a_L)
+                                + mat_elems(frame.reel.V_acc_xc_a);
+    const std::size_t e_Vxc_b   = vec_elems(frame.reel.Vxc_arows_b_L) + diag_elems(frame.reel.Vxc_diag_b_L)
+                                + mat_elems(frame.reel.V_acc_xc_b);
+    const std::size_t e_Dcore   = mat_elems(frame.reel.D_core);
+    const std::size_t e_J_act   = vec_elems(frame.reel.J_act);
+    const std::size_t e_K_act   = vec_elems(frame.reel.K_act);
+    const std::size_t e_wK_act  = vec_elems(frame.reel.wK_act);
+    const std::size_t e_J_core  = mat_elems(frame.reel.J_core);
+    const std::size_t e_K_core  = mat_elems(frame.reel.K_core);
+    const std::size_t e_wK_core = mat_elems(frame.reel.wK_core);
+    const std::size_t e_Freks   = mat_elems(frame.reel.F_reks);
+    const std::size_t e_Twork   = mat_elems(frame.reel.temp_buffer);
+    const std::size_t e_Ca      = mat_elems(wfn.Ca());
+    const std::size_t e_Cb      = mat_elems(wfn.Cb());
+    const std::size_t e_Da      = mat_elems(wfn.Da());
+    const std::size_t e_Db      = mat_elems(wfn.Db());
+    const std::size_t e_H       = mat_elems(wfn.H());
+    const std::size_t e_S       = mat_elems(wfn.S());
 
     const std::size_t e_total =
         e_F_AO_a + e_F_MO_a + e_F_MO_b + e_F_acc +
@@ -914,27 +912,27 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
         outfile->Printf("    %-22s  %6d  %20s  %12.3f\n", name, M ? 1 : 0, dim, elems_to_gib(e));
     };
 
-    row_mat("reel_.F_alpha_AO_buffer",  frame.reel.F_alpha_AO_buffer, e_F_AO_a);
-    row_vec("F_MO_arows_a (MO)",     frame.reel.F_MO_arows_a_L, e_F_MO_a);
-    row_vec("F_MO_arows_b (MO)",     frame.reel.F_MO_arows_b_L, e_F_MO_b);
-    row_mat("reel_.F_acc_MO",        frame.reel.F_acc_MO,       e_F_acc);
-    row_vec("Vxc_arows_a (MO)",   frame.reel.Vxc_arows_a_L, e_Vxc_a);
-    row_vec("Vxc_arows_b (MO)",   frame.reel.Vxc_arows_b_L, e_Vxc_b);
-    row_mat("reel_.D_core",            frame.reel.D_core, e_Dcore);
-    row_vec("reel_.J_act",              frame.reel.J_act,  e_J_act);
-    row_vec("reel_.K_act",              frame.reel.K_act,  e_K_act);
-    row_vec("reel_.wK_act",             frame.reel.wK_act, e_wK_act);
-    row_mat("reel_.J_core",             frame.reel.J_core,  e_J_core);
-    row_mat("reel_.K_core",             frame.reel.K_core,  e_K_core);
-    row_mat("reel_.wK_core",            frame.reel.wK_core, e_wK_core);
-    row_mat("reel_.F_reks",             frame.reel.F_reks,  e_Freks);
-    row_mat("reel_.temp_buffer",          frame.reel.temp_buffer, e_Twork);
-    row_mat("Ca_",                 wfn.Ca(), e_Ca);
-    row_mat("Cb_",                 wfn.Cb(), e_Cb);
-    row_mat("Da_",                 wfn.Da(), e_Da);
-    row_mat("Db_",                 wfn.Db(), e_Db);
-    row_mat("H_",                  wfn.H(),  e_H);
-    row_mat("S_",                  wfn.S(),  e_S);
+    row_mat("reel_.F_alpha_AO_buffer", frame.reel.F_alpha_AO_buffer, e_F_AO_a);
+    row_vec("F_MO_arows_a (MO)",       frame.reel.F_MO_arows_a_L,    e_F_MO_a);
+    row_vec("F_MO_arows_b (MO)",       frame.reel.F_MO_arows_b_L,    e_F_MO_b);
+    row_mat("reel_.F_acc_MO",          frame.reel.F_acc_MO,          e_F_acc);
+    row_vec("Vxc_arows_a (MO)",        frame.reel.Vxc_arows_a_L,     e_Vxc_a);
+    row_vec("Vxc_arows_b (MO)",        frame.reel.Vxc_arows_b_L,     e_Vxc_b);
+    row_mat("reel_.D_core",            frame.reel.D_core,            e_Dcore);
+    row_vec("reel_.J_act",             frame.reel.J_act,             e_J_act);
+    row_vec("reel_.K_act",             frame.reel.K_act,             e_K_act);
+    row_vec("reel_.wK_act",            frame.reel.wK_act,            e_wK_act);
+    row_mat("reel_.J_core",            frame.reel.J_core,            e_J_core);
+    row_mat("reel_.K_core",            frame.reel.K_core,            e_K_core);
+    row_mat("reel_.wK_core",           frame.reel.wK_core,           e_wK_core);
+    row_mat("reel_.F_reks",            frame.reel.F_reks,            e_Freks);
+    row_mat("reel_.temp_buffer",       frame.reel.temp_buffer,       e_Twork);
+    row_mat("Ca_",                     wfn.Ca(),                     e_Ca);
+    row_mat("Cb_",                     wfn.Cb(),                     e_Cb);
+    row_mat("Da_",                     wfn.Da(),                     e_Da);
+    row_mat("Db_",                     wfn.Db(),                     e_Db);
+    row_mat("H_",                      wfn.H(),                      e_H);
+    row_mat("S_",                      wfn.S(),                      e_S);
     outfile->Printf("    ---------------------------------------------------------------------\n");
     outfile->Printf("    %-22s  %6s  %20s  %12.3f\n", "TOTAL", "", "", elems_to_gib(e_total));
     outfile->Printf("\n");

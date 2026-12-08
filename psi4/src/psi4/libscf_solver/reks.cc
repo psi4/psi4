@@ -2061,17 +2061,11 @@ void REKS::form_G() {
     if (trah_live()) {
         compute_weighting_factors();
     } else {
-        reks::FonStepContext ctx{.iteration = iteration_,
-                                 .active = active_mo_indices_,
-                                 .sa_cassette = sa_cassette_,
-                                 .reel = reel_,
-                                 .fon_blocks = fon_blocks_,
-                                 .fon_lower = reks_fon_lower_,
-                                 .Ca = Ca_,
-                                 .epsilon = epsilon_a_};
-        fon_step_->relax(ctx);
+        fon_step_->relax({.iteration = iteration_,
+                          .sa_cassette = sa_cassette_,
+                          .reel = reel_,
+                          .fon_lower = reks_fon_lower_});
         compute_weighting_factors();
-        if (ctx.swapped && gvb_) gvb_->note_swaps();
     }
 
     if (use_gvb_diis_ && reports(4)) {
