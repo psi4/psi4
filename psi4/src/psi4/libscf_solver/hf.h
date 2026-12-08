@@ -436,7 +436,7 @@ class HF : public Wavefunction {
     virtual int soscf_update(double soscf_conv, int soscf_min_iter, int soscf_max_iter, bool soscf_print);
 
     /// Figure out how to occupy the orbitals in the absence of DOCC and SOCC
-    virtual void find_occupation();
+    void find_occupation();
 
     /// What find_occupation() would leave the occupation as, without changing anything, for
     /// a caller that has to know whether it is about to move. MOM and a given DOCC/SOCC each

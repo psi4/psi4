@@ -1537,14 +1537,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- If true, then repeat the specified guess procedure for the orbitals every time -
         even during a geometry optimization. -*/
         options.add_bool("GUESS_PERSIST", false);
-        /*- Orbitals of the wavefunction read with |scf__guess| ``READ`` that are placed
-        into the REKS active orbitals :math:`a, b, \ldots`, one entry per active orbital:
-        a 0-based MO index or ``HOMO``, ``LUMO``, ``HOMO-k``, ``LUMO+k`` of the read
-        wavefunction (:ref:`sec:reks_active`). Entries k and M-1-k of ``reks [M, M]`` form one
-        pair of pairing scheme 0: choose them as the bonding and antibonding orbitals of one
-        bond. Default: [] (no window). Example for ``reks [4, 4]``, pairs
-        (HOMO-1, LUMO+1) and (HOMO, LUMO): ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
-        options.add("GUESS_ACTIVE_WINDOW", new ArrayType());
         /*- File name (case sensitive) to which to serialize Wavefunction orbital data. -*/
         options.add_str_i("ORBITALS_WRITE", "");
 
@@ -1758,6 +1750,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             SI_REKS_2SPIN, not by the molecule multiplicity (:ref:`sec:reks_spin`).
             Required with REFERENCE REKS; no default. Example: set reks [4, 4]. -*/
         options.add("REKS", new ArrayType());
+        /*- Orbitals of the wavefunction read with |scf__guess| ``READ`` that are placed
+        into the REKS active orbitals :math:`a, b, \ldots`, one entry per active orbital:
+        a 0-based MO index or ``HOMO``, ``LUMO``, ``HOMO-k``, ``LUMO+k`` of the read
+        wavefunction (:ref:`sec:reks_active`). Entries k and M-1-k of ``reks [M, M]`` form one
+        pair of pairing scheme 0: choose them as the bonding and antibonding orbitals of one
+        bond. Default: [] (no window). Example for ``reks [4, 4]``, pairs
+        (HOMO-1, LUMO+1) and (HOMO, LUMO): ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
+        options.add("GUESS_ACTIVE_WINDOW", new ArrayType());
         /*- Configurations of the SA-REKS ensemble. A flat list is one block of
             configurations given by input index (from 0 within the spin sector) or name,
             e.g. [0, 1, 2] or [PPS1, OSS1]; a list of lists gives one block per spin

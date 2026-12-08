@@ -1431,9 +1431,7 @@ def scf_wavefunction_factory(name, ref_wfn, reference, **kwargs):
 
     """
     # Figure out functional and dispersion
-    superfunc, _disp_functor = build_functional_and_disp(name,
-                                                         restricted=(reference in ["RKS", "RHF", "REKS"]),
-                                                         **kwargs)
+    superfunc, _disp_functor = build_functional_and_disp(name, restricted=(reference in ["RKS", "RHF", "REKS"]), **kwargs)
 
     # Build the wavefunction
     core.prepare_options_for_module("SCF")
@@ -1955,6 +1953,7 @@ def scf_helper(name, post_scf=True, **kwargs):
     # The wfn from_file routine adds the npy suffix if needed, but we add it here so that
     # we can use os.path.isfile to query whether the file exists before attempting to read
     read_filename = scf_wfn.get_scratch_filename(180) + '.npy'
+    # GUESS_ACTIVE_WINDOW: ignored outside REKS, requires GUESS READ under REKS
     reks_proc.validate_active_window(scf_wfn)
     if ((core.get_option('SCF', 'GUESS') == 'READ') and os.path.isfile(read_filename)):
         old_wfn = core.Wavefunction.from_file(read_filename)
@@ -2069,9 +2068,9 @@ def scf_helper(name, post_scf=True, **kwargs):
         for pv in ["SCF TOTAL ENERGY", "CURRENT ENERGY", "CURRENT REFERENCE ENERGY"]:
             obj.set_variable(pv, e_scf)
 
-    # We always would like to print a little property information (REKS: only requested ones)
+    # We always would like to print a little property information
     props = [x.upper() for x in core.get_option("SCF", "SCF_PROPERTIES")]
-    is_reks = core.get_option("SCF", "REFERENCE") == "REKS"
+    is_reks = core.get_option("SCF", "REFERENCE") == "REKS"  # REKS Da() is no ensemble density: requested only
     if kwargs.get('scf_do_properties', True) and (props or not is_reks):
         oeprop = core.OEProp(scf_wfn)
         oeprop.set_title("SCF")

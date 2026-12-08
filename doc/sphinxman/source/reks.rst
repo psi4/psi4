@@ -387,15 +387,15 @@ REKS(4,4) of s-trans-butadiene over the :math:`\pi` system uses the pairs
 .. list-table::
    :widths: 50 50
 
-   * - .. image:: /reks_butadiene_17A.*
+   * - .. image:: /reks_butadiene_17A.png
           :alt: s-trans-butadiene RKS orbital 17A, pi4*
-     - .. image:: /reks_butadiene_16A.*
+     - .. image:: /reks_butadiene_16A.png
           :alt: s-trans-butadiene RKS orbital 16A, pi3*
    * - **d** 17A LUMO+1 :math:`\pi_4^*`, :math:`\varepsilon = 0.1441`
      - **c** 16A LUMO :math:`\pi_3^*`, :math:`\varepsilon = 0.0268`
-   * - .. image:: /reks_butadiene_14A.*
+   * - .. image:: /reks_butadiene_14A.png
           :alt: s-trans-butadiene RKS orbital 14A, pi1
-     - .. image:: /reks_butadiene_15A.*
+     - .. image:: /reks_butadiene_15A.png
           :alt: s-trans-butadiene RKS orbital 15A, pi2
    * - **a** 14A HOMO-1 :math:`\pi_1`, :math:`\varepsilon = -0.3718`
      - **b** 15A HOMO :math:`\pi_2`, :math:`\varepsilon = -0.2689`

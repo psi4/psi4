@@ -123,10 +123,6 @@ if(PERL_FOUND AND SPHINX_FOUND AND SPHINX_STUFF_FOUND)
       prflow.002.jpeg
       prflow.003.jpeg
       moxy.png
-      reks_butadiene_14A.svg
-      reks_butadiene_15A.svg
-      reks_butadiene_16A.svg
-      reks_butadiene_17A.svg
       reks_butadiene_14A.png
       reks_butadiene_15A.png
       reks_butadiene_16A.png
