@@ -161,6 +161,8 @@ class PointFunctions : public BasisFunctions {
 
     /// Basis derivative order min(ansatz, 1): meta-GGA tau needs first derivatives only.
     /// Paths that read second derivatives set them with set_deriv.
+    /// Psi4 does not compute the density Laplacian, which needs second derivatives;
+    /// if Laplacian-dependent meta-GGAs are ever supported, this strategy must be rethought.
     void set_ansatz(int ansatz) {
         ansatz_ = ansatz;
         deriv_ = std::min(ansatz, 1);
