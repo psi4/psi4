@@ -314,9 +314,7 @@ void REKS::guess() {
     partner_align_ = has_read_fon_guess() ? PartnerAlign::Off : PartnerAlign::Read;
 
     if (print_ && reports(2)) {
-        outfile->Printf(
-            "  SCF Guess: REKS orbitals restored from previous computation "
-            "(REKS::guess override).\n\n");
+        outfile->Printf("  SCF Guess: REKS orbitals restored from previous computation.\n\n");
     }
 
     // Cb_ aliases Ca_ (reks_common_init, same_a_b_orbs_ holds): only alpha is read.

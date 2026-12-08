@@ -351,21 +351,17 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
             if (s_evals[i] < sigma) ++n_near_null;
         }
 
-        if (reports(2)) {
-            outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
+        if (reports(2)) outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
+        if (reports(4)) {
             outfile->Printf("  Regularization: rank-revealing Lowdin, null-space truncation + "
                             "sentinel penalty (sigma = %.2e = %.0e * s_max, mu = %.0e, "
                             "E_penalty = %.0f)\n",
                             sigma, sigma / s_max, mu, mu / sigma);
-        }
-        if (reports(4)) {
             outfile->Printf("  Overlap S eigenvalues:\n");
             for (int i = 0; i < n; ++i) {
                 const char* flag = (s_evals[i] < sigma) ? "  [NULL-SPACE]" : "";
                 outfile->Printf("    s[%2d] = %14.6e%s\n", i, s_evals[i], flag);
             }
-        }
-        if (reports(2)) {
             outfile->Printf("  Physical: %d / %d states, null-space: %d (s < sigma)\n",
                             n - n_near_null, n, n_near_null);
             outfile->Printf("  s_min = %.6e, s_max = %.6e\n",
@@ -423,13 +419,13 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
             const double* Sc = ScAll.data() + static_cast<size_t>(i) * n;
             const double cSc = C_DDOT(n, &result.coeffs[static_cast<size_t>(i) * n], 1, Sc, 1);
 
-            const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
-            outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);
-
             if (std::abs(cSc) < 0.5) {
-                outfile->Printf("[c^T S c = %.2e]\n", cSc);
+                if (reports(4))
+                    outfile->Printf("    E[%2d] = %20.12f  [null-space]  [c^T S c = %.2e]\n", i,
+                                    result.energies[i], cSc);
                 continue;
             }
+            outfile->Printf("    E[%2d] = %20.12f  ", i, result.energies[i]);
 
             std::vector<std::pair<double, int>> contribs;
             const double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;

@@ -668,7 +668,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -755,9 +755,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = -5.932220e-17, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =      -2.100094356979   PPS1(+51%) PPS2(+43%)
     E[ 1] =      -1.939549553784   DES2(+47%) OSS3(+16%) DES3(+10%) OSS4( +9%) PPS2( +5%) DOSS_SPS_0( +5%)
@@ -775,8 +772,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =      -1.286969299140   OSS_DES1(+99%)
     E[14] =      -1.233832721056   DDES2(+34%) DDES1(+27%) DOSS_SPS_1(+18%) DES1(+12%)
     E[15] =      -1.185827676210   DDES1(+22%) DES1(+19%) OSS_DES4(+12%) DDES2(+12%) DES4(+10%) DOSS_SPS_1( +7%) DOSS_SPS_0( +7%)
-    E[16] = 50000000000.000007629395  [null-space]  [c^T S c = 1.28e-16]
-    E[17] = 50000000000.000007629395  [null-space]  [c^T S c = 1.29e-16]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -1250,26 +1245,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 3A            -0.5479     +0.0000     +0.8366     -0.0000
         MO 4A            +0.0000     -0.2025     +0.0000     +0.9793
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0363, +1.9630]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2628, +1.5545]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0183, +1.9817]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1352, +1.5985]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3700, +1.9083]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5124, +1.4663]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1217, +1.8783]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7454, +1.1613]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7978, +1.2305]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1197, +1.8803]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3181, +1.4480]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.6643, +1.3581]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4595, +1.5755]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0133, +1.9867]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2593, +1.7487]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2848, +1.7113]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================
@@ -1818,7 +1793,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -1904,9 +1879,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = 7.610752e-17, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =      -2.101716766161   PPS2(+51%) PPS1(+42%)
     E[ 1] =      -1.943230608759   DES4(+46%) OSS1(+17%) DES1(+10%) OSS2(+10%) PPS1( +6%)
@@ -1924,8 +1896,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =      -1.286969299075   OSS_DES3(+99%)
     E[14] =      -1.233015191095   DDES1(+36%) DDES2(+29%) DOSS_SPS_1(+12%) DES3(+10%) DOSS_SPS_0( +7%)
     E[15] =      -1.181944235100   DES3(+20%) DDES2(+20%) DOSS_SPS_1(+14%) OSS_DES2(+13%) DES2(+10%) DDES1(+10%)
-    E[16] = 50000000000.000000000000  [null-space]  [c^T S c = 3.89e-17]
-    E[17] = 50000000000.000000000000  [null-space]  [c^T S c = 2.52e-17]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -2399,26 +2369,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 4A            -0.0000     +0.2196     +0.9756     +0.0000
         MO 3A            +0.5699     -0.0000     -0.0000     +0.8217
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0388, +1.9606]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2669, +1.5448]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0183, +1.9817]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1446, +1.5898]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4017, +1.9045]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5042, +1.4697]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1217, +1.8783]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7430, +1.1564]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7956, +1.2314]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1197, +1.8803]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2982, +1.4606]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.6680, +1.3629]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4672, +1.5654]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0133, +1.9867]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2356, +1.7696]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2969, +1.6953]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================
@@ -2969,7 +2919,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -3076,9 +3026,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = 1.260208e-16, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =      -2.100094349617   PPS1(+51%) PPS2(+43%)
     E[ 1] =      -1.939549546151   DES2(+47%) OSS3(+16%) DES3(+10%) OSS4( +9%) PPS2( +5%) DOSS_SPS_0( +5%)
@@ -3096,8 +3043,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =      -1.286969307683   OSS_DES1(+99%)
     E[14] =      -1.233832725224   DDES2(+34%) DDES1(+27%) DOSS_SPS_1(+18%) DES1(+12%)
     E[15] =      -1.185827695867   DDES1(+22%) DES1(+19%) OSS_DES4(+12%) DDES2(+12%) DES4(+10%) DOSS_SPS_1( +7%) DOSS_SPS_0( +7%)
-    E[16] = 50000000000.000000000000  [null-space]  [c^T S c = 8.95e-17]
-    E[17] = 50000000000.000000000000  [null-space]  [c^T S c = 9.87e-17]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -3571,26 +3516,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 3A            -0.5479     -0.0000     +0.8366     +0.0000
         MO 4A            +0.0000     -0.2025     -0.0000     +0.9793
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0363, +1.9630]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2628, +1.5545]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0183, +1.9817]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1352, +1.5985]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3700, +1.9083]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5124, +1.4663]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1217, +1.8783]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7454, +1.1613]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7978, +1.2305]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1197, +1.8803]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.3181, +1.4480]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.6643, +1.3581]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4595, +1.5755]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0133, +1.9867]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2593, +1.7487]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2848, +1.7113]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================
@@ -4139,7 +4064,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -4247,9 +4172,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = -8.358457e-17, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =      -2.101716758683   PPS2(+51%) PPS1(+42%)
     E[ 1] =      -1.943230614448   DES4(+46%) OSS1(+17%) DES1(+10%) OSS2(+10%) PPS1( +6%)
@@ -4267,8 +4189,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =      -1.286969323601   OSS_DES3(+99%)
     E[14] =      -1.233015184795   DDES1(+36%) DDES2(+29%) DOSS_SPS_1(+12%) DES3(+10%) DOSS_SPS_0( +7%)
     E[15] =      -1.181944243388   DES3(+20%) DDES2(+20%) DOSS_SPS_1(+14%) OSS_DES2(+13%) DES2(+10%) DDES1(+10%)
-    E[16] = 50000000000.000000000000  [null-space]  [c^T S c = 6.12e-17]
-    E[17] = 50000000000.000000000000  [null-space]  [c^T S c = 5.82e-17]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -4742,26 +4662,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 4A            -0.0000     +0.2196     -0.9756     -0.0000
         MO 3A            -0.5699     +0.0000     -0.0000     +0.8217
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0388, +1.9606]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2669, +1.5448]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0183, +1.9817]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1446, +1.5898]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4017, +1.9045]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5042, +1.4697]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1217, +1.8783]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7430, +1.1564]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.7956, +1.2314]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1197, +1.8803]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2982, +1.4606]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.6680, +1.3629]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.4672, +1.5654]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0133, +1.9867]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2356, +1.7696]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.2969, +1.6953]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================
@@ -5311,7 +5211,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -5401,9 +5301,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = 9.845281e-17, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =    -109.434118050926   PPS1(+51%) PPS2(+48%)
     E[ 1] =    -109.190305641675   OSS4(+50%) OSS3(+50%)
@@ -5421,8 +5318,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =    -108.564202321496   OSS_DES3(+50%) OSS_DES4(+50%)
     E[14] =    -108.225417366021   OSS_DES2(+48%) OSS_DES1(+48%)
     E[15] =    -108.125812109270   DDES1(+45%) DDES2(+41%) DOSS_SPS_0(+12%)
-    E[16] = 49999999999.999984741211  [null-space]  [c^T S c = 1.47e-16]
-    E[17] = 49999999999.999984741211  [null-space]  [c^T S c = 8.38e-17]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -5896,26 +5791,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 9A            -0.0000     -0.0000     +1.0000     -0.0000
         MO 8A            -0.0000     -0.0000     +0.0000     +1.0000
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0319, +1.9681]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9879, +1.0121]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9971, +1.0029]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9981, +1.0019]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8340, +1.1660]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1811, +1.8189]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================
@@ -6463,7 +6338,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -6553,9 +6428,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = 8.488469e-17, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =    -109.436516667310   PPS2(+51%) PPS1(+49%)
     E[ 1] =    -109.190305639937   OSS2(+50%) OSS1(+50%)
@@ -6573,8 +6445,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =    -108.547829627244   DOSS_SPS_1(+42%) DOSS_SPS_0(+18%) DES3(+14%) DES4(+14%) DDES1( +7%)
     E[14] =    -108.225417366322   OSS_DES3(+48%) OSS_DES4(+48%)
     E[15] =    -108.141859907169   DDES2(+46%) DDES1(+42%) DOSS_SPS_1( +8%)
-    E[16] = 50000000000.000000000000  [null-space]  [c^T S c = 1.28e-16]
-    E[17] = 50000000000.000000000000  [null-space]  [c^T S c = 1.07e-16]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -7048,26 +6918,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 9A            -0.0000     -0.0000     -1.0000     +0.0000
         MO 8A            -0.0000     -0.0000     +0.0000     +1.0000
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0290, +1.9710]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9985, +1.0015]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9964, +1.0036]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9988, +1.0012]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8721, +1.1279]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1535, +1.8465]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================
@@ -7617,7 +7467,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -7707,9 +7557,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = -3.677145e-16, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =    -109.434118241338   PPS1(+51%) PPS2(+48%)
     E[ 1] =    -109.190305789178   OSS4(+50%) OSS3(+50%)
@@ -7727,8 +7574,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =    -108.564201514206   OSS_DES3(+50%) OSS_DES4(+50%)
     E[14] =    -108.225418102851   OSS_DES2(+48%) OSS_DES1(+48%)
     E[15] =    -108.125811708237   DDES1(+45%) DDES2(+41%) DOSS_SPS_0(+12%)
-    E[16] = 49999999999.999984741211  [null-space]  [c^T S c = -9.91e-18]
-    E[17] = 49999999999.999984741211  [null-space]  [c^T S c = 1.17e-17]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -8202,26 +8047,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 9A            -0.0000     -0.0000     +1.0000     -0.0000
         MO 8A            -0.0000     -0.0000     +0.0000     +1.0000
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0319, +1.9681]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9879, +1.0121]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9971, +1.0029]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9981, +1.0019]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8340, +1.1660]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1811, +1.8189]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================
@@ -8769,7 +8594,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
    -------------------------------------------------------
     Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
@@ -8859,9 +8684,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 18
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.00e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 50000000000)
-  Physical: 16 / 18 states, null-space: 2 (s < sigma)
-  s_min = -2.112837e-16, s_max = 2.000000e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =    -109.436516843411   PPS2(+51%) PPS1(+49%)
     E[ 1] =    -109.190305789204   OSS1(+50%) OSS2(+50%)
@@ -8879,8 +8701,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     E[13] =    -108.547830290258   DOSS_SPS_1(+42%) DOSS_SPS_0(+18%) DES4(+14%) DES3(+14%) DDES1( +7%)
     E[14] =    -108.225418102841   OSS_DES3(+48%) OSS_DES4(+48%)
     E[15] =    -108.141859607158   DDES2(+46%) DDES1(+42%) DOSS_SPS_1( +8%)
-    E[16] = 49999999999.999954223633  [null-space]  [c^T S c = 5.63e-17]
-    E[17] = 49999999999.999954223633  [null-space]  [c^T S c = -2.26e-17]
 
   ==> 18SI-3SA-REKS(4,4) State Properties (pool 0) <==
 
@@ -9354,26 +9174,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 9A            +0.0000     -0.0000     +1.0000     -0.0000
         MO 8A            +0.0000     -0.0000     +0.0000     +1.0000
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.0290, +1.9710]
-      state  1: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state  2: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state  3: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state  4: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9985, +1.0015]
-      state  5: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9964, +1.0036]
-      state  6: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state  7: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state  8: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.9988, +1.0012]
-      state  9: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state 10: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5000, +1.5000]
-      state 11: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5067, +1.4933]
-      state 12: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5023, +1.4977]
-      state 13: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.8721, +1.1279]
-      state 14: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.5808, +1.4192]
-      state 15: trace=4.0000000000 (expect 4.0)  asym=0.00e+00  n in [+0.1535, +1.8465]
-    ---------------
   ===========================================================================================================================================================================================================================================================================================
   End of 18SI-3SA-REKS(4,4) SSR output.
   ===========================================================================================================================================================================================================================================================================================

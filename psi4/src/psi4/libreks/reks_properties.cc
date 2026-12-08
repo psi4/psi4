@@ -578,33 +578,35 @@ void print_state_natural(const report::ReportFrame& frame,
     outfile->Printf("    --------------------------------------------\n");
 
     // Integrity: trace = n_act_e, asym ~ 1e-14, occ in [0,2].
-    outfile->Printf("\n    %s Integrity check\n", reks::report::next_table_tag().c_str());
-    outfile->Printf("    ---------------\n");
-    const double n_act_e = static_cast<double>(frame.sa_cassette.n_electrons());
-    for (int k = 0; k < n_rep; ++k) {
-        double trace = 0.0;
-        for (int p = 0; p < N; ++p) trace += nos.rdm[k * N * N + p * N + p];
+    if (reports(4)) {
+        outfile->Printf("\n    %s Integrity check\n", reks::report::next_table_tag().c_str());
+        outfile->Printf("    ---------------\n");
+        const double n_act_e = static_cast<double>(frame.sa_cassette.n_electrons());
+        for (int k = 0; k < n_rep; ++k) {
+            double trace = 0.0;
+            for (int p = 0; p < N; ++p) trace += nos.rdm[k * N * N + p * N + p];
 
-        double max_asym = 0.0;
-        for (int p = 0; p < N; ++p) {
-            for (int q = p + 1; q < N; ++q) {
-                const double a = nos.rdm[k * N * N + p * N + q];
-                const double b = nos.rdm[k * N * N + q * N + p];
-                max_asym = std::max(max_asym, std::abs(a - b));
+            double max_asym = 0.0;
+            for (int p = 0; p < N; ++p) {
+                for (int q = p + 1; q < N; ++q) {
+                    const double a = nos.rdm[k * N * N + p * N + q];
+                    const double b = nos.rdm[k * N * N + q * N + p];
+                    max_asym = std::max(max_asym, std::abs(a - b));
+                }
             }
-        }
 
-        double n_min = +2.0, n_max = -1.0;
-        for (int alpha = 0; alpha < N; ++alpha) {
-            n_min = std::min(n_min, nos.occupations[k * N + alpha]);
-            n_max = std::max(n_max, nos.occupations[k * N + alpha]);
-        }
+            double n_min = +2.0, n_max = -1.0;
+            for (int alpha = 0; alpha < N; ++alpha) {
+                n_min = std::min(n_min, nos.occupations[k * N + alpha]);
+                n_max = std::max(n_max, nos.occupations[k * N + alpha]);
+            }
 
-        outfile->Printf("      state %2d: trace=%.10f (expect %.1f)  asym=%.2e  "
-                        "n in [%+0.4f, %+0.4f]\n",
-                        k, trace, n_act_e, max_asym, n_min, n_max);
+            outfile->Printf("      state %2d: trace=%.10f (expect %.1f)  asym=%.2e  "
+                            "n in [%+0.4f, %+0.4f]\n",
+                            k, trace, n_act_e, max_asym, n_min, n_max);
+        }
+        outfile->Printf("    ---------------\n");
     }
-    outfile->Printf("    ---------------\n");
 
     outfile->Printf("  %s\n", heq.c_str());
     outfile->Printf("  End of %s SSR output.\n", ml.c_str());

@@ -503,9 +503,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 
   SI Eigenproblem: generalized (S != I), dimension 6
-  Regularization: rank-revealing Lowdin, null-space truncation + sentinel penalty (sigma = 2.93e-10 = 1e-10 * s_max, mu = 1e+01, E_penalty = 34090566240)
-  Physical: 6 / 6 states, null-space: 0 (s < sigma)
-  s_min = 2.448090e-05, s_max = 2.933363e+00
   SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
     E[ 0] =      -3.112593866693   PPS1(+34%) PPS3(+33%) PPS2(+32%)
     E[ 1] =      -2.957727839198   OSS3(+99%)
@@ -687,16 +684,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 5A            +0.0000     -0.0000     +0.0000     +0.0000     +1.0000     +0.0000
         MO 6A            -0.0000     +0.0000     +0.0000     +0.0000     +0.0000     +1.0000
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0000, +2.0000]
-      state  1: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0011, +1.9989]
-      state  2: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0000, +2.0000]
-      state  3: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0317, +1.9683]
-      state  4: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0327, +1.9673]
-      state  5: trace=6.0000000000 (expect 6.0)  asym=0.00e+00  n in [+0.0793, +1.9205]
-    ---------------
   ===================================================================================================================
   End of 6SI-5SA-REKS(6,6) SSR output.
   ===================================================================================================================

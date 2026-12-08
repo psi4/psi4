@@ -321,7 +321,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
   REKS READ: restoring n-FON from saved wavefunction:
     n[0] = 1.506518260732
@@ -489,13 +489,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 1A            -1.0000     -0.0000
         MO 2A            -0.0000     +1.0000
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.4420, +1.5580]
-      state  1: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state  2: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.4420, +1.5580]
-    ---------------
   =========================================================================
   End of 3SI-2SA-REKS(2,2) SSR output.
   =========================================================================
@@ -752,7 +745,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   ==> Pre-Iterations <==
 
-  SCF Guess: REKS orbitals restored from previous computation (REKS::guess override).
+  SCF Guess: REKS orbitals restored from previous computation.
 
   REKS READ: restoring n-FON from saved wavefunction:
     n[0] = 1.506518260732
@@ -920,13 +913,6 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
         MO 1A            -1.0000     -0.0000
         MO 2A            -0.0000     +1.0000
     --------------------------------------------
-
-    [tag9] Integrity check
-    ---------------
-      state  0: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.4420, +1.5580]
-      state  1: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
-      state  2: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.4420, +1.5580]
-    ---------------
   =========================================================================
   End of 3SI-2SA-REKS(2,2) SSR output.
   =========================================================================
