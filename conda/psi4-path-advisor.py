@@ -674,6 +674,8 @@ if args.subparser_name in ["conda", "env"]:
 
         if conda_platform == "win-64" and conda.get("skip_win", False):
             continue
+        elif conda_platform == "linux-aarch64" and conda.get("skip_aarch64", False):
+            continue
 
         # start collecting
         aux_run = conda.get("aux_run_names", [])
@@ -1188,7 +1190,7 @@ conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p linux-64
 mv conda-linux-64.lock.yml {full_conda_envs}/linux-64-buildrun-addons-py{pyver}.lock.yaml
 mv env_p4dev.yaml          {full_conda_envs}/linux-64-buildrun-addons.yaml
 
-{full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-aarch64 --lapack mkl --disable docs
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-aarch64 --lapack openblas --disable docs
 CONDA_SUBDIR=linux-aarch64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p linux-aarch64
 mv conda-linux-aarch64.lock.yml {full_conda_envs}/linux-aarch64-buildrun-addons-py{pyver}.lock.yaml
