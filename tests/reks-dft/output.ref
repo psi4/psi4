@@ -365,7 +365,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.93053779094714   -9.30538e-01   5.89977e-03 SHIFT
    @REKS iter   1:    -0.93053779094714    0.00000e+00   5.89977e-03 SHIFT
@@ -786,7 +788,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.91931628932041   -9.19316e-01   6.95280e-03 SHIFT
    @REKS iter   1:    -0.91931628932041    0.00000e+00   6.95280e-03 SHIFT
@@ -1209,7 +1213,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.92522569449819   -9.25226e-01   7.86198e-03 SHIFT
    @REKS iter   1:    -0.92522569449819    0.00000e+00   7.86198e-03 SHIFT
@@ -1631,7 +1637,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.91154990995299   -9.11550e-01   6.03441e-03 SHIFT
    @REKS iter   1:    -0.91154990995299    0.00000e+00   6.03441e-03 SHIFT
@@ -2056,7 +2064,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.88707642461907   -8.87076e-01   3.06368e-03 SHIFT
    @REKS iter   1:    -0.88707642461907    0.00000e+00   3.06368e-03 SHIFT
@@ -2487,7 +2497,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.88663103266648   -8.86631e-01   2.34499e-03 SHIFT
    @REKS iter   1:    -0.88663103266648    0.00000e+00   2.34499e-03 SHIFT
@@ -2909,7 +2921,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.91913640386779   -9.19136e-01   6.94970e-03 SHIFT
    @REKS iter   1:    -0.91913640386779    0.00000e+00   6.94970e-03 TRAH/SHIFT
@@ -3334,7 +3348,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.91931628932041   -9.19316e-01   6.95280e-03 SHIFT
    @REKS iter   1:    -0.91931628932041    0.00000e+00   6.95280e-03 SHIFT
@@ -3758,7 +3774,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.91154533140335   -9.11545e-01   6.02959e-03 SHIFT
    @REKS iter   1:    -0.91154533140335    0.00000e+00   6.02959e-03 TRAH/SHIFT
@@ -4188,7 +4206,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter   0:    -0.88705615354341   -8.87056e-01   3.04861e-03 SHIFT
    @REKS iter   1:    -0.88705615354341    0.00000e+00   3.04861e-03 TRAH/SHIFT
@@ -4605,7 +4625,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter SAD:    -0.79205170680269   -7.92052e-01   0.00000e+00 
    @REKS iter   1:    -0.88696959010294   -9.49179e-02   3.63602e-03 SHIFT
@@ -5023,7 +5045,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter SAD:    -0.78554824540343   -7.85548e-01   0.00000e+00 
    @REKS iter   1:    -0.88630864319743   -1.00760e-01   4.61775e-03 SHIFT
@@ -5432,7 +5456,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter SAD:    -3.32008476838092   -3.32008e+00   0.00000e+00 
    @REKS iter   1:    -2.05074051390129    1.26934e+00   1.04509e-01 TRAH/SHIFT
@@ -5841,7 +5867,9 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
   The orbital optimizer module is Internal, second-order off
 
-                        Total Energy        Delta E     RMS |[F,P]|
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
 
    @REKS iter SAD:    -3.32008476838092   -3.32008e+00   0.00000e+00 
    @REKS iter   1:    -2.05074051390129    1.26934e+00   6.96727e-02 TRAH/SHIFT

@@ -338,8 +338,13 @@ def scf_iterate(self, e_conv=None, d_conv=None):
     first_label = _LABELS[first_module]
     second_label = _LABELS[second_module] if soscf_enabled else "off"
     core.print_out(f"  The orbital optimizer module is {first_label}, second-order {second_label}\n\n")
-    core.print_out("%s                        Total Energy        Delta E     %s |[F,P]|\n\n" %
-                   ("   " if is_dfjk else "", "RMS" if diis_rms else "MAX"))
+    if isinstance(self, core.REKS):
+        core.print_out("  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.\n\n")
+        core.print_out("%s                        Total Energy        Delta E       |g|_F/nmo\n\n" %
+                       ("   " if is_dfjk else ""))
+    else:
+        core.print_out("%s                        Total Energy        Delta E     %s |[F,P]|\n\n" %
+                       ("   " if is_dfjk else "", "RMS" if diis_rms else "MAX"))
 
     # Whether a first-order package stopped deliberately at the second-order handoff point,
     # as opposed to this being a fresh SCF or a re-entry for some other reason.
