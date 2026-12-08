@@ -539,7 +539,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/LMO, LMO/PAO, and PAO/PAO integrals in sparse format.
-    Required memory: 0.000 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.000 [GiB] (0.00 % reduction from dense format)
 
   ==> Transforming 3-Index Integrals to LMO/PAO basis <==
 
@@ -568,14 +568,14 @@ Total time:
 
   ==> PNO-LMP2 Memory Estimate <== 
 
-    (q | i a) [AUX, LMO, PAO]  :    0.000 [GB]
-    X^{PNO}_{u_{ij} a_{ij}}    :    0.000 [GB]
-    (i a_{ij} | j b_{ij})      :    0.000 [GB]
-    T_{ij}^{a_{ij} b_{ij}}     :    0.000 [GB]
-    U_{ij}^{a_{ij} b_{ij}}     :    0.000 [GB]
-    PNO overlaps               :    0.000 [GB]
-    Total Memory Required      :    0.000 [GB]
-    Total Memory Given         :    2.000 [GB]
+    (q | i a) [AUX, LMO, PAO]  :    0.000 [GiB]
+    X^{PNO}_{u_{ij} a_{ij}}    :    0.000 [GiB]
+    (i a_{ij} | j b_{ij})      :    0.000 [GiB]
+    T_{ij}^{a_{ij} b_{ij}}     :    0.000 [GiB]
+    U_{ij}^{a_{ij} b_{ij}}     :    0.000 [GiB]
+    PNO overlaps               :    0.000 [GiB]
+    Total Memory Required      :    0.000 [GiB]
+    Total Memory Given         :    1.863 [GiB]
 
 
   ==> Iterative Local MP2 with Pair Natural Orbitals (PNOs) <==
@@ -679,33 +679,33 @@ Total time:
   ==> DLPNO-CCSD Memory Requirements <== 
 
     *** Common Quantities ***
-    (q | i j) [AUX, LMO]          :    0.000 [GB]
-    (q | i a) [AUX, LMO, PAO]     :    0.000 [GB]
-    (q | a b) [AUX, PAO]          :    0.000 [GB]
-    (k_{ij}, l_{ij})-like         :    0.000 [GB]
-    (k_{ij}, c_{ij})-like         :    0.000 [GB]
-    (a_{ij}, b_{ij})-like         :    0.000 [GB]
-    (a_{ij}, c_{kj})-like         :    0.000 [GB]
-    (i a_{ij} | b_{ij}, c_{ij})   :    0.001 [GB]
-    (Q_{ij} | k_{ij} i)           :    0.000 [GB]
-    (Q_{ij} | a_{ij} i)           :    0.000 [GB]
-    (Q_{ij} | m_{ij} a_{ij})      :    0.001 [GB]
-    (Q_{ij} | a_{ij} b_{ij})      :    0.002 [GB]
+    (q | i j) [AUX, LMO]          :    0.000 [GiB]
+    (q | i a) [AUX, LMO, PAO]     :    0.000 [GiB]
+    (q | a b) [AUX, PAO]          :    0.000 [GiB]
+    (k_{ij}, l_{ij})-like         :    0.000 [GiB]
+    (k_{ij}, c_{ij})-like         :    0.000 [GiB]
+    (a_{ij}, b_{ij})-like         :    0.000 [GiB]
+    (a_{ij}, c_{kj})-like         :    0.000 [GiB]
+    (i a_{ij} | b_{ij}, c_{ij})   :    0.001 [GiB]
+    (Q_{ij} | k_{ij} i)           :    0.000 [GiB]
+    (Q_{ij} | a_{ij} i)           :    0.000 [GiB]
+    (Q_{ij} | m_{ij} a_{ij})      :    0.001 [GiB]
+    (Q_{ij} | a_{ij} b_{ij})      :    0.002 [GiB]
 
-    *** Maximum ERI buffer space of 0.001 [GB] per pair, over 1 threads...
+    *** Maximum ERI buffer space of 0.001 [GiB] per pair, over 1 threads...
 
-    Buffer Space for ERIs         :    0.001 [GB]
-    Total Memory Required (ERIs)  :    0.006 [GB]
+    Buffer Space for ERIs         :    0.001 [GiB]
+    Total Memory Required (ERIs)  :    0.006 [GiB]
 
     *** Quantities for LCCSD Iterations ***
-    PNO overlaps                  :    0.000 [GB]
+    PNO overlaps                  :    0.000 [GiB]
 
-    *** Maximum CCSD buffer space of 0.001 [GB] per pair, over 1 threads...
+    *** Maximum CCSD buffer space of 0.001 [GiB] per pair, over 1 threads...
 
-    Buffer Space for Iterations   :    0.001 [GB]
-    Total Memory Required (LCCSD) :    0.006 [GB]
+    Buffer Space for Iterations   :    0.001 [GiB]
+    Total Memory Required (LCCSD) :    0.006 [GiB]
 
-    Total Memory Given            :    2.000 [GB]
+    Total Memory Given            :    1.863 [GiB]
 
     Using high memory PNO overlap algorithm... 
 
@@ -840,14 +840,14 @@ Total time:
 
   ==> DLPNO-(T) Memory Requirements <== 
 
-    (q | i j) integrals    : 0.000 [GB]
-    (q | i a) integrals    : 0.000 [GB]
-    (q | a b) integrals    : 0.000 [GB]
-    W_{ijk}^{abc}          : 0.001 [GB]
-    V_{ijk}^{abc}          : 0.001 [GB]
-    T_{ijk}^{abc}          : 0.001 [GB]
-    Total Memory Required  : 0.003 [GB]
-    Total Memory Given     : 2.000 [GB]
+    (q | i j) integrals    : 0.000 [GiB]
+    (q | i a) integrals    : 0.000 [GiB]
+    (q | a b) integrals    : 0.000 [GiB]
+    W_{ijk}^{abc}          : 0.001 [GiB]
+    V_{ijk}^{abc}          : 0.001 [GiB]
+    T_{ijk}^{abc}          : 0.001 [GiB]
+    Total Memory Required  : 0.003 [GiB]
+    Total Memory Given     : 1.863 [GiB]
 
     Storing all X_{ijk}^{abc} quantities in RAM...
 
@@ -918,23 +918,23 @@ Total time:
 
   ==> DLPNO-CCSDT Memory Requirements <==
 
-    Inherited DLPNO-CCSD baseline estimate         :    0.006 [GB]
-    Inherited CCSD iteration workspace             :    0.001 [GB]
-    Inherited DLPNO-CCSD peak estimate             :    0.006 [GB]
-    TNO transforms and orbital energies            :    0.000 [GB]
-    (T) triples amplitudes                         :    0.001 [GB]
-    Always-in-core CCSDT DF integrals              :    0.001 [GB]
-    Shared T3-to-R1/R2 exchange cache              :    0.000 [GB]
-    In-core disk-eligible CCSDT integrals          :    0.000 [GB]
-    CCSDT amplitudes/intermediates                 :    0.003 [GB]
-    Lower-rank amplitudes/residual buffers         :    0.000 [GB]
-    In-core DIIS upper bound                       :    0.011 [GB]
-    rho_dbck cross-domain intermediates            :    0.000 [GB]
-    Integral workspace per thread (1)              :    0.001 [GB]
-    Contraction workspace per thread (1)           :    0.006 [GB]
-    Estimated integral-build peak                  :    0.008 [GB]
-    Estimated CCSDT-iteration peak                 :    0.027 [GB]
-    Total memory given                             :    2.000 [GB]
+    Inherited DLPNO-CCSD baseline estimate         :    0.006 [GiB]
+    Inherited CCSD iteration workspace             :    0.001 [GiB]
+    Inherited DLPNO-CCSD peak estimate             :    0.006 [GiB]
+    TNO transforms and orbital energies            :    0.000 [GiB]
+    (T) triples amplitudes                         :    0.001 [GiB]
+    Always-in-core CCSDT DF integrals              :    0.001 [GiB]
+    Shared T3-to-R1/R2 exchange cache              :    0.000 [GiB]
+    In-core disk-eligible CCSDT integrals          :    0.000 [GiB]
+    CCSDT amplitudes/intermediates                 :    0.003 [GiB]
+    Lower-rank amplitudes/residual buffers         :    0.000 [GiB]
+    In-core DIIS upper bound                       :    0.010 [GiB]
+    rho_dbck cross-domain intermediates            :    0.000 [GiB]
+    Integral workspace per thread (1)              :    0.001 [GiB]
+    Contraction workspace per thread (1)           :    0.006 [GiB]
+    Estimated integral-build peak                  :    0.007 [GiB]
+    Estimated CCSDT-iteration peak                 :    0.025 [GiB]
+    Total memory given                             :    1.863 [GiB]
 
     Writing the largest TNO-basis DF integrals to disk.
 
@@ -1076,17 +1076,17 @@ Total time:
 
   ==> DLPNO-CCSDT(Q) Memory Requirements <==
 
-    Retained lower-rank state (standalone CCSDT(Q))  :    0.001 [GB]
-    QNO transforms and orbital energies              :    0.000 [GB]
-    Reusable Algorithm 1 energy intermediates        :    0.004 [GB]
-    In-core Gamma and T4 tensors                     :    0.022 [GB]
-    In-core Jacobi next-T4 generation                :    0.011 [GB]
-    Algorithm 2 workspace per thread (1)             :    0.005 [GB]
-    Algorithm 5 workspace per thread (1)             :    0.004 [GB]
-    Estimated resident memory                        :    0.027 [GB]
-    Estimated Gamma/(Q0) build peak                  :    0.032 [GB]
-    Estimated iterative-(Q) peak                     :    0.042 [GB]
-    Total memory given                               :    2.000 [GB]
+    Retained lower-rank state (standalone CCSDT(Q))  :    0.001 [GiB]
+    QNO transforms and orbital energies              :    0.000 [GiB]
+    Reusable Algorithm 1 energy intermediates        :    0.004 [GiB]
+    In-core Gamma and T4 tensors                     :    0.020 [GiB]
+    In-core Jacobi next-T4 generation                :    0.010 [GiB]
+    Algorithm 2 workspace per thread (1)             :    0.005 [GiB]
+    Algorithm 5 workspace per thread (1)             :    0.004 [GiB]
+    Estimated resident memory                        :    0.025 [GiB]
+    Estimated Gamma/(Q0) build peak                  :    0.030 [GiB]
+    Estimated iterative-(Q) peak                     :    0.039 [GiB]
+    Total memory given                               :    1.863 [GiB]
 
     Keeping all persistent iterative-(Q) quantities in core.
 
@@ -1552,7 +1552,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/LMO, LMO/PAO, and PAO/PAO integrals in sparse format.
-    Required memory: 0.000 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.000 [GiB] (0.00 % reduction from dense format)
 
   ==> Transforming 3-Index Integrals to LMO/PAO basis <==
 
@@ -1581,14 +1581,14 @@ Total time:
 
   ==> PNO-LMP2 Memory Estimate <== 
 
-    (q | i a) [AUX, LMO, PAO]  :    0.000 [GB]
-    X^{PNO}_{u_{ij} a_{ij}}    :    0.000 [GB]
-    (i a_{ij} | j b_{ij})      :    0.000 [GB]
-    T_{ij}^{a_{ij} b_{ij}}     :    0.000 [GB]
-    U_{ij}^{a_{ij} b_{ij}}     :    0.000 [GB]
-    PNO overlaps               :    0.000 [GB]
-    Total Memory Required      :    0.000 [GB]
-    Total Memory Given         :    2.000 [GB]
+    (q | i a) [AUX, LMO, PAO]  :    0.000 [GiB]
+    X^{PNO}_{u_{ij} a_{ij}}    :    0.000 [GiB]
+    (i a_{ij} | j b_{ij})      :    0.000 [GiB]
+    T_{ij}^{a_{ij} b_{ij}}     :    0.000 [GiB]
+    U_{ij}^{a_{ij} b_{ij}}     :    0.000 [GiB]
+    PNO overlaps               :    0.000 [GiB]
+    Total Memory Required      :    0.000 [GiB]
+    Total Memory Given         :    1.863 [GiB]
 
 
   ==> Iterative Local MP2 with Pair Natural Orbitals (PNOs) <==
@@ -1692,33 +1692,33 @@ Total time:
   ==> DLPNO-CCSD Memory Requirements <== 
 
     *** Common Quantities ***
-    (q | i j) [AUX, LMO]          :    0.000 [GB]
-    (q | i a) [AUX, LMO, PAO]     :    0.000 [GB]
-    (q | a b) [AUX, PAO]          :    0.000 [GB]
-    (k_{ij}, l_{ij})-like         :    0.000 [GB]
-    (k_{ij}, c_{ij})-like         :    0.000 [GB]
-    (a_{ij}, b_{ij})-like         :    0.000 [GB]
-    (a_{ij}, c_{kj})-like         :    0.000 [GB]
-    (i a_{ij} | b_{ij}, c_{ij})   :    0.001 [GB]
-    (Q_{ij} | k_{ij} i)           :    0.000 [GB]
-    (Q_{ij} | a_{ij} i)           :    0.000 [GB]
-    (Q_{ij} | m_{ij} a_{ij})      :    0.000 [GB]
-    (Q_{ij} | a_{ij} b_{ij})      :    0.000 [GB]
+    (q | i j) [AUX, LMO]          :    0.000 [GiB]
+    (q | i a) [AUX, LMO, PAO]     :    0.000 [GiB]
+    (q | a b) [AUX, PAO]          :    0.000 [GiB]
+    (k_{ij}, l_{ij})-like         :    0.000 [GiB]
+    (k_{ij}, c_{ij})-like         :    0.000 [GiB]
+    (a_{ij}, b_{ij})-like         :    0.000 [GiB]
+    (a_{ij}, c_{kj})-like         :    0.000 [GiB]
+    (i a_{ij} | b_{ij}, c_{ij})   :    0.001 [GiB]
+    (Q_{ij} | k_{ij} i)           :    0.000 [GiB]
+    (Q_{ij} | a_{ij} i)           :    0.000 [GiB]
+    (Q_{ij} | m_{ij} a_{ij})      :    0.000 [GiB]
+    (Q_{ij} | a_{ij} b_{ij})      :    0.000 [GiB]
 
-    *** Maximum ERI buffer space of 0.001 [GB] per pair, over 2 threads...
+    *** Maximum ERI buffer space of 0.001 [GiB] per pair, over 2 threads...
 
-    Buffer Space for ERIs         :    0.001 [GB]
-    Total Memory Required (ERIs)  :    0.004 [GB]
+    Buffer Space for ERIs         :    0.001 [GiB]
+    Total Memory Required (ERIs)  :    0.004 [GiB]
 
     *** Quantities for LCCSD Iterations ***
-    PNO overlaps                  :    0.000 [GB]
+    PNO overlaps                  :    0.000 [GiB]
 
-    *** Maximum CCSD buffer space of 0.001 [GB] per pair, over 2 threads...
+    *** Maximum CCSD buffer space of 0.001 [GiB] per pair, over 2 threads...
 
-    Buffer Space for Iterations   :    0.001 [GB]
-    Total Memory Required (LCCSD) :    0.004 [GB]
+    Buffer Space for Iterations   :    0.001 [GiB]
+    Total Memory Required (LCCSD) :    0.004 [GiB]
 
-    Total Memory Given            :    2.000 [GB]
+    Total Memory Given            :    1.863 [GiB]
 
     Using high memory PNO overlap algorithm... 
 
@@ -1853,14 +1853,14 @@ Total time:
 
   ==> DLPNO-(T) Memory Requirements <== 
 
-    (q | i j) integrals    : 0.000 [GB]
-    (q | i a) integrals    : 0.000 [GB]
-    (q | a b) integrals    : 0.000 [GB]
-    W_{ijk}^{abc}          : 0.001 [GB]
-    V_{ijk}^{abc}          : 0.001 [GB]
-    T_{ijk}^{abc}          : 0.000 [GB]
-    Total Memory Required  : 0.002 [GB]
-    Total Memory Given     : 2.000 [GB]
+    (q | i j) integrals    : 0.000 [GiB]
+    (q | i a) integrals    : 0.000 [GiB]
+    (q | a b) integrals    : 0.000 [GiB]
+    W_{ijk}^{abc}          : 0.001 [GiB]
+    V_{ijk}^{abc}          : 0.001 [GiB]
+    T_{ijk}^{abc}          : 0.000 [GiB]
+    Total Memory Required  : 0.002 [GiB]
+    Total Memory Given     : 1.863 [GiB]
 
     Writing T_{ijk}^{abc} to disk...
 
@@ -1931,23 +1931,23 @@ Total time:
 
   ==> DLPNO-CCSDT Memory Requirements <==
 
-    Inherited DLPNO-CCSD baseline estimate         :    0.003 [GB]
-    Inherited CCSD iteration workspace             :    0.001 [GB]
-    Inherited DLPNO-CCSD peak estimate             :    0.004 [GB]
-    TNO transforms and orbital energies            :    0.000 [GB]
-    (T) triples amplitudes                         :    0.001 [GB]
-    Always-in-core CCSDT DF integrals              :    0.001 [GB]
-    Shared T3-to-R1/R2 exchange cache              :    0.000 [GB]
-    In-core disk-eligible CCSDT integrals          :    0.000 [GB]
-    CCSDT amplitudes/intermediates                 :    0.003 [GB]
-    Lower-rank amplitudes/residual buffers         :    0.000 [GB]
-    In-core DIIS upper bound                       :    0.011 [GB]
-    rho_dbck cross-domain intermediates            :    0.000 [GB]
-    Integral workspace per thread (2)              :    0.001 [GB]
-    Contraction workspace per thread (2)           :    0.006 [GB]
-    Estimated integral-build peak                  :    0.006 [GB]
-    Estimated CCSDT-iteration peak                 :    0.030 [GB]
-    Total memory given                             :    2.000 [GB]
+    Inherited DLPNO-CCSD baseline estimate         :    0.003 [GiB]
+    Inherited CCSD iteration workspace             :    0.001 [GiB]
+    Inherited DLPNO-CCSD peak estimate             :    0.004 [GiB]
+    TNO transforms and orbital energies            :    0.000 [GiB]
+    (T) triples amplitudes                         :    0.001 [GiB]
+    Always-in-core CCSDT DF integrals              :    0.001 [GiB]
+    Shared T3-to-R1/R2 exchange cache              :    0.000 [GiB]
+    In-core disk-eligible CCSDT integrals          :    0.000 [GiB]
+    CCSDT amplitudes/intermediates                 :    0.003 [GiB]
+    Lower-rank amplitudes/residual buffers         :    0.000 [GiB]
+    In-core DIIS upper bound                       :    0.010 [GiB]
+    rho_dbck cross-domain intermediates            :    0.000 [GiB]
+    Integral workspace per thread (2)              :    0.001 [GiB]
+    Contraction workspace per thread (2)           :    0.006 [GiB]
+    Estimated integral-build peak                  :    0.006 [GiB]
+    Estimated CCSDT-iteration peak                 :    0.028 [GiB]
+    Total memory given                             :    1.863 [GiB]
 
     Writing the largest TNO-basis DF integrals to disk.
 
@@ -2089,17 +2089,17 @@ Total time:
 
   ==> DLPNO-CCSDT(Q) Memory Requirements <==
 
-    Retained lower-rank state (standalone CCSDT(Q))  :    0.001 [GB]
-    QNO transforms and orbital energies              :    0.000 [GB]
-    Reusable Algorithm 1 energy intermediates        :    0.000 [GB]
-    In-core Gamma and T4 tensors                     :    0.000 [GB]
-    In-core Jacobi next-T4 generation                :    0.000 [GB]
-    Algorithm 2 workspace per thread (2)             :    0.005 [GB]
-    Algorithm 5 workspace per thread (2)             :    0.006 [GB]
-    Estimated resident memory                        :    0.001 [GB]
-    Estimated Gamma/(Q0) build peak                  :    0.011 [GB]
-    Estimated iterative-(Q) peak                     :    0.012 [GB]
-    Total memory given                               :    2.000 [GB]
+    Retained lower-rank state (standalone CCSDT(Q))  :    0.001 [GiB]
+    QNO transforms and orbital energies              :    0.000 [GiB]
+    Reusable Algorithm 1 energy intermediates        :    0.000 [GiB]
+    In-core Gamma and T4 tensors                     :    0.000 [GiB]
+    In-core Jacobi next-T4 generation                :    0.000 [GiB]
+    Algorithm 2 workspace per thread (2)             :    0.005 [GiB]
+    Algorithm 5 workspace per thread (2)             :    0.006 [GiB]
+    Estimated resident memory                        :    0.001 [GiB]
+    Estimated Gamma/(Q0) build peak                  :    0.010 [GiB]
+    Estimated iterative-(Q) peak                     :    0.011 [GiB]
+    Total memory given                               :    1.863 [GiB]
 
     Writing Gamma, T4, and reusable iterative-(Q) energy intermediates to disk.
 
@@ -2562,7 +2562,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/LMO, LMO/PAO, and PAO/PAO integrals in sparse format.
-    Required memory: 0.000 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.000 [GiB] (0.00 % reduction from dense format)
 
   ==> Transforming 3-Index Integrals to LMO/PAO basis <==
 
@@ -2591,14 +2591,14 @@ Total time:
 
   ==> PNO-LMP2 Memory Estimate <== 
 
-    (q | i a) [AUX, LMO, PAO]  :    0.000 [GB]
-    X^{PNO}_{u_{ij} a_{ij}}    :    0.000 [GB]
-    (i a_{ij} | j b_{ij})      :    0.000 [GB]
-    T_{ij}^{a_{ij} b_{ij}}     :    0.000 [GB]
-    U_{ij}^{a_{ij} b_{ij}}     :    0.000 [GB]
-    PNO overlaps               :    0.000 [GB]
-    Total Memory Required      :    0.000 [GB]
-    Total Memory Given         :    2.000 [GB]
+    (q | i a) [AUX, LMO, PAO]  :    0.000 [GiB]
+    X^{PNO}_{u_{ij} a_{ij}}    :    0.000 [GiB]
+    (i a_{ij} | j b_{ij})      :    0.000 [GiB]
+    T_{ij}^{a_{ij} b_{ij}}     :    0.000 [GiB]
+    U_{ij}^{a_{ij} b_{ij}}     :    0.000 [GiB]
+    PNO overlaps               :    0.000 [GiB]
+    Total Memory Required      :    0.000 [GiB]
+    Total Memory Given         :    1.863 [GiB]
 
 
   ==> Iterative Local MP2 with Pair Natural Orbitals (PNOs) <==
@@ -2702,33 +2702,33 @@ Total time:
   ==> DLPNO-CCSD Memory Requirements <== 
 
     *** Common Quantities ***
-    (q | i j) [AUX, LMO]          :    0.000 [GB]
-    (q | i a) [AUX, LMO, PAO]     :    0.000 [GB]
-    (q | a b) [AUX, PAO]          :    0.000 [GB]
-    (k_{ij}, l_{ij})-like         :    0.000 [GB]
-    (k_{ij}, c_{ij})-like         :    0.000 [GB]
-    (a_{ij}, b_{ij})-like         :    0.000 [GB]
-    (a_{ij}, c_{kj})-like         :    0.000 [GB]
-    (i a_{ij} | b_{ij}, c_{ij})   :    0.001 [GB]
-    (Q_{ij} | k_{ij} i)           :    0.000 [GB]
-    (Q_{ij} | a_{ij} i)           :    0.000 [GB]
-    (Q_{ij} | m_{ij} a_{ij})      :    0.000 [GB]
-    (Q_{ij} | a_{ij} b_{ij})      :    0.000 [GB]
+    (q | i j) [AUX, LMO]          :    0.000 [GiB]
+    (q | i a) [AUX, LMO, PAO]     :    0.000 [GiB]
+    (q | a b) [AUX, PAO]          :    0.000 [GiB]
+    (k_{ij}, l_{ij})-like         :    0.000 [GiB]
+    (k_{ij}, c_{ij})-like         :    0.000 [GiB]
+    (a_{ij}, b_{ij})-like         :    0.000 [GiB]
+    (a_{ij}, c_{kj})-like         :    0.000 [GiB]
+    (i a_{ij} | b_{ij}, c_{ij})   :    0.001 [GiB]
+    (Q_{ij} | k_{ij} i)           :    0.000 [GiB]
+    (Q_{ij} | a_{ij} i)           :    0.000 [GiB]
+    (Q_{ij} | m_{ij} a_{ij})      :    0.000 [GiB]
+    (Q_{ij} | a_{ij} b_{ij})      :    0.000 [GiB]
 
-    *** Maximum ERI buffer space of 0.001 [GB] per pair, over 2 threads...
+    *** Maximum ERI buffer space of 0.001 [GiB] per pair, over 2 threads...
 
-    Buffer Space for ERIs         :    0.001 [GB]
-    Total Memory Required (ERIs)  :    0.004 [GB]
+    Buffer Space for ERIs         :    0.001 [GiB]
+    Total Memory Required (ERIs)  :    0.004 [GiB]
 
     *** Quantities for LCCSD Iterations ***
-    PNO overlaps                  :    0.000 [GB]
+    PNO overlaps                  :    0.000 [GiB]
 
-    *** Maximum CCSD buffer space of 0.001 [GB] per pair, over 2 threads...
+    *** Maximum CCSD buffer space of 0.001 [GiB] per pair, over 2 threads...
 
-    Buffer Space for Iterations   :    0.001 [GB]
-    Total Memory Required (LCCSD) :    0.004 [GB]
+    Buffer Space for Iterations   :    0.001 [GiB]
+    Total Memory Required (LCCSD) :    0.004 [GiB]
 
-    Total Memory Given            :    2.000 [GB]
+    Total Memory Given            :    1.863 [GiB]
 
     Using high memory PNO overlap algorithm... 
 
@@ -2863,14 +2863,14 @@ Total time:
 
   ==> DLPNO-(T) Memory Requirements <== 
 
-    (q | i j) integrals    : 0.000 [GB]
-    (q | i a) integrals    : 0.000 [GB]
-    (q | a b) integrals    : 0.000 [GB]
-    W_{ijk}^{abc}          : 0.001 [GB]
-    V_{ijk}^{abc}          : 0.001 [GB]
-    T_{ijk}^{abc}          : 0.000 [GB]
-    Total Memory Required  : 0.002 [GB]
-    Total Memory Given     : 2.000 [GB]
+    (q | i j) integrals    : 0.000 [GiB]
+    (q | i a) integrals    : 0.000 [GiB]
+    (q | a b) integrals    : 0.000 [GiB]
+    W_{ijk}^{abc}          : 0.001 [GiB]
+    V_{ijk}^{abc}          : 0.001 [GiB]
+    T_{ijk}^{abc}          : 0.000 [GiB]
+    Total Memory Required  : 0.002 [GiB]
+    Total Memory Given     : 1.863 [GiB]
 
     Writing T_{ijk}^{abc} to disk...
 
@@ -2941,23 +2941,23 @@ Total time:
 
   ==> DLPNO-CCSDT Memory Requirements <==
 
-    Inherited DLPNO-CCSD baseline estimate         :    0.003 [GB]
-    Inherited CCSD iteration workspace             :    0.001 [GB]
-    Inherited DLPNO-CCSD peak estimate             :    0.004 [GB]
-    TNO transforms and orbital energies            :    0.000 [GB]
-    (T) triples amplitudes                         :    0.001 [GB]
-    Always-in-core CCSDT DF integrals              :    0.001 [GB]
-    Shared T3-to-R1/R2 exchange cache              :    0.000 [GB]
-    In-core disk-eligible CCSDT integrals          :    0.000 [GB]
-    CCSDT amplitudes/intermediates                 :    0.003 [GB]
-    Lower-rank amplitudes/residual buffers         :    0.000 [GB]
-    In-core DIIS upper bound                       :    0.011 [GB]
-    rho_dbck cross-domain intermediates            :    0.000 [GB]
-    Integral workspace per thread (2)              :    0.001 [GB]
-    Contraction workspace per thread (2)           :    0.006 [GB]
-    Estimated integral-build peak                  :    0.006 [GB]
-    Estimated CCSDT-iteration peak                 :    0.030 [GB]
-    Total memory given                             :    2.000 [GB]
+    Inherited DLPNO-CCSD baseline estimate         :    0.003 [GiB]
+    Inherited CCSD iteration workspace             :    0.001 [GiB]
+    Inherited DLPNO-CCSD peak estimate             :    0.004 [GiB]
+    TNO transforms and orbital energies            :    0.000 [GiB]
+    (T) triples amplitudes                         :    0.001 [GiB]
+    Always-in-core CCSDT DF integrals              :    0.001 [GiB]
+    Shared T3-to-R1/R2 exchange cache              :    0.000 [GiB]
+    In-core disk-eligible CCSDT integrals          :    0.000 [GiB]
+    CCSDT amplitudes/intermediates                 :    0.003 [GiB]
+    Lower-rank amplitudes/residual buffers         :    0.000 [GiB]
+    In-core DIIS upper bound                       :    0.010 [GiB]
+    rho_dbck cross-domain intermediates            :    0.000 [GiB]
+    Integral workspace per thread (2)              :    0.001 [GiB]
+    Contraction workspace per thread (2)           :    0.006 [GiB]
+    Estimated integral-build peak                  :    0.006 [GiB]
+    Estimated CCSDT-iteration peak                 :    0.028 [GiB]
+    Total memory given                             :    1.863 [GiB]
 
     Writing the largest TNO-basis DF integrals to disk.
 
@@ -3099,17 +3099,17 @@ Total time:
 
   ==> DLPNO-CCSDT(Q) Memory Requirements <==
 
-    Retained DLPNO-CCSDT state (for CCSDTQ)          :    0.006 [GB]
-    QNO transforms and orbital energies              :    0.000 [GB]
-    Reusable Algorithm 1 energy intermediates        :    0.000 [GB]
-    In-core Gamma and T4 tensors                     :    0.000 [GB]
-    In-core Jacobi next-T4 generation                :    0.000 [GB]
-    Algorithm 2 workspace per thread (2)             :    0.005 [GB]
-    Algorithm 5 workspace per thread (2)             :    0.006 [GB]
-    Estimated resident memory                        :    0.006 [GB]
-    Estimated Gamma/(Q0) build peak                  :    0.016 [GB]
-    Estimated iterative-(Q) peak                     :    0.017 [GB]
-    Total memory given                               :    2.000 [GB]
+    Retained DLPNO-CCSDT state (for CCSDTQ)          :    0.006 [GiB]
+    QNO transforms and orbital energies              :    0.000 [GiB]
+    Reusable Algorithm 1 energy intermediates        :    0.000 [GiB]
+    In-core Gamma and T4 tensors                     :    0.000 [GiB]
+    In-core Jacobi next-T4 generation                :    0.000 [GiB]
+    Algorithm 2 workspace per thread (2)             :    0.005 [GiB]
+    Algorithm 5 workspace per thread (2)             :    0.006 [GiB]
+    Estimated resident memory                        :    0.006 [GiB]
+    Estimated Gamma/(Q0) build peak                  :    0.015 [GiB]
+    Estimated iterative-(Q) peak                     :    0.016 [GiB]
+    Total memory given                               :    1.863 [GiB]
 
     Writing Gamma, T4, and reusable iterative-(Q) energy intermediates to disk.
     T4 amplitudes will be restored to memory before the full CCSDTQ stage.
@@ -3216,38 +3216,38 @@ Total time:
 
   ==> DLPNO-CCSDTQ Memory Requirements <==
 
-    Retained DLPNO-CCSDT state                           :    0.006 [GB]
-    Inherited PNO/T1 storage supplement                  :    0.000 [GB]
-    Inherited CCSDT residual workspace                   :    0.012 [GB]
-    QNO transforms and orbital energies                  :    0.000 [GB]
-    T4 amplitudes                                        :    0.011 [GB]
-    XPNO transforms and orbital energies                 :    0.000 [GB]
-    Always-in-core QNO DF integrals                      :    0.001 [GB]
-    In-core disk-eligible QNO DF integrals               :    0.000 [GB]
-    Projected T1 and all residual tensors                :    0.012 [GB]
-    Thread-private R1/R2 accumulation buffers            :    0.000 [GB]
-    XPNO-projected T_mnkl blocks (Eqs. (83)--(85))       :    0.048 [GB]
-    Pair-domain delta-L/delta-M intermediates            :    0.017 [GB]
-    XPNO-build workspace per thread (2)                  :    0.000 [GB]
-    Streamed XPNO-T4 workspace per thread (2)            :    0.000 [GB]
-    Integral workspace per thread (2)                    :    0.001 [GB]
-    A--M/R4 workspace per thread (2)                     :    0.030 [GB]
-    T4-to-R3 workspace per thread (2)                    :    0.006 [GB]
-    T4-to-R2 workspace per thread (2)                    :    0.002 [GB]
-    Spin transform workspace per thread (2)              :    0.005 [GB]
-    Peak flattened/on-disk DIIS working vectors          :    0.048 [GB]
-    Estimated common resident memory                     :    0.018 [GB]
-    Estimated XPNO-construction peak                     :    0.018 [GB]
-    Estimated integral-build peak                        :    0.020 [GB]
-    Estimated iteration-resident memory                  :    0.030 [GB]
-    Estimated spin-transform peak                        :    0.041 [GB]
-    Estimated R4-construction peak                       :    0.155 [GB]
-    Estimated R3-construction peak                       :    0.043 [GB]
-    Estimated R2-construction peak                       :    0.034 [GB]
-    Estimated DIIS peak                                  :    0.078 [GB]
-    Estimated iteration peak                             :    0.155 [GB]
-    Estimated DLPNO-CCSDTQ peak                          :    0.155 [GB]
-    Total memory given                                   :    2.000 [GB]
+    Retained DLPNO-CCSDT state                           :    0.006 [GiB]
+    Inherited PNO/T1 storage supplement                  :    0.000 [GiB]
+    Inherited CCSDT residual workspace                   :    0.011 [GiB]
+    QNO transforms and orbital energies                  :    0.000 [GiB]
+    T4 amplitudes                                        :    0.010 [GiB]
+    XPNO transforms and orbital energies                 :    0.000 [GiB]
+    Always-in-core QNO DF integrals                      :    0.001 [GiB]
+    In-core disk-eligible QNO DF integrals               :    0.000 [GiB]
+    Projected T1 and all residual tensors                :    0.011 [GiB]
+    Thread-private R1/R2 accumulation buffers            :    0.000 [GiB]
+    XPNO-projected T_mnkl blocks (Eqs. (83)--(85))       :    0.045 [GiB]
+    Pair-domain delta-L/delta-M intermediates            :    0.016 [GiB]
+    XPNO-build workspace per thread (2)                  :    0.000 [GiB]
+    Streamed XPNO-T4 workspace per thread (2)            :    0.000 [GiB]
+    Integral workspace per thread (2)                    :    0.001 [GiB]
+    A--M/R4 workspace per thread (2)                     :    0.028 [GiB]
+    T4-to-R3 workspace per thread (2)                    :    0.006 [GiB]
+    T4-to-R2 workspace per thread (2)                    :    0.002 [GiB]
+    Spin transform workspace per thread (2)              :    0.005 [GiB]
+    Peak flattened/on-disk DIIS working vectors          :    0.045 [GiB]
+    Estimated common resident memory                     :    0.017 [GiB]
+    Estimated XPNO-construction peak                     :    0.017 [GiB]
+    Estimated integral-build peak                        :    0.019 [GiB]
+    Estimated iteration-resident memory                  :    0.028 [GiB]
+    Estimated spin-transform peak                        :    0.038 [GiB]
+    Estimated R4-construction peak                       :    0.144 [GiB]
+    Estimated R3-construction peak                       :    0.040 [GiB]
+    Estimated R2-construction peak                       :    0.032 [GiB]
+    Estimated DIIS peak                                  :    0.073 [GiB]
+    Estimated iteration peak                             :    0.144 [GiB]
+    Estimated DLPNO-CCSDTQ peak                          :    0.144 [GiB]
+    Total memory given                                   :    1.863 [GiB]
 
     Writing the largest QNO-basis DF integrals to disk.
     XPNO-projected T4 blocks are retained through R4 construction.

@@ -367,38 +367,34 @@ void DLPNOCCSD::estimate_memory() {
     size_t memory_integrals = total_df_memory + total_pno_int_memory + thread_buffer_a * nthreads;
     size_t memory_ccsd = total_df_memory + total_pno_int_memory + pno_overlap_memory + thread_buffer_b * nthreads;
 
-    // 1 GB = 1000^3 = 10^9 Bytes
-    const double DOUBLES_TO_GB = pow(10.0, -9) * sizeof(double);
-    const double WORDS_TO_GB = pow(10.0, -9);
-
     outfile->Printf("    *** Common Quantities ***\n");
-    outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GB]\n", qij_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GB]\n", qab_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GB]\n", oo * DOUBLES_TO_GB);
-    outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GB]\n", ov * DOUBLES_TO_GB);
-    outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GB]\n", vv * DOUBLES_TO_GB);
-    outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GB]\n", vv_non_proj * DOUBLES_TO_GB);
-    outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GB]\n", vvv * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GB]\n", qo * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GB]\n", qv * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GB]\n", qov * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GB]\n\n", qvv * DOUBLES_TO_GB);
+    outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GiB]\n", oo * DOUBLES_TO_GIB);
+    outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GiB]\n", ov * DOUBLES_TO_GIB);
+    outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GiB]\n", vv * DOUBLES_TO_GIB);
+    outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GiB]\n", vv_non_proj * DOUBLES_TO_GIB);
+    outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GiB]\n", vvv * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GiB]\n", qo * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GiB]\n", qv * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GiB]\n", qov * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GiB]\n\n", qvv * DOUBLES_TO_GIB);
 
-    outfile->Printf("    *** Maximum ERI buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GB, nthreads);
+    outfile->Printf("    *** Maximum ERI buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GIB, nthreads);
 
-    outfile->Printf("    Buffer Space for ERIs         : %8.3f [GB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GB]\n\n", memory_integrals * DOUBLES_TO_GB);
+    outfile->Printf("    Buffer Space for ERIs         : %8.3f [GiB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GiB]\n\n", memory_integrals * DOUBLES_TO_GIB);
 
     outfile->Printf("    *** Quantities for LCCSD Iterations ***\n");
-    outfile->Printf("    PNO overlaps                  : %8.3f [GB]\n\n", pno_overlap_memory * DOUBLES_TO_GB);
+    outfile->Printf("    PNO overlaps                  : %8.3f [GiB]\n\n", pno_overlap_memory * DOUBLES_TO_GIB);
 
-    outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GB, nthreads);
+    outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GIB, nthreads);
 
-    outfile->Printf("    Buffer Space for Iterations   : %8.3f [GB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GB]\n\n", memory_ccsd * DOUBLES_TO_GB);
+    outfile->Printf("    Buffer Space for Iterations   : %8.3f [GiB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GiB]\n\n", memory_ccsd * DOUBLES_TO_GIB);
     
-    outfile->Printf("    Total Memory Given            : %8.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+    outfile->Printf("    Total Memory Given            : %8.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
 
     // Memory checks!!!
     bool memory_changed = false;
@@ -411,7 +407,7 @@ void DLPNOCCSD::estimate_memory() {
         low_memory_overlap_ = true;
         memory_changed = true;
         pno_overlap_memory = low_overlap_memory;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GIB);
     }
 
     if (toggle_memory_ && !write_qia_pno_ && std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
@@ -423,7 +419,7 @@ void DLPNOCCSD::estimate_memory() {
         write_qia_pno_ = true;
         memory_changed = true;
         qov = 0L;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GIB);
     }
 
     if (toggle_memory_ && !write_qab_pno_ && std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
@@ -435,7 +431,7 @@ void DLPNOCCSD::estimate_memory() {
         write_qab_pno_ = true;
         memory_changed = true;
         qvv = 0L;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GIB);
     }
 
     if (toggle_memory_ && std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
@@ -449,33 +445,33 @@ void DLPNOCCSD::estimate_memory() {
         outfile->Printf("  ==> (Updated) DLPNO-CCSD Memory Requirements <== \n\n");
 
         outfile->Printf("    *** Common Quantities ***\n");
-        outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GB]\n", qij_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GB]\n", qab_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GB]\n", oo * DOUBLES_TO_GB);
-        outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GB]\n", ov * DOUBLES_TO_GB);
-        outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GB]\n", vv * DOUBLES_TO_GB);
-        outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GB]\n", vv_non_proj * DOUBLES_TO_GB);
-        outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GB]\n", vvv * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GB]\n", qo * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GB]\n", qv * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GB]\n", qov * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GB]\n\n", qvv * DOUBLES_TO_GB);
+        outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GiB]\n", oo * DOUBLES_TO_GIB);
+        outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GiB]\n", ov * DOUBLES_TO_GIB);
+        outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GiB]\n", vv * DOUBLES_TO_GIB);
+        outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GiB]\n", vv_non_proj * DOUBLES_TO_GIB);
+        outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GiB]\n", vvv * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GiB]\n", qo * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GiB]\n", qv * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GiB]\n", qov * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GiB]\n\n", qvv * DOUBLES_TO_GIB);
 
-        outfile->Printf("    *** Maximum ERI buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GB, nthreads);
+        outfile->Printf("    *** Maximum ERI buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GIB, nthreads);
 
-        outfile->Printf("    Buffer Space for ERIs         : %8.3f [GB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GB);
-        outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GB]\n\n", memory_integrals * DOUBLES_TO_GB);
+        outfile->Printf("    Buffer Space for ERIs         : %8.3f [GiB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GIB);
+        outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GiB]\n\n", memory_integrals * DOUBLES_TO_GIB);
 
         outfile->Printf("    *** Quantities for LCCSD Iterations ***\n");
-        outfile->Printf("    PNO overlaps                  : %8.3f [GB]\n\n", pno_overlap_memory * DOUBLES_TO_GB);
+        outfile->Printf("    PNO overlaps                  : %8.3f [GiB]\n\n", pno_overlap_memory * DOUBLES_TO_GIB);
 
-        outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GB, nthreads);
+        outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GIB, nthreads);
 
-        outfile->Printf("    Buffer Space for Iterations   : %8.3f [GB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GB);
-        outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GB]\n\n", memory_ccsd * DOUBLES_TO_GB);
+        outfile->Printf("    Buffer Space for Iterations   : %8.3f [GiB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GIB);
+        outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GiB]\n\n", memory_ccsd * DOUBLES_TO_GIB);
         
-        outfile->Printf("    Total Memory Given            : %8.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+        outfile->Printf("    Total Memory Given            : %8.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
     }
 
     if (low_memory_overlap_) {
@@ -809,18 +805,14 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
 
     size_t total_memory = qia_memory_ + pno_transform_memory + 3 * amplitude_memory + pno_overlap_memory;
 
-    // 1 GB = 1000^3 = 10^9 Bytes
-    const double DOUBLES_TO_GB = pow(10.0, -9) * sizeof(double);
-    const double WORDS_TO_GB = pow(10.0, -9);
-
-    outfile->Printf("    (q | i a) [AUX, LMO, PAO]  : %8.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    X^{PNO}_{u_{ij} a_{ij}}    : %8.3f [GB]\n", pno_transform_memory * DOUBLES_TO_GB);
-    outfile->Printf("    (i a_{ij} | j b_{ij})      : %8.3f [GB]\n", amplitude_memory * DOUBLES_TO_GB);
-    outfile->Printf("    T_{ij}^{a_{ij} b_{ij}}     : %8.3f [GB]\n", amplitude_memory * DOUBLES_TO_GB);
-    outfile->Printf("    U_{ij}^{a_{ij} b_{ij}}     : %8.3f [GB]\n", amplitude_memory * DOUBLES_TO_GB);
-    outfile->Printf("    PNO overlaps               : %8.3f [GB]\n", pno_overlap_memory * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Required      : %8.3f [GB]\n", total_memory * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Given         : %8.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+    outfile->Printf("    (q | i a) [AUX, LMO, PAO]  : %8.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    X^{PNO}_{u_{ij} a_{ij}}    : %8.3f [GiB]\n", pno_transform_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    (i a_{ij} | j b_{ij})      : %8.3f [GiB]\n", amplitude_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    T_{ij}^{a_{ij} b_{ij}}     : %8.3f [GiB]\n", amplitude_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    U_{ij}^{a_{ij} b_{ij}}     : %8.3f [GiB]\n", amplitude_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    PNO overlaps               : %8.3f [GiB]\n", pno_overlap_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Required      : %8.3f [GiB]\n", total_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Given         : %8.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
     
     if (toggle_memory_ && total_memory * sizeof(double) > 0.9 * memory_) {
         outfile->Printf("  Total Required Memory is more than 90%% of Available Memory!\n");
@@ -2988,9 +2980,8 @@ void DLPNOCCSD::print_integral_sparsity() {
 
     actual_integrals = qij_memory_ + qia_memory_ + qab_memory_;
 
-    // number of doubles * (2^3 bytes / double) * (1 GiB / 2^30 bytes)
-    double total_memory = total_integrals * pow(2.0, -27);
-    double actual_memory = actual_integrals * pow(2.0, -27);
+    double total_memory = total_integrals * DOUBLES_TO_GIB;
+    double actual_memory = actual_integrals * DOUBLES_TO_GIB;
     double screened_memory = total_memory - actual_memory;
 
     outfile->Printf("\n");
@@ -2999,7 +2990,7 @@ void DLPNOCCSD::print_integral_sparsity() {
     outfile->Printf("    Coefficient sparsity in combined transforms: %6.2f %% \n", screened_total * 100.0 / (3.0 * triplets));
     outfile->Printf("\n");
     outfile->Printf("    Storing transformed LMO/LMO, LMO/PAO, and PAO/PAO integrals in sparse format.\n");
-    outfile->Printf("    Required memory: %.3f GiB (%.2f %% reduction from dense format) \n", actual_memory,
+    outfile->Printf("    Required memory: %.3f [GiB] (%.2f %% reduction from dense format)\n", actual_memory,
                     screened_memory * 100.0 / total_memory);
 }
 
