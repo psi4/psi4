@@ -67,6 +67,7 @@ inline size_t triplet_key(int i, int j, int k, size_t nocc) {
 
 class DLPNO : public Wavefunction {
    protected:
+    // 1 GiB = 2^30 bytes.
     static constexpr double BYTES_TO_GIB = 1.0 / (1ULL << 30);
     static constexpr double DOUBLES_TO_GIB = sizeof(double) * BYTES_TO_GIB;
 
