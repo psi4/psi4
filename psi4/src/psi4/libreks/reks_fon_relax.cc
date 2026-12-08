@@ -286,8 +286,9 @@ void optimize_side(const studio::Cassette&      si_cassette,
     }
     if (groups.empty()) return;
 
-    // Scheme > 0 C_K has a df_interp singularity at occupancy 2 (dC, d2C undefined): UB = 2 - fon_min.
+    // Box [fon_min, 2 - fon_min]; scheme > 0 C_K has a df_interp singularity at occupancy 2 (dC, d2C undefined).
     auto preset = Config1DNR::post_scf_preset();
+    preset.lower_bound = fon_min;
     preset.upper_bound = 2.0 - fon_min;
     for (int outer = 0; ; ++outer) {
         double max_delta = 0.0;
