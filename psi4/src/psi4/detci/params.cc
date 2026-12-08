@@ -920,22 +920,26 @@ void CIWavefunction::set_ras_parameters() {
     Parameters_->a_ras1_lvl = Parameters_->b_ras1_lvl = Parameters_->ras1_lvl = j - 1;
 
     /* figure out how many electrons are in RAS II */
+    // RAS I can contain more orbitals than occupied orbitals of either spin.
+    // Keep the difference signed until counting the electrons left for RAS II.
     /* alpha electrons */
     for (i = 0, nras2alp = 0, betsocc = 0; i < CalcInfo_->nirreps; i++) {
-        j = CalcInfo_->docc[i] - CalcInfo_->dropped_docc[i] - CalcInfo_->ras_opi[0][i];
+        const int socc = CalcInfo_->socc.int_block(i);
+        const int ras2 = CalcInfo_->ras_opi[1].int_block(i);
+        j = CalcInfo_->docc.int_block(i) - CalcInfo_->dropped_docc.int_block(i) - CalcInfo_->ras_opi[0].int_block(i);
         if (Parameters_->opentype == PARM_OPENTYPE_HIGHSPIN) {
-            j += CalcInfo_->socc[i];
+            j += socc;
         } else if (Parameters_->opentype == PARM_OPENTYPE_SINGLET) {
-            if (betsocc + CalcInfo_->socc[i] <= CalcInfo_->spab)
-                betsocc += CalcInfo_->socc[i];
+            if (betsocc + socc <= CalcInfo_->spab)
+                betsocc += socc;
             else {
-                j += CalcInfo_->socc[i] - (CalcInfo_->spab - betsocc);
+                j += socc - (CalcInfo_->spab - betsocc);
                 betsocc = CalcInfo_->spab;
             }
         }
         if (j > 0) nras2alp += j;
-        if (j > CalcInfo_->ras_opi[1][i]) {
-            outfile->Printf("(set_ras_parms): detecting %d alpha electrons ", j - CalcInfo_->ras_opi[1][i]);
+        if (j > ras2) {
+            outfile->Printf("(set_ras_parms): detecting %d alpha electrons ", j - ras2);
             outfile->Printf("in RAS III for irrep %d.\n", i);
             outfile->Printf("Some parts of DETCI assume all elec in I and II\n");
             throw PSIEXCEPTION("DETCI: electrons detected outside of active space.\n");
@@ -943,18 +947,20 @@ void CIWavefunction::set_ras_parameters() {
     }
     /* beta electrons */
     for (i = 0, nras2bet = 0, betsocc = 0; i < CalcInfo_->nirreps; i++) {
-        j = CalcInfo_->docc[i] - CalcInfo_->dropped_docc[i] - CalcInfo_->ras_opi[0][i];
-        if (Parameters_->opentype == PARM_OPENTYPE_SINGLET && CalcInfo_->socc[i]) {
-            if (betsocc + CalcInfo_->socc[i] <= CalcInfo_->spab)
-                j += CalcInfo_->socc[i];
+        const int socc = CalcInfo_->socc.int_block(i);
+        const int ras2 = CalcInfo_->ras_opi[1].int_block(i);
+        j = CalcInfo_->docc.int_block(i) - CalcInfo_->dropped_docc.int_block(i) - CalcInfo_->ras_opi[0].int_block(i);
+        if (Parameters_->opentype == PARM_OPENTYPE_SINGLET && socc) {
+            if (betsocc + socc <= CalcInfo_->spab)
+                j += socc;
             else {
                 j += CalcInfo_->spab - betsocc;
                 betsocc = CalcInfo_->spab;
             }
         }
         if (j > 0) nras2bet += j;
-        if (j > CalcInfo_->ras_opi[1][i]) {
-            outfile->Printf("(set_ras_parms): detecting %d beta electrons ", j - CalcInfo_->ras_opi[1][i]);
+        if (j > ras2) {
+            outfile->Printf("(set_ras_parms): detecting %d beta electrons ", j - ras2);
             outfile->Printf("in RAS III for irrep %d.\n", i);
             outfile->Printf("Some parts of DETCI assume all elec in I and II\n");
             throw PSIEXCEPTION("DETCI: electrons detected outside of active space.\n");

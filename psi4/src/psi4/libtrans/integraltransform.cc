@@ -173,8 +173,9 @@ IntegralTransform::IntegralTransform(SharedMatrix H, SharedMatrix c, SharedMatri
     openpi_ = Dimension(nirreps_);  // This is the restricted constructor, there are no unpaired electrons
     frzcpi_ = c->colspi();
     frzvpi_ = v->colspi();
-    nalphapi_ = clsdpi_ + frzcpi_;  // Restricted constructor
-    nbetapi_ = clsdpi_ + frzcpi_;
+    // The closed-shell count already includes the frozen core.
+    nalphapi_ = clsdpi_;
+    nbetapi_ = clsdpi_;
     frozen_core_energy_ = 0.0;
 
     // Need to smash together the C's only for them to be ripped apart elsewhere.
