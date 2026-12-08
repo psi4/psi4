@@ -56,6 +56,9 @@ data:
         GNU_linux-64:
           CMAKE_C_COMPILER:       "${CONDA_PREFIX}/bin/${HOST}-gcc"
           //CMAKE_C_FLAGS:        null
+        GNU_linux-aarch64:
+          CMAKE_C_COMPILER:       "${CONDA_PREFIX}/bin/${HOST}-gcc"
+          //CMAKE_C_FLAGS:        null
         Clang_osx-64:
           CMAKE_C_COMPILER:       "${CONDA_PREFIX}/bin/${HOST}-clang"
           //CMAKE_C_FLAGS:        null
@@ -114,6 +117,9 @@ data:
         GNU_linux-64:
           CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-g++"
           //CMAKE_CXX_FLAGS:      null
+        GNU_linux-aarch64:
+          CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-g++"
+          //CMAKE_CXX_FLAGS:      null
         Clang_osx-64:
           CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-clang++"
           //CMAKE_CXX_FLAGS:      null
@@ -162,6 +168,9 @@ data:
       cmake:
         # {CMAKE_CXX_COMPILER_ID}_{Conda_platform}
         GNU_linux-64:
+          CMAKE_Fortran_COMPILER: "${CONDA_PREFIX}/bin/${HOST}-gfortran"
+          //CMAKE_Fortran_FLAGS:  null
+        GNU_linux-aarch64:
           CMAKE_Fortran_COMPILER: "${CONDA_PREFIX}/bin/${HOST}-gfortran"
           //CMAKE_Fortran_FLAGS:  null
         Clang_osx-64:
@@ -409,10 +418,11 @@ data:
       name: libblas
       name_note: "Examplar -- other blas/lapack implementations like OpenBLAS and netlib work, too, but are much less tested."
       constraint:
-        linux-64: "=*=*mkl"
-        osx-64: "=*=*mkl"
-        osx-arm64: "=*=*accelerate"
-        win-64: "=*=*mkl"
+        linux-64: "=*=*_mkl"
+        linux-aarch64: "=*=*_openblas"
+        osx-64: "=*=*_mkl"
+        osx-arm64: "=*=*_newaccelerate"
+        win-64: "=*=*_mkl"
       aux_build_names:
         - blas-devel
       aux_build_names_note:
@@ -561,6 +571,7 @@ data:
       channel: conda-forge
       name:
         linux-64: llvm-openmp
+        linux-aarch64: llvm-openmp
         osx-64: llvm-openmp
         osx-arm64: llvm-openmp
         win-64: llvm-openmp
