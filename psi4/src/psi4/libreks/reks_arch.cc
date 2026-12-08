@@ -75,18 +75,16 @@ std::filesystem::path catalog_dir() {
     return std::filesystem::path(Process::environment.get_datadir()) / "reks_catalog";
 }
 
-// Active-space digits and spin tag of a blob name: "reks{N}{M}.bin" -> empty tag,
-// "reks{N}{M}_2spin{2S}.bin" -> 2S; false for any other name.
-bool parse_blob_name(const std::string& name, std::string& nm, std::string& spin_tag) {
+// Active-space digits of a blob name "reks{N}{M}.bin" or "reks{N}{M}_2spin{2S}.bin"; false for any
+// other name.
+bool parse_blob_name(const std::string& name, std::string& nm) {
     if (name.size() < 8 || name.rfind("reks", 0) != 0) return false;
     if (name.compare(name.size() - 4, 4, ".bin") != 0) return false;
     std::string stem = name.substr(4, name.size() - 8);
-    spin_tag.clear();
     const auto tag = stem.find("_2spin");
     if (tag != std::string::npos) {
-        spin_tag = stem.substr(tag + 6);
-        if (spin_tag.empty() || spin_tag.find_first_not_of("0123456789") != std::string::npos)
-            return false;
+        const std::string two_s = stem.substr(tag + 6);
+        if (two_s.empty() || two_s.find_first_not_of("0123456789") != std::string::npos) return false;
         stem.resize(tag);
     }
     if (stem.size() < 2 || stem.size() % 2 != 0) return false;
@@ -95,15 +93,15 @@ bool parse_blob_name(const std::string& name, std::string& nm, std::string& spin
     return true;
 }
 
-// Blobs of (N,M) in reks_catalog/ with their spin tags, in path order.
-std::vector<std::pair<std::filesystem::path, std::string>> catalog_blob_paths(int N, int M) {
+// Blobs of (N,M) in reks_catalog/, in path order.
+std::vector<std::filesystem::path> catalog_blob_paths(int N, int M) {
     const std::string want = std::to_string(N) + std::to_string(M);
-    std::vector<std::pair<std::filesystem::path, std::string>> out;
+    std::vector<std::filesystem::path> out;
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(catalog_dir(), ec)) {
-        std::string nm, tag;
-        if (parse_blob_name(entry.path().filename().string(), nm, tag) && nm == want)
-            out.emplace_back(entry.path(), tag);
+        std::string nm;
+        if (parse_blob_name(entry.path().filename().string(), nm) && nm == want)
+            out.push_back(entry.path());
     }
     std::sort(out.begin(), out.end());
     return out;
@@ -120,8 +118,8 @@ std::string supported_variants_str() {
     std::error_code ec;
     std::set<std::string> found;
     for (const auto& entry : std::filesystem::directory_iterator(catalog_dir(), ec)) {
-        std::string nm, tag;
-        if (!parse_blob_name(entry.path().filename().string(), nm, tag)) continue;
+        std::string nm;
+        if (!parse_blob_name(entry.path().filename().string(), nm)) continue;
         found.insert("[" + nm.substr(0, nm.size() / 2) + "," + nm.substr(nm.size() / 2) + "]");
     }
     std::string out;
@@ -351,22 +349,9 @@ const SectorEntry* file_sectors(const CatalogFile& f) {
     return reinterpret_cast<const SectorEntry*>(f.base + f.hdr.off_sectors);
 }
 
-// Spin manifolds a blob holds, as "0, 2, 4".
-std::string blob_spins_csv(const CatalogFile& f) {
-    const SectorEntry* se = file_sectors(f);
-    std::string out;
-    for (int64_t b = 0; b < f.hdr.n_sectors; ++b) {
-        if (b) out += ", ";
-        out += std::to_string(se[b].spin2);
-    }
-    return out;
-}
-
-// Map one blob of (N,M), check it, and decode its variable-stride records. A blob
-// named for one spin manifold (non-empty spin_tag) must hold exactly that sector.
-void open_blob(const std::filesystem::path& path, const std::string& spin_tag, int N, int M,
-               MappedBlob& map, CatalogFile& f, std::vector<Microstate>& microstates,
-               std::vector<DiagDeps>& diag_deps) {
+// Map one blob and decode its variable-stride records.
+void open_blob(const std::filesystem::path& path, MappedBlob& map, CatalogFile& f,
+               std::vector<Microstate>& microstates, std::vector<DiagDeps>& diag_deps) {
     // mmap's base is page-aligned, so a pool offset that is itself 8-aligned
     // reaches an 8-aligned address.
     map.map(path.string());
@@ -375,16 +360,6 @@ void open_blob(const std::filesystem::path& path, const std::string& spin_tag, i
     validate_preamble(map.data(), map.size());
     f.base = map.data();
     std::memcpy(&f.hdr, f.base + kPreambleSize, sizeof(CatalogData));
-    // The filename is the only binding of bytes to (N,M) and to a spin manifold;
-    // cross-check both against the header.
-    if (f.hdr.n_electrons != N)
-        throw PSIEXCEPTION("REKS catalog blob: electron-count mismatch for " + path.string() +
-                           " (header n_electrons=" + std::to_string(f.hdr.n_electrons) +
-                           ", requested N=" + std::to_string(N) + ")");
-    if (f.hdr.n_active_orbitals != M)
-        throw PSIEXCEPTION("REKS catalog blob: active-space mismatch for " + path.string() +
-                           " (header n_active_orbitals=" + std::to_string(f.hdr.n_active_orbitals) +
-                           ", requested M=" + std::to_string(M) + ")");
     if (f.hdr.n_active_orbitals > kMaxActiveOrb)
         throw PSIEXCEPTION("REKS catalog blob " + path.string() + ": " +
                            std::to_string(f.hdr.n_active_orbitals) + " active orbitals exceed kMaxActiveOrb=" +
@@ -393,11 +368,6 @@ void open_blob(const std::filesystem::path& path, const std::string& spin_tag, i
         throw PSIEXCEPTION("REKS catalog blob " + path.string() + ": " +
                            std::to_string(f.hdr.n_generations) + " FON generations exceed kMaxGen=" +
                            std::to_string(kMaxGen) + ", this build's bound");
-    if (!spin_tag.empty()) {
-        if (f.hdr.n_sectors != 1 || std::to_string(file_sectors(f)[0].spin2) != spin_tag)
-            throw PSIEXCEPTION("REKS catalog blob " + path.string() + " is named for the 2S=" +
-                               spin_tag + " spin sector but holds 2S = " + blob_spins_csv(f));
-    }
     decode_records(f, microstates, diag_deps);
 }
 
@@ -652,26 +622,7 @@ uint32_t microstate_key(const Microstate& m, int n_active) {
            (static_cast<uint32_t>(base_density_index(m, n_active, true)) << n_active);
 }
 
-// Throws unless blob f describes the same active space as blob f0: the dimensions
-// every sector shares and the geminal slots.
-void check_same_active_space(const CatalogFile& f0, const std::filesystem::path& p0,
-                             const CatalogFile& f, const std::filesystem::path& p) {
-    auto fail = [&](const std::string& what) {
-        throw PSIEXCEPTION("REKS catalog blobs " + p0.string() + " and " + p.string() +
-                           " disagree on " + what + "; they are not one catalog.");
-    };
-    const CatalogData& a = f0.hdr;
-    const CatalogData& b = f.hdr;
-    if (a.n_geminals != b.n_geminals || a.n_orbitals_per_geminal != b.n_orbitals_per_geminal || a.scheme != b.scheme)
-        fail("the geminal layout");
-    if (a.n_geminals > 0 &&
-        std::memcmp(f0.base + a.off_geminal_templates, f.base + b.off_geminal_templates,
-                    static_cast<size_t>(a.n_geminals) * sizeof(GeminalTemplate)) != 0)
-        fail("the geminal slots");
-}
-
-// Shelf of (N,M) from its installed blobs; throws on a repeated or interleaved 2S manifold or on
-// different active spaces.
+// Shelf of (N,M) from its installed blobs.
 CatalogShelf build_shelf(int N, int M) {
     const auto paths = catalog_blob_paths(N, M);
     const int n_files = static_cast<int>(paths.size());
@@ -680,12 +631,7 @@ CatalogShelf build_shelf(int N, int M) {
     std::vector<CatalogFile>             files(n_files);
     std::vector<std::vector<Microstate>> file_ms(n_files);
     std::vector<std::vector<DiagDeps>>   file_dd(n_files);
-    for (int i = 0; i < n_files; ++i)
-        open_blob(paths[i].first, paths[i].second, N, M, maps[i], files[i], file_ms[i],
-                  file_dd[i]);
-
-    for (int i = 1; i < n_files; ++i)
-        check_same_active_space(files[0], paths[0].first, files[i], paths[i].first);
+    for (int i = 0; i < n_files; ++i) open_blob(paths[i], maps[i], files[i], file_ms[i], file_dd[i]);
 
     // Files in ascending order of their lowest manifold; a file's table ascends in 2S.
     std::vector<int> order(n_files);
@@ -708,21 +654,6 @@ CatalogShelf build_shelf(int N, int M) {
             rows.push_back({file_sectors(shelf.files[f])[s].spin2, f, s});
     std::stable_sort(rows.begin(), rows.end(),
                      [](const Row& x, const Row& y) { return x.spin2 < y.spin2; });
-    for (size_t k = 1; k < rows.size(); ++k) {
-        const Row& a = rows[k - 1];
-        const Row& b = rows[k];
-        if (a.spin2 == b.spin2)
-            throw PSIEXCEPTION("REKS catalog: the 2S=" + std::to_string(b.spin2) +
-                               " spin sector is in both " + paths[order[a.file]].first.string() +
-                               " and " + paths[order[b.file]].first.string() + ".");
-        const bool next_in_file = a.file == b.file && b.file_sector == a.file_sector + 1;
-        const bool next_file    = b.file == a.file + 1 && b.file_sector == 0;
-        if (!next_in_file && !next_file)
-            throw PSIEXCEPTION("REKS catalog: the spin sectors of " +
-                               paths[order[a.file]].first.string() + " and " +
-                               paths[order[b.file]].first.string() +
-                               " interleave; each blob must hold a run of consecutive 2S.");
-    }
 
     // Numbering, file after file: K and delta ids by offset, L by first-seen union.
     std::unordered_map<uint32_t, int> l_of_key;

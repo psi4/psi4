@@ -42,7 +42,8 @@ namespace psi {
 namespace reks {
 namespace studio {
 
-/// Runtime bound on FON generations n, m, u, v, w, x, y, z (REKS up to (16,16)); not ABI.
+/// Size of the in-memory arrays over FON generations n, m, u, v, w, x, y, z (REKS up to (16,16));
+/// not part of the catalog format (reks_layout.json).
 inline constexpr int kMaxGen = 8;
 
 struct GeminalFON {
@@ -112,7 +113,8 @@ inline DiagDepsView resolve_diag_deps(const uint8_t* base, const DiagDeps& d) {
     return v;
 }
 
-/// Runtime bound on active orbitals (REKS up to (12,12)); not ABI, the loader rejects a catalog above it.
+/// Size of the in-memory arrays over active orbitals (REKS up to (12,12)); not part of the catalog format
+/// (reks_layout.json), the loader rejects a catalog above it.
 inline constexpr int kMaxActiveOrb = 12;
 
 /// Slater microstate: alpha[i], beta[i] in {0,1} occupy active orbital i < n_active; the tail is zero.
