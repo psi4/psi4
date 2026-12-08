@@ -29,6 +29,7 @@
 #      aux_build_names: !!set          # Field optional. Use to list add'l packages needed to build Psi4 against dummy that aren't deps of dummy (e.g., mkl-devel for mkl).
 #      cmake: !!map                    # Field required. Use to specify CMake variables relevant to this package. Those starting with // aren't usually set. May involve substitutions.
 #      skip_win: !!bool                # Field optional. Use to list packages not adapted for Windows. Perhaps should be in 'use' block?
+#      skip_aarch64: !!bool            # Field optional. Use to list packages not adapted for linux-aarch64.
 #      brings_psi4: !!bool             # Field optional. Use to indicate its conda pkg brings Psi4 as a dep, so needs to be commented for a Psi4 *build* env.
 
 data:
@@ -881,6 +882,7 @@ data:
       name: ambit
       constraint: null
       skip_win: true
+      skip_aarch64: true
       cmake:
         ENABLE_ambit: true
         ambit_DIR:
@@ -1444,6 +1446,7 @@ data:
       aux_build_names_note:
         "hdf5": "Use 1.14.3 or 1.14.6 (so far) as .4 and .5 not setting HDF5_VERSION."
       skip_win: true
+      skip_aarch64: true
       cmake:
         ENABLE_Einsums: true
         Einsums_DIR:
