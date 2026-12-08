@@ -336,6 +336,31 @@ GNU (conda):
     conda-provided gcc/g++ because package (cxx-compiler)
     not installed in current env.""")
 
+elif conda_platform_native == "linux-aarch64":
+    compiler_help.append(f"""(default: {compiler_default})""")
+
+    # byo
+    compiler_choices.append("byo")
+    compiler_help.append("""byo:
+    Omit compilers from cache to engage self-provided compilers.
+    CMake configuration may still use conda compilers if
+    present and not contravened.""")
+
+    # conda
+    if conda_native:
+        compiler_choices.append("conda")
+        compiler_choices.append("GNU")
+        compiler_help.append(f"""conda (GNU):
+GNU (conda):
+    Engage conda-provided (cxx-compiler) gcc/g++ compilers.""")
+    else:
+        compiler_choices.append(strike("conda"))
+        compiler_choices.append(strike("GNU"))
+        compiler_help.append(f"""{strike('conda (GNU)')}:
+{strike('GNU (conda)')}:
+    Can't engage conda-provided gcc/g++ compilers because
+    package (cxx-compiler) not installed in current env.""")
+
 elif conda_platform_native in ["osx-64", "osx-arm64"]:
     compiler_help.append(f"""(default: {compiler_default})""")
 
