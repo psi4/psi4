@@ -1345,7 +1345,7 @@ void DLPNO::compute_qab() {
     }
 
     qab_memory_ = qab_doubles;
-    outfile->Printf("    * PAO/PAO Integral Memory After Screening: %.3f [GiB]\n\n", qab_doubles * pow(2.0, -30) * sizeof(double));
+    outfile->Printf("    * PAO/PAO Integral Memory After Screening: %.3f [GiB]\n\n", qab_doubles * DOUBLES_TO_GIB);
 
     timer_off("(mn|K)->(ab|K)");
 }
