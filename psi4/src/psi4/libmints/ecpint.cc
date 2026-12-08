@@ -199,8 +199,7 @@ void ECPInt::compute_shell_deriv2(int s1, int s2) {
     const libecpint::GaussianShell &LibECPShell2 = libecp_shells2_[s2];
     const size_t size = LibECPShell1.ncartesian() * LibECPShell2.ncartesian();
     memset(buffer_, 0, 45 * size * sizeof(double));
-    // Only the current ECP center (see `next_hessian_ecp()`): the C derivatives in the buffer belong to that
-    //   one center, so summing over all ECP centers here double-counts A/B terms and misattributes C terms.
+    // Only the current ECP center (see `next_hessian_ecp()`) to which the C derivatives in the buffer belong
     {
         const auto &center_and_ecp = current_hessian_ecp();
         std::array<libecpint::TwoIndex<double>, 45> results;
