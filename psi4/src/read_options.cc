@@ -1542,7 +1542,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         a 0-based MO index or ``HOMO``, ``LUMO``, ``HOMO-k``, ``LUMO+k`` of the read
         wavefunction (:ref:`sec:reks_active`). Entries k and M-1-k of ``reks [M, M]`` form one
         pair of pairing scheme 0: choose them as the bonding and antibonding orbitals of one
-        bond. An empty list disables the window. Example for ``reks [4, 4]``, pairs
+        bond. Default: [] (no window). Example for ``reks [4, 4]``, pairs
         (HOMO-1, LUMO+1) and (HOMO, LUMO): ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
         options.add("GUESS_ACTIVE_WINDOW", new ArrayType());
         /*- File name (case sensitive) to which to serialize Wavefunction orbital data. -*/
@@ -1756,7 +1756,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             C1 symmetry. Spin
             sectors are selected by SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_2SPIN and
             SI_REKS_2SPIN, not by the molecule multiplicity (:ref:`sec:reks_spin`).
-            Example: set reks [4, 4]. -*/
+            Required with REFERENCE REKS; no default. Example: set reks [4, 4]. -*/
         options.add("REKS", new ArrayType());
         /*- Configurations of the SA-REKS ensemble. A flat list is one block of
             configurations given by input index (from 0 within the spin sector) or name,
@@ -1787,7 +1787,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             pairwise distinct sectors of the catalogue and need not be in ascending
             order. An empty block [] declares its sector. Without
             SA_REKS_CONFIGS, a single label [x] moves the default SA-REKS ensemble to
-            2S = x (:ref:`sec:reks_spin`).
+            2S = x (:ref:`sec:reks_spin`). Default: block i belongs to the i-th spin
+            sector of the catalogue, in ascending 2S.
             Alias: REKS_SA_2SPIN (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_2SPIN", new ArrayType());
         /*- Alias for SA_REKS_2SPIN. Specify only one of the two. -*/
@@ -1819,7 +1820,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             the catalogue and need not be in ascending order; more than one label requires
             the list-of-lists-of-lists form of SI_REKS_CONFIGS. An empty group [] declares its sector. Without
             SI_REKS_CONFIGS, a single label [x] moves the default SSR pool to 2S = x
-            (:ref:`sec:reks_spin`).
+            (:ref:`sec:reks_spin`). Default: group i belongs to the i-th spin sector of the
+            catalogue, in ascending 2S.
             Alias: REKS_SI_2SPIN (specify only one of the two; throws if both set). -*/
         options.add("SI_REKS_2SPIN", new ArrayType());
         /*- Alias for SI_REKS_2SPIN. Specify only one of the two. -*/
@@ -1842,7 +1844,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Single determinants appended to the SA-REKS ensemble but not to the SSR
             Hamiltonian, as a list of lists. Each inner list gives the active occupations
             [alpha(M) | beta(M)]: 2M entries, each 0 or 1, with sum M. Their weights are set by
-            SA_REKS_WEIGHTS.
+            SA_REKS_WEIGHTS. Default: no determinants appended.
             Alias: REKS_SA_EXTRA (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_EXTRA", new ArrayType());
         /*- Alias for SA_REKS_EXTRA. Specify only one of the two. -*/

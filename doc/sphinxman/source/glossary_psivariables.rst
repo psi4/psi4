@@ -1482,8 +1482,7 @@ PSI Variables by Alpha
    REKS ORBITAL GRADIENT RMS
 
    The Frobenius norm of the REKS orbital gradient at the last SCF iteration,
-   and that norm divided by the number of molecular orbitals, which is
-   compared with D_CONVERGENCE. Set when TRAH or GVB-DIIS runs.
+   and that norm divided by the number of molecular orbitals.
 
 .. psivar:: SA-REKS TOTAL ENERGY
 
