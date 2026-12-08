@@ -259,6 +259,8 @@ def build_wavefunction(ref_wfn, superfunc):
         unsupported.append(f"VV10 nonlocal correlation ({superfunc.name()})")
     if core.get_option("SCF", "DFT_GRAC_SHIFT") != 0.0:
         unsupported.append("DFT_GRAC_SHIFT")
+    if core.get_option("SCF", "SCF_PROPERTIES"):
+        unsupported.append("SCF_PROPERTIES")
     if unsupported:
         raise ValidationError("Not supported for REFERENCE REKS: " + ", ".join(unsupported) + ".")
     return core.REKS(ref_wfn, superfunc)

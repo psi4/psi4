@@ -2069,13 +2069,12 @@ def scf_helper(name, post_scf=True, **kwargs):
             obj.set_variable(pv, e_scf)
 
     # We always would like to print a little property information
-    props = [x.upper() for x in core.get_option("SCF", "SCF_PROPERTIES")]
-    is_reks = core.get_option("SCF", "REFERENCE") == "REKS"  # REKS Da() is no ensemble density: requested only
-    if kwargs.get('scf_do_properties', True) and (props or not is_reks):
+    if kwargs.get('scf_do_properties', True) and core.get_option("SCF", "REFERENCE") != "REKS":
         oeprop = core.OEProp(scf_wfn)
         oeprop.set_title("SCF")
 
         # Figure our properties, if empty do dipole
+        props = [x.upper() for x in core.get_option("SCF", "SCF_PROPERTIES")]
         if "DIPOLE" not in props:
             props.append("DIPOLE")
 

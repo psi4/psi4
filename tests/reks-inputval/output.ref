@@ -326,6 +326,7 @@ DRIVER_CASES = [
     ("d08_tdscf", {'tdscf_states': [2]}, [REFUSED + "TDSCF_STATES."], reks_call()),
     ("d09_vv10", {}, [REFUSED + "VV10 nonlocal correlation (WB97X-V)."], reks_call('wb97x-v')),
     ("d09b_grac", {'dft_grac_shift': 0.1}, [REFUSED + "DFT_GRAC_SHIFT."], reks_call('pbe')),
+    ("d09c_scf_properties", {'scf_properties': ['dipole']}, [REFUSED + "SCF_PROPERTIES."], reks_call()),
     ("d10_all_listed", {'mom_start': 3, 'damping_percentage': 20.0},
      [REFUSED + "MOM_START, DAMPING_PERCENTAGE."], reks_call()),
     ("d11_post_scf", {}, ["REFERENCE REKS is a complete calculation and is not a reference for post-SCF"],
@@ -10524,6 +10525,28 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     atoms 1-2 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
     d09b_grac: message carries 'Not supported for REFERENCE REKS: DFT_GRAC_SHIFT.'........PASSED
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Tue Dec  8 16:45:59 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G(D)
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-2 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+
+    d09c_scf_properties: message carries 'Not supported for REFERENCE REKS: SCF_PROPERTIES.'PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
    => Libint2 <=

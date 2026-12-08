@@ -274,6 +274,7 @@ DRIVER_CASES = [
     ("d08_tdscf", {'tdscf_states': [2]}, [REFUSED + "TDSCF_STATES."], reks_call()),
     ("d09_vv10", {}, [REFUSED + "VV10 nonlocal correlation (WB97X-V)."], reks_call('wb97x-v')),
     ("d09b_grac", {'dft_grac_shift': 0.1}, [REFUSED + "DFT_GRAC_SHIFT."], reks_call('pbe')),
+    ("d09c_scf_properties", {'scf_properties': ['dipole']}, [REFUSED + "SCF_PROPERTIES."], reks_call()),
     ("d10_all_listed", {'mom_start': 3, 'damping_percentage': 20.0},
      [REFUSED + "MOM_START, DAMPING_PERCENTAGE."], reks_call()),
     ("d11_post_scf", {}, ["REFERENCE REKS is a complete calculation and is not a reference for post-SCF"],
