@@ -145,7 +145,7 @@ dependencies:
   - liburing=2.14=hb700be7_0
   - libuuid=2.42.2=h5347b49_0
   - libuv=1.52.1=h280c20c_0
-  - libxc-c=7.0.0=cpu_h75f4f88_6
+  - libxc-c=7.1.2=cpu_hed2233d_2
   - libxcrypt=4.4.36=hd590300_1
   - libxml2=2.15.3=h49c6c72_0
   - libxml2-16=2.15.3=hca6bf5a_0
