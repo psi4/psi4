@@ -156,3 +156,56 @@ def test_dft_block_scheme_distantpoints():
             P = psi4.variable("XC GRID TOTAL POINTS")
             XC = wfn.variable("DFT XC ENERGY")
             assert psi4.compare_integers(ref[f"{YN}"], P, f" scheme={S}; distant points={YN} ")
+
+
+def _grid_points(mol, basis):
+    grid = psi4.core.DFTGrid.build(mol, basis)
+    return np.vstack([np.column_stack([b.x().np, b.y().np, b.z().np]) for b in grid.blocks()])
+
+
+def test_dft_remove_distant_points_keeps_reachable_points():
+    """DFT_REMOVE_DISTANT_POINTS must keep exactly the points within the maximal
+    basis-function extent of some nucleus. The old screening skipped nucleus A
+    whenever its index equaled the index of the point in its atomic grid, so it
+    dropped points that only nucleus A reaches. Here the He atoms are spaced by
+    the radius of the outermost radial shell, so that outermost-shell points of
+    one atom lie on another, and the weight cutoff is off to keep those points.
+    With five atoms, the old code kept 255 of the 256 reachable points."""
+
+    basis_tolerance = 1e-2
+    psi4.set_options({
+        "BASIS": "sto-3g",
+        "DFT_RADIAL_POINTS": 10,
+        "DFT_SPHERICAL_POINTS": 6,
+        "DFT_PRUNING_SCHEME": "NONE",
+        "DFT_WEIGHTS_TOLERANCE": -1.0,
+        "DFT_BASIS_TOLERANCE": basis_tolerance,
+        "DFT_REMOVE_DISTANT_POINTS": False,
+    })
+
+    # radius of the outermost radial shell of a lone He atom
+    atom = psi4.geometry("units bohr\nsymmetry c1\nno_reorient\nno_com\nHe 0 0 0")
+    atom.update_geometry()
+    pts = _grid_points(atom, psi4.core.BasisSet.build(atom, "ORBITAL", "sto-3g"))
+    r_outer = np.sqrt((pts**2).sum(axis=1)).max()
+
+    chain = "units bohr\nsymmetry c1\nno_reorient\nno_com\n" + "\n".join(
+        f"He 0 0 {k * r_outer:.12f}" for k in range(5))
+    mol = psi4.geometry(chain)
+    mol.update_geometry()
+    basis = psi4.core.BasisSet.build(mol, "ORBITAL", "sto-3g")
+    rmax = psi4.core.BasisExtents(basis, basis_tolerance).maxR()
+
+    full = _grid_points(mol, basis)
+    psi4.set_options({"DFT_REMOVE_DISTANT_POINTS": True})
+    kept = _grid_points(mol, basis)
+
+    xyz = np.asarray(mol.geometry())
+    rmin = np.sqrt(((full[:, None, :] - xyz[None, :, :])**2).sum(axis=2)).min(axis=1)
+    expected = full[rmin <= rmax]
+
+    def canonical(p):
+        return np.round(p[np.lexsort(p.T)], 8)
+
+    assert psi4.compare_integers(len(expected), len(kept), "number of grid points kept")
+    assert psi4.compare_arrays(canonical(expected), canonical(kept), 8, "grid points kept")
