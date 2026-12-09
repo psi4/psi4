@@ -232,13 +232,12 @@ jobs:
       cat env_p4env.yaml
       # Retry the solve+download: conda-forge CDN occasionally 404s/5xxs a just-published (or just-pulled)
       #   artifact, which conda's own remote_max_retries doesn't cover. Drop the index cache between tries so
-      #   a re-solve sees fresh repodata, and remove any partial env so `env create` starts clean.
-      #   Stop the lane here on failure rather than letting it surface as an obscure psi4 cmake error.
-      for attempt in 1 2 3 4; do
+      #   a re-solve sees fresh repodata, and remove any partial env so `env create` starts clean. Stop lane here.
+      for attempt in 1 2 3; do
         if conda env create -n p4env -f env_p4env.yaml; then
           break
         fi
-        if (( attempt == 4 )); then
+        if (( attempt == 3 )); then
           echo "##vso[task.logissue type=error]conda env create failed after ${attempt} attempts"
           exit 1
         fi
@@ -248,7 +247,10 @@ jobs:
         sleep $(( 30 * attempt ))
       done
       conda clean --tarballs
+      # activate.d scripts aren't written for errexit; don't let a stray non-zero there fail a good env
+      set +e
       source activate p4env
+      set -e
       python -V
       conda info
       conda list
