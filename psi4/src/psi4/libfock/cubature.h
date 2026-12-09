@@ -773,5 +773,41 @@ class OrientationMgr {
         return O;
     }
 };
+
+class RadialPruneMgr {
+   private:
+    int nominal_order_;
+    double alpha_;
+    double (*pruneFn_)(double, double);
+
+    // These are ad-hoc functions. The idea is that rho = (distance from center of atom)/(Bragg-Slater radius) and alpha
+    // = some settable parameter.
+    static double flat(double /*rho*/, double /*alpha*/) { return 1; }
+    static double p_slater(double rho, double /*alpha*/) { return rho * exp(1 - rho); }
+    static double d_slater(double rho, double alpha) {
+        double pslater = p_slater(rho, alpha);
+        return pslater * pslater;
+    }
+    static double log_slater(double rho, double alpha) { return exp(-alpha * std::fabs(log(rho))); }
+    static double p_gaussian(double rho, double /*alpha*/) {
+        return rho * exp((1 - rho * rho) / 2.0);
+    }  // Note: The original implementation had (1 - R*rho) instead of (1 - rho*rho)
+    static double d_gaussian(double rho, double /*alpha*/) { return rho * rho * exp(1 - rho * rho); }
+    static double log_gaussian(double rho, double alpha) { return exp(-alpha * log(rho) * log(rho)); }
+
+    struct PruneFunctionTable {
+        const char *name;
+        double (*scalFn)(double, double);
+    };
+    static PruneFunctionTable prunefunctions[];
+
+   public:
+    static int WhichPruneFunction(const char *functionname);
+    static const char *FunctionName(int which) { return prunefunctions[which].name; }
+    RadialPruneMgr(MolecularGrid::MolecularGridOptions const &opt);
+    int GetPrunedNumAngPts(double rho);
+    int ShellPruning(int ri, int Z, int radial_pts);
+    int TreutlerShellPruning(int ri, int Z, int radial_pts);
+};
 }  // namespace psi
 #endif
