@@ -219,10 +219,11 @@ class DdxInterface:
                 # Notice mtx[i, :] is contiguous in (row-major) memory
                 self.model.scaled_ylm([x, y, z], block.parent_atom(), out=mtx[i, :])
             # scaled_ylm uses the interior kernel (d/R)^l, which assumes all density lies inside
-            # the spheres and grows without bound outside them. The full kernel is the Laplace
-            # expansion of 1/|r - s| for s on the sphere surface, d_<^l / d_>^(l+1) * R, which
-            # becomes the decaying exterior kernel (R/d)^(l+1) for d > R. For points outside their
-            # parent sphere, multiply by (R/d)^(2l+1). See also Lipparini et al., JCP 141, 184108 (2014).
+            # the spheres (Stamm et al., JCP 144, 054101 (2016), Eq. 1) and grows without bound
+            # outside them. The full kernel is the Laplace expansion of 1/|r - s| for s on the
+            # sphere surface, d_<^l / d_>^(l+1) * R, which for d > R becomes the decaying exterior
+            # harmonic (R/d)^(l+1). For points outside their parent sphere, convert by
+            # multiplying by (R/d)^(2l+1): (d/R)^l * (R/d)^(2l+1) = (R/d)^(l+1).
             a = block.parent_atom()
             xyz = np.column_stack([block.x().np, block.y().np, block.z().np])
             t = np.linalg.norm(xyz - centres[a], axis=1) / radii[a]
