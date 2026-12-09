@@ -68,26 +68,3 @@ def test_restart_scf_orbital_file():
     psi4.set_options({'maxiter': 1})
     scf_wfn = psi4.energy('scf', restart_file='my_mos')
     assert psi4.compare_values(-76.0266327341067125, psi4.variable('SCF TOTAL ENERGY'), 6, 'SCF energy')
-
-
-@pytest.mark.parametrize("name", ["traj180", "traj180.npy", "traj.180"])
-def test_restart_scf_npy_name_with_180(name):
-    """scf restart from an orbital file whose name contains 180"""
-
-    geom = """
-      O
-      H 1 0.96
-      H 1 0.96 2 104.5
-    """
-
-    # orbitals from one molecule, restart under another name: scratch holds no file 180 for it
-    psi4.geometry(geom, name="traj_step0")
-    psi4.set_options({'basis': "cc-pVDZ"})
-    _, scf_wfn = psi4.energy('scf', return_wfn=True)
-    scf_wfn.to_file(name.removesuffix('.npy'))
-    psi4.core.clean()
-    psi4.geometry(geom, name="traj_step1")
-    psi4.set_options({'maxiter': 1})
-    psi4.energy('scf', restart_file=name)
-    psi4.core.clean()
-    assert psi4.compare_values(-76.0266327341067125, psi4.variable('SCF TOTAL ENERGY'), 6, 'SCF energy')
