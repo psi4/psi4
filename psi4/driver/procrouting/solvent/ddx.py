@@ -208,12 +208,27 @@ class DdxInterface:
         self.numints = core.NumIntHelper(self.dftgrid)
 
         # Build the scaled ylms
+        lmax = self.model.lmax
+        ls = np.repeat(np.arange(lmax + 1), 2 * np.arange(lmax + 1) + 1)
+        centres = self.model.sphere_centres.T
+        radii = self.model.sphere_radii
         self.scaled_ylms = []
         for block in self.dftgrid.blocks():
             mtx = np.zeros((block.npoints(), self.model.n_basis))
             for (i, (x, y, z)) in enumerate(zip(block.x().np, block.y().np, block.z().np)):
                 # Notice mtx[i, :] is contiguous in (row-major) memory
                 self.model.scaled_ylm([x, y, z], block.parent_atom(), out=mtx[i, :])
+            # scaled_ylm uses the interior kernel (d/R)^l, which assumes all density lies inside
+            # the spheres and grows without bound outside them. The full kernel is the Laplace
+            # expansion of 1/|r - s| for s on the sphere surface, d_<^l / d_>^(l+1) * R, which
+            # becomes the decaying exterior kernel (R/d)^(l+1) for d > R. For points outside their
+            # parent sphere, multiply by (R/d)^(2l+1). See also Lipparini et al., JCP 141, 184108 (2014).
+            a = block.parent_atom()
+            xyz = np.column_stack([block.x().np, block.y().np, block.z().np])
+            t = np.linalg.norm(xyz - centres[a], axis=1) / radii[a]
+            out = t > 1.0
+            if out.any():
+                mtx[out, :] *= t[out, None] ** (-(2 * ls[None, :] + 1))
             self.scaled_ylms.append(core.Matrix.from_array(mtx.T))
 
         # Build the nuclear contributions
