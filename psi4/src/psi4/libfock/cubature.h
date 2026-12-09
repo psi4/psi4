@@ -895,5 +895,80 @@ class RadialGridMgr {
 };
 
 double GetBSRadius(unsigned Z);
+
+// LebedevGridMgr is a static class---all the members are static.
+// These functions don't necessarily *belong* in a class, but
+// we put them there for philosophical encapsulation reasons.
+class LebedevGridMgr {
+   public:
+    static void Initialize();
+    // If you know the number of points in the grid you want, call this.
+    static const MassPoint *findGridByNPoints(int npoints);
+    static int findOrderByNPoints(int npoints);
+
+    // If you know the order of the grid you want, call these.
+    static bool isUsableOrder(int order);
+    static const MassPoint *findGridByOrder(int order);
+    static const MassPoint *findGridByOrder_roundUp(int order);
+    static int findNPointsByOrder(int order);
+    static int findNPointsByOrder_roundUp(int order);
+
+    static void PrintHelp();
+    static const int MaxOrder = 131;
+
+   private:
+    LebedevGridMgr();
+    static inline MassPoint MASSPOINT(double x, double y, double z, double w);
+    static int addPoints1(MassPoint point[], double v);
+    static int addPoints2(MassPoint point[], double v);
+    static int addPoints3(MassPoint point[], double v);
+    static int addPoints4(MassPoint point[], double v, double a);
+    static int addPoints5(MassPoint point[], double v, double a);
+    static int addPoints6(MassPoint point[], double v, double a, double b);
+
+    static const MassPoint *mk1ptGrid();
+    static const MassPoint *mk6ptGrid();
+    static const MassPoint *mk14ptGrid();
+    static const MassPoint *mk18ptGrid_nonstandard();
+    static const MassPoint *mk26ptGrid();
+    static const MassPoint *mk38ptGrid();
+    static const MassPoint *mk50ptGrid();
+    static const MassPoint *mk74ptGrid();
+    static const MassPoint *mk86ptGrid();
+    static const MassPoint *mk110ptGrid();
+    static const MassPoint *mk146ptGrid();
+    static const MassPoint *mk170ptGrid();
+    static const MassPoint *mk194ptGrid();
+    static const MassPoint *mk230ptGrid();
+    static const MassPoint *mk266ptGrid();
+    static const MassPoint *mk302ptGrid();
+    static const MassPoint *mk350ptGrid();
+    static const MassPoint *mk434ptGrid();
+    static const MassPoint *mk590ptGrid();
+    static const MassPoint *mk770ptGrid();
+    static const MassPoint *mk974ptGrid();
+    static const MassPoint *mk1202ptGrid();
+    static const MassPoint *mk1454ptGrid();
+    static const MassPoint *mk1730ptGrid();
+    static const MassPoint *mk2030ptGrid();
+    static const MassPoint *mk2354ptGrid();
+    static const MassPoint *mk2702ptGrid();
+    static const MassPoint *mk3074ptGrid();
+    static const MassPoint *mk3470ptGrid();
+    static const MassPoint *mk3890ptGrid();
+    static const MassPoint *mk4334ptGrid();
+    static const MassPoint *mk4802ptGrid();
+    static const MassPoint *mk5294ptGrid();
+    static const MassPoint *mk5810ptGrid();
+
+    static const MassPoint *nonstandard18PointGrid_;
+    struct GridData {
+        int order;
+        int npoints;
+        MassPoint const *(*mkGridFn)();
+        MassPoint const *grid;
+    };
+    static GridData grids_[];
+};
 }  // namespace psi
 #endif
