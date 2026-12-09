@@ -526,10 +526,10 @@ parser_env = subparsers.add_parser("env",
     formatter_class=PreserveWhiteSpaceWrapRawTextHelpFormatter,
     help="Write conda environment file from codedeps file.")
 parser_env.add_argument("--lapack",
-    choices=["mkl", "openblas", "accelerate", "blis", "netlib"],
-    help=f"""(default: mkl if available else accelerate)
+    choices=["mkl", "openblas", "newaccelerate", "accelerate", "blis", "netlib"],
+    help=f"""(default: mkl if available else newaccelerate or openblas)
 Specify a blas/lapack version.
-'accelerate' only for osx-* platforms.
+'accelerate' and 'newaccelerate' only for osx-* platforms.
 'mkl' and 'blis' only for *-64 platforms.""")
 parser_env.add_argument("-n", "--name",
     default="p4dev",
@@ -1166,7 +1166,7 @@ mv env_p4dev.yaml {full_conda_envs}/linux-aarch64-buildrun.yaml
 CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 mv env_p4dev.yaml {full_conda_envs}/osx-64-buildrun.yaml
 
-{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack accelerate --disable addons docs
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack newaccelerate --disable addons docs
 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 mv env_p4dev.yaml {full_conda_envs}/osx-arm64-buildrun.yaml
 
@@ -1202,7 +1202,7 @@ conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-64
 mv conda-osx-64.lock.yml {full_conda_envs}/osx-64-buildrun-addons-py{pyver}.lock.yaml
 mv env_p4dev.yaml        {full_conda_envs}/osx-64-buildrun-addons.yaml
 
-{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack accelerate --disable docs
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack newaccelerate --disable docs
 CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-arm64
 mv conda-osx-arm64.lock.yml {full_conda_envs}/osx-arm64-buildrun-addons-py{pyver}.lock.yaml
