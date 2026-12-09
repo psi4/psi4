@@ -553,7 +553,7 @@ class StandardGridMgr {
         {S__grp,  26, 1456, 1.10},
         {Cl_grp,  26, 1480, 1.45}};
     // clang-format on
-    
+
     // rows[Z] tells you on which row of the periodic table you can find element Z.
     // clang-format off
     static constexpr short rows[] = {
@@ -565,6 +565,7 @@ class StandardGridMgr {
     // clang-format on
 
     // These radii are taken from Table 1 of Gill, Johnson, and Pople.
+    // The paper also doesn't provide any guidance on how to handle the elements after Argon.
     // clang-format off
     static constexpr double SG1radii[] = {
         0,
@@ -573,7 +574,7 @@ class StandardGridMgr {
         4.0909, 3.1579,     2.5714, 2.1687, 1.8750, 1.6514, 1.4754, 1.3333};
     // clang-format on
 
-    // These anglular point counts were selected for compatibility with Q-Chem.
+    // These angular point counts were selected for compatibility with Q-Chem.
     static constexpr PruneGroup row1spec[] = {{6, 16}, {38, 5}, {86, 4}, {194, 9}, {86, 16}, {0, 0}};  // H and He
     static constexpr PruneGroup row2spec[] = {{6, 14}, {38, 7}, {86, 3}, {194, 9}, {86, 17}, {0, 0}};  // Li to Ne
     static constexpr PruneGroup row3spec[] = {{6, 12}, {38, 7}, {86, 5}, {194, 7}, {86, 19}, {0, 0}};  // Na to Ar
@@ -582,16 +583,16 @@ class StandardGridMgr {
     static constexpr PruneSpec SG1specs[] = {
         {row1spec, 50, 3752, 0}, {row2spec, 50, 3816, 0}, {row3spec, 50, 3760, 0}, {row4spec, 50, 7828, 0}};
 
-   private:
-    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
-    static void Initialize_SG0();
-    static void Initialize_SG1();
-
     static const MassPoint *SG0_grids_[18];
     static int SG0_sizes_[18];
 
     static const MassPoint *SG1_grids_[19];
     static int SG1_sizes_[19];
+
+   private:
+    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
+    static void Initialize_SG0();
+    static void Initialize_SG1();
 
    public:
     static void Initialize();
