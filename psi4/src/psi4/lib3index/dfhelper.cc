@@ -759,6 +759,11 @@ std::pair<size_t, size_t> DFHelper::Qshell_blocks_for_transform(const size_t mem
 }
 std::tuple<size_t, size_t> DFHelper::Qshell_blocks_for_JK_build(std::vector<std::pair<size_t, size_t>>& b,
                                                                 size_t max_nocc, bool single_Ktmp) {
+    // strategy here:
+    // 1. depending on single_Ktmp, T2 can either be the same as T1 or
+    // it can just be used as a Jtmp.
+    // 2. T3 is always used, includes C_buffers
+
     // K tmps per auxiliary function
     size_t T1 = nbf_ * max_nocc;
     size_t T2 = (single_Ktmp ? nbf_ * nbf_ : nbf_ * max_nocc);
@@ -2886,6 +2891,17 @@ void DFHelper::compute_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMat
                           std::vector<SharedMatrix> D, std::vector<SharedMatrix> J, std::vector<SharedMatrix> K,
                           std::vector<SharedMatrix> wK, size_t max_nocc, bool do_J, bool do_K, bool do_wK,
                           bool lr_symmetric) {
+    // size checks for C matrices occur in jk.cc
+    // computing D occurs inside of jk.cc
+
+    // determine buffer sizes and blocking scheme
+    // would love to move this to initialize(), but
+    // we would need to know max_nocc_ beforehand
+    // two major advantages would arise from moving this
+    // 1. we could predict the blocks used, write them to different files, and improve IO, otherwise
+    // the strided disk reads for the AOs will result in a definite loss to DiskDFJK in the disk-bound realm
+    // 2. we could allocate the buffers only once, instead of every time compute_JK() is called
+
     // Each element of Qsteps specifies the endpoints of a batch of auxiliary shells.
     // We'll treat all (PN|Q) for Q in this batch at once.
     const bool single_Ktmp = (lr_symmetric && !do_wK);
