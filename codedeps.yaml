@@ -427,7 +427,7 @@ data:
       aux_build_names:
         - blas-devel
       aux_build_names_note:
-        "openblas=*=openmp*": "For the case of linux-64 and OpenBLAS, the openmp variant needs to be specified."
+        "openblas=*=openmp*": "For the case of linux-64 or linux-aarch64 and OpenBLAS, the openmp variant needs to be specified."
       cmake:
         # {libblas}_{Conda_platform}
         accelerate:
