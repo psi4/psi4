@@ -422,9 +422,9 @@ jobs:
         python -c "import qcengine as qcng; qcng.get_program('psi4')" || true
 
     - name: Test Core with CTest (L-ARM)
-      if: runner.os == 'ubuntu-24.04-arm'
+      if: matrix.cfg.label == 'Conda GCC (L-ARM)'
       working-directory: ./objdir
-      run: ctest -L quick -j2 --output-on-failure  # `-LE d2ints` needed for Windows
+      run: ctest -L quick -j2 --output-on-failure
 
       # step works but for addons is redundant with next one; enable for debugging. enabled for Mac b/c core testing not covered by Azure DevOps
     - name: Test Core with CTest (M)

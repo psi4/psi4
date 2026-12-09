@@ -703,7 +703,7 @@ if args.subparser_name in ["conda", "env"]:
                     raise RuntimeError("libblas mkl and blis only available for platforms [linux|osx|win]-64.")
                 lapack_constraint = f"=*=*_{args.lapack}"
 
-                if args.lapack == "openblas" and conda_platform == "linux-64":
+                if args.lapack == "openblas" and conda_platform in ["linux-64", "linux-aarch64"]:
                     aux_bld.append("openblas=*=openmp*")
             else:
                 lapack_constraint = conda["constraint"][conda_platform]
@@ -925,7 +925,7 @@ elif args.subparser_name in ["cmake", "cache"]:
                 absent_merge.append(primary_banner)
                 continue
 
-        if primary == "libblas" and args.lapack == "openblas" and conda_platform == "linux-64":
+        if primary == "libblas" and args.lapack == "openblas" and conda_platform in ["linux-64", "linux-aarch64"]:
             if conda_openblas_variant != "openmp":
                 all_found = False
                 pkgstr.append(strike("openblas=*=openmp*", tilde=True))
