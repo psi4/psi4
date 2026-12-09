@@ -512,33 +512,33 @@ class StandardGridMgr {
     // We need an 18-point rule; this is not a Lebedev rule, but we
     // borrow it from Abramowitz & Stegun, p. 894 (the 5th-degree rule).
     static constexpr PruneGroup H__grp[] = {{6, 6},   {18, 3}, {26, 1}, {38, 1}, {74, 1}, {110, 1},
-                                        {146, 6}, {86, 1}, {50, 1}, {38, 1}, {18, 1}, {0, 0}};
+                                            {146, 6}, {86, 1}, {50, 1}, {38, 1}, {18, 1}, {0, 0}};
     static constexpr PruneGroup Li_grp[] = {{6, 6},   {18, 3}, {26, 1}, {38, 1}, {74, 1}, {110, 1},
-                                        {146, 6}, {86, 1}, {50, 1}, {38, 1}, {18, 1}, {0, 0}};
+                                            {146, 6}, {86, 1}, {50, 1}, {38, 1}, {18, 1}, {0, 0}};
     static constexpr PruneGroup Be_grp[] = {{6, 4},   {18, 2}, {26, 1}, {38, 2}, {74, 1}, {86, 1}, {110, 2},
-                                        {146, 5}, {50, 1}, {38, 1}, {18, 1}, {6, 2},  {0, 0}};
+                                            {146, 5}, {50, 1}, {38, 1}, {18, 1}, {6, 2},  {0, 0}};
     static constexpr PruneGroup B__grp[] = {{6, 4}, {26, 4}, {38, 3}, {86, 3}, {146, 6}, {38, 1}, {6, 2}, {0, 0}};
     static constexpr PruneGroup C__grp[] = {{6, 6},   {18, 2},  {26, 1},  {38, 2}, {50, 2}, {86, 1}, {110, 1},
-                                        {146, 1}, {170, 2}, {146, 2}, {86, 1}, {38, 1}, {18, 1}, {0, 0}};
+                                            {146, 1}, {170, 2}, {146, 2}, {86, 1}, {38, 1}, {18, 1}, {0, 0}};
     static constexpr PruneGroup N__grp[] = {{6, 6},   {18, 3},  {26, 1}, {38, 2}, {74, 2}, {110, 1},
-                                        {170, 2}, {146, 3}, {86, 1}, {50, 2}, {0, 0}};
+                                            {170, 2}, {146, 3}, {86, 1}, {50, 2}, {0, 0}};
     static constexpr PruneGroup O__grp[] = {{6, 5},   {18, 1}, {26, 2}, {38, 1}, {50, 4}, {86, 1},
-                                        {110, 5}, {86, 1}, {50, 1}, {38, 1}, {6, 1},  {0, 0}};
+                                            {110, 5}, {86, 1}, {50, 1}, {38, 1}, {6, 1},  {0, 0}};
     static constexpr PruneGroup F__grp[] = {{6, 4},   {38, 2}, {50, 4}, {74, 2}, {110, 2}, {146, 2},
-                                        {110, 2}, {86, 3}, {50, 1}, {6, 1},  {0, 0}};
+                                            {110, 2}, {86, 3}, {50, 1}, {6, 1},  {0, 0}};
     static constexpr PruneGroup Na_grp[] = {{6, 6}, {18, 2}, {26, 3}, {38, 1}, {50, 2}, {110, 8}, {74, 2}, {6, 2}, {0, 0}};
     static constexpr PruneGroup Mg_grp[] = {{6, 5},   {18, 2},  {26, 2}, {38, 2}, {50, 2}, {74, 1}, {110, 2},
-                                        {146, 4}, {110, 1}, {86, 1}, {38, 2}, {18, 1}, {6, 1},  {0, 0}};
+                                            {146, 4}, {110, 1}, {86, 1}, {38, 2}, {18, 1}, {6, 1},  {0, 0}};
     static constexpr PruneGroup Al_grp[] = {{6, 6},   {18, 2},  {26, 1}, {38, 2}, {50, 2}, {74, 1}, {86, 1}, {146, 2},
-                                        {170, 2}, {110, 2}, {86, 1}, {74, 1}, {26, 1}, {18, 1}, {6, 1},  {0, 0}};
+                                            {170, 2}, {110, 2}, {86, 1}, {74, 1}, {26, 1}, {18, 1}, {6, 1},  {0, 0}};
     static constexpr PruneGroup Si_grp[] = {{6, 5},   {18, 4},  {38, 4}, {50, 3}, {74, 1}, {110, 2},
-                                        {146, 1}, {170, 3}, {86, 1}, {50, 1}, {6, 1},  {0, 0}};
+                                            {146, 1}, {170, 3}, {86, 1}, {50, 1}, {6, 1},  {0, 0}};
     static constexpr PruneGroup P__grp[] = {{6, 5},   {18, 4},  {38, 4}, {50, 3}, {74, 1}, {110, 2},
-                                        {146, 1}, {170, 3}, {86, 1}, {50, 1}, {6, 1},  {0, 0}};
+                                            {146, 1}, {170, 3}, {86, 1}, {50, 1}, {6, 1},  {0, 0}};
     static constexpr PruneGroup S__grp[] = {{6, 4},   {18, 1},  {26, 8},  {38, 2}, {50, 1}, {74, 2}, {110, 1},
-                                        {170, 3}, {146, 1}, {110, 1}, {50, 1}, {6, 1},  {0, 0}};
+                                            {170, 3}, {146, 1}, {110, 1}, {50, 1}, {6, 1},  {0, 0}};
     static constexpr PruneGroup Cl_grp[] = {{6, 4},   {18, 7},  {26, 2},  {38, 2}, {50, 1}, {74, 1}, {110, 2},
-                                        {170, 3}, {146, 1}, {110, 1}, {86, 1}, {6, 1},  {0, 0}};
+                                            {170, 3}, {146, 1}, {110, 1}, {86, 1}, {6, 1},  {0, 0}};
 
     // clang-format off
     static constexpr PruneSpec SG0specs[18] = {
@@ -572,10 +572,8 @@ class StandardGridMgr {
     };
     // clang-format on
 
-    //
-    // The paper also doesn't provide any guidance on how to handle the elements after Argon.
-
     // These radii are taken from Table 1 of Gill, Johnson, and Pople.
+    // The paper also doesn't provide any guidance on how to handle the elements after Argon.
     // clang-format off
     static constexpr double SG1radii[] = {
         0,
@@ -1023,8 +1021,5 @@ class NuclearWeightMgr {
     double GetStratmannCutoff(int A) const;
     double computeNuclearWeight(MassPoint mp, int A, double stratmannCutoff) const;
 };
-
-
-
 }  // namespace psi
 #endif

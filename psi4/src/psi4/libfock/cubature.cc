@@ -2970,10 +2970,6 @@ OrientationMgr::OrientationMgr(std::shared_ptr<Molecule> mol) {
     rotation_ = Q;
 }
 
-}  // namespace psi
-
-namespace psi {
-
 RadialPruneMgr::PruneFunctionTable RadialPruneMgr::prunefunctions[] = {{"FLAT", flat},
                                                                        {"P_SLATER", p_slater},
                                                                        {"D_SLATER", d_slater},
