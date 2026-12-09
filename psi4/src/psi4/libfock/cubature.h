@@ -481,5 +481,125 @@ class BasisExtents {
     /// Maximum spatial extent over all atoms
     double maxR() const { return maxR_; }
 };
+
+// StandardGridMgr is used to build the SG-0 and SG-1 grids.
+class StandardGridMgr {
+   public:
+    struct PruneGroup {
+        short npts;
+        short nreps;
+    };
+    struct PruneSpec {
+        const PruneGroup *group;
+        short nrad;     // Number of points for the radial grid
+        short npts;     // Total number of points at all
+        double rparam;  // Oftentimes the Bragg-Slater radius of the atom
+    };
+
+    // See S. Chien and P. Gill,  J. Comput. Chem. 27 (2006) 730-739.
+    // This is Table 1 from that paper, with {0,0} terminators at the end of each row.
+    //
+    // We need an 18-point rule; this is not a Lebedev rule, but we
+    // borrow it from Abramowitz & Stegun, p. 894 (the 5th-degree rule).
+    static constexpr PruneGroup H__grp[] = {{6, 6},   {18, 3}, {26, 1}, {38, 1}, {74, 1}, {110, 1},
+                                            {146, 6}, {86, 1}, {50, 1}, {38, 1}, {18, 1}, {0, 0}};
+    static constexpr PruneGroup Li_grp[] = {{6, 6},   {18, 3}, {26, 1}, {38, 1}, {74, 1}, {110, 1},
+                                            {146, 6}, {86, 1}, {50, 1}, {38, 1}, {18, 1}, {0, 0}};
+    static constexpr PruneGroup Be_grp[] = {{6, 4},   {18, 2}, {26, 1}, {38, 2}, {74, 1}, {86, 1}, {110, 2},
+                                            {146, 5}, {50, 1}, {38, 1}, {18, 1}, {6, 2},  {0, 0}};
+    static constexpr PruneGroup B__grp[] = {{6, 4}, {26, 4}, {38, 3}, {86, 3}, {146, 6}, {38, 1}, {6, 2}, {0, 0}};
+    static constexpr PruneGroup C__grp[] = {{6, 6},   {18, 2},  {26, 1},  {38, 2}, {50, 2}, {86, 1}, {110, 1},
+                                            {146, 1}, {170, 2}, {146, 2}, {86, 1}, {38, 1}, {18, 1}, {0, 0}};
+    static constexpr PruneGroup N__grp[] = {{6, 6},   {18, 3},  {26, 1}, {38, 2}, {74, 2}, {110, 1},
+                                            {170, 2}, {146, 3}, {86, 1}, {50, 2}, {0, 0}};
+    static constexpr PruneGroup O__grp[] = {{6, 5},   {18, 1}, {26, 2}, {38, 1}, {50, 4}, {86, 1},
+                                            {110, 5}, {86, 1}, {50, 1}, {38, 1}, {6, 1},  {0, 0}};
+    static constexpr PruneGroup F__grp[] = {{6, 4},   {38, 2}, {50, 4}, {74, 2}, {110, 2}, {146, 2},
+                                            {110, 2}, {86, 3}, {50, 1}, {6, 1},  {0, 0}};
+    static constexpr PruneGroup Na_grp[] = {{6, 6}, {18, 2}, {26, 3}, {38, 1}, {50, 2}, {110, 8}, {74, 2}, {6, 2}, {0, 0}};
+    static constexpr PruneGroup Mg_grp[] = {{6, 5},   {18, 2},  {26, 2}, {38, 2}, {50, 2}, {74, 1}, {110, 2},
+                                            {146, 4}, {110, 1}, {86, 1}, {38, 2}, {18, 1}, {6, 1},  {0, 0}};
+    static constexpr PruneGroup Al_grp[] = {{6, 6},   {18, 2},  {26, 1}, {38, 2}, {50, 2}, {74, 1}, {86, 1}, {146, 2},
+                                            {170, 2}, {110, 2}, {86, 1}, {74, 1}, {26, 1}, {18, 1}, {6, 1},  {0, 0}};
+    static constexpr PruneGroup Si_grp[] = {{6, 5},   {18, 4},  {38, 4}, {50, 3}, {74, 1}, {110, 2},
+                                            {146, 1}, {170, 3}, {86, 1}, {50, 1}, {6, 1},  {0, 0}};
+    static constexpr PruneGroup P__grp[] = {{6, 5},   {18, 4},  {38, 4}, {50, 3}, {74, 1}, {110, 2},
+                                            {146, 1}, {170, 3}, {86, 1}, {50, 1}, {6, 1},  {0, 0}};
+    static constexpr PruneGroup S__grp[] = {{6, 4},   {18, 1},  {26, 8},  {38, 2}, {50, 1}, {74, 2}, {110, 1},
+                                            {170, 3}, {146, 1}, {110, 1}, {50, 1}, {6, 1},  {0, 0}};
+    static constexpr PruneGroup Cl_grp[] = {{6, 4},   {18, 7},  {26, 2},  {38, 2}, {50, 1}, {74, 1}, {110, 2},
+                                            {170, 3}, {146, 1}, {110, 1}, {86, 1}, {6, 1},  {0, 0}};
+
+    // clang-format off
+    static constexpr PruneSpec SG0specs[18] = {
+        {nullptr,  0,    0,    0},
+        {H__grp,  23, 1406, 1.30},
+        {nullptr,  0,    0,    0},
+        {Li_grp,  23, 1406, 1.95},
+        {Be_grp,  23, 1390, 2.20},
+        {B__grp,  23, 1426, 1.45},
+        {C__grp,  23, 1390, 1.20},
+        {N__grp,  23, 1414, 1.10},
+        {O__grp,  23, 1154, 1.10},
+        {F__grp,  23, 1494, 1.20},
+        {nullptr,  0,    0,    0},
+        {Na_grp,  26, 1328, 2.30},
+        {Mg_grp,  26, 1468, 2.20},  // Warning: The original paper has 1492 points instead of 1468...
+        {Al_grp,  26, 1496, 2.10},
+        {Si_grp,  26, 1496, 1.30},
+        {P__grp,  26, 1496, 1.30},
+        {S__grp,  26, 1456, 1.10},
+        {Cl_grp,  26, 1480, 1.45}};
+    // clang-format on
+    
+    // rows[Z] tells you on which row of the periodic table you can find element Z.
+    // clang-format off
+    static constexpr short rows[] = {
+        0,
+        1,                      1,
+        2, 2,    2, 2, 2, 2, 2, 2,
+        3, 3,    3, 3, 3, 3, 3, 3,
+    };
+    // clang-format on
+
+    // These radii are taken from Table 1 of Gill, Johnson, and Pople.
+    // clang-format off
+    static constexpr double SG1radii[] = {
+        0,
+        1.0000,                                                     0.5882,
+        3.0769, 2.0513,     1.5385, 1.2308, 1.0256, 0.8791, 0.7692, 0.6838,
+        4.0909, 3.1579,     2.5714, 2.1687, 1.8750, 1.6514, 1.4754, 1.3333};
+    // clang-format on
+
+    // These anglular point counts were selected for compatibility with Q-Chem.
+    static constexpr PruneGroup row1spec[] = {{6, 16}, {38, 5}, {86, 4}, {194, 9}, {86, 16}, {0, 0}};  // H and He
+    static constexpr PruneGroup row2spec[] = {{6, 14}, {38, 7}, {86, 3}, {194, 9}, {86, 17}, {0, 0}};  // Li to Ne
+    static constexpr PruneGroup row3spec[] = {{6, 12}, {38, 7}, {86, 5}, {194, 7}, {86, 19}, {0, 0}};  // Na to Ar
+    static constexpr PruneGroup row4spec[] = {{38, 12}, {194, 38}, {0, 0}};  // Everything after Argon
+
+    static constexpr PruneSpec SG1specs[] = {
+        {row1spec, 50, 3752, 0}, {row2spec, 50, 3816, 0}, {row3spec, 50, 3760, 0}, {row4spec, 50, 7828, 0}};
+
+   private:
+    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
+    static void Initialize_SG0();
+    static void Initialize_SG1();
+
+    static const MassPoint *SG0_grids_[18];
+    static int SG0_sizes_[18];
+
+    static const MassPoint *SG1_grids_[19];
+    static int SG1_sizes_[19];
+
+   public:
+    static void Initialize();
+    static void ReleaseMemory();
+    static int WhichGrid(const char *name);
+    static int GetSG0size(int Z);
+    static int GetSG1size(int Z);
+    static const MassPoint *GetSG0grid(int Z);
+    static const MassPoint *GetSG1grid(int Z);
+};
+
 }  // namespace psi
 #endif
