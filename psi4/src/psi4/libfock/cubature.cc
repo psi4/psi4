@@ -131,23 +131,6 @@ double GetBSRadius(unsigned Z) {
         return 3.30; // just a guess
 }
 
-// legacy BS radii
-// double GetBSRadius(unsigned Z) {
-//     // Not sure where these numbers come from...
-//     static const std::vector<double> BSRadii = {
-//         1.000,
-//         1.001,                                                                                                                 1.012,
-//         0.825, 1.408,                                                                       1.485, 1.452, 1.397, 1.342, 1.287, 1.243,
-//         1.144, 1.364,                                                                       1.639, 1.716, 1.705, 1.683, 1.639, 1.595,
-//         1.485, 1.474, 1.562, 1.562, 1.562, 1.562, 1.562, 1.562, 1.562, 1.562, 1.562, 1.562, 1.650, 1.727, 1.760, 1.771, 1.749, 1.727,
-//         1.628, 1.606, 1.639, 1.639, 1.639, 1.639, 1.639, 1.639, 1.639, 1.639, 1.639, 1.639, 1.672, 1.804, 1.881, 1.892, 1.892, 1.881,
-//     };
-//     if (Z < BSRadii.size())
-//         return BSRadii[Z];
-//     else
-//         return 1.881;
-// };
-
 const MassPoint *LebedevGridMgr::nonstandard18PointGrid_;
 LebedevGridMgr::GridData LebedevGridMgr::grids_[] = {
     {0, 1, mk1ptGrid, nullptr},
@@ -2488,8 +2471,6 @@ void StandardGridMgr::Initialize_SG1() {
     // QChem, we find that all the atoms on the same row of the periodic table have the same SG-1 grid.
     //
     // We aim for compatibility with QChem.
-    //
-    // The paper also doesn't provide any guidance on how to handle the elements after Argon.
 
 #ifdef USING_BrianQC
     if (brianEnableDFT) {
