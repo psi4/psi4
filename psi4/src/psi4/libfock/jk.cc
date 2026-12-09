@@ -142,8 +142,7 @@ std::shared_ptr<JK> JK::build_JK(std::shared_ptr<BasisSet> primary, std::shared_
 
     } else if (jk_type == "MEM_DF") {
         auto jk = std::make_shared<MemDFJK>(primary, auxiliary, options);
-        // TODO: re-enable after fixing all bugs
-        jk->set_wcombine(false);
+        jk->set_wcombine(true);
         _set_dfjk_options<MemDFJK>(jk, options);
         if (options["WCOMBINE"].has_changed()) { jk->set_wcombine(options.get_bool("WCOMBINE")); }
 
@@ -355,11 +354,18 @@ void JK::compute_D() {
 void JK::allocate_JK() {
     // Allocate J/K in the case that the algorithm uses USOs, so AO2USO will not allocate.
     bool same = true;
-    if (J_.size() != D_.size()) {
+    const size_t nJ = do_J_ ? D_.size() : 0;
+    const size_t nK = do_K_ ? D_.size() : 0;
+    const size_t nwK = do_wK_ ? D_.size() : 0;
+    if (J_.size() != nJ || K_.size() != nK || wK_.size() != nwK) {
         same = false;
     } else {
         for (size_t N = 0; N < D_.size(); N++) {
-            if (D_[N]->symmetry() != J_[N]->symmetry()) same = false;
+            if ((do_J_ && D_[N]->symmetry() != J_[N]->symmetry()) ||
+                (do_K_ && D_[N]->symmetry() != K_[N]->symmetry()) ||
+                (do_wK_ && D_[N]->symmetry() != wK_[N]->symmetry())) {
+                same = false;
+            }
         }
     }
 
@@ -401,7 +407,8 @@ void JK::USO2AO() {
         return;
     }
 
-    if (J_ao_.size() != D_.size()) {
+    if (D_ao_.size() != D_.size() || J_ao_.size() != (do_J_ ? D_.size() : 0) ||
+        K_ao_.size() != (do_K_ ? D_.size() : 0) || wK_ao_.size() != (do_wK_ ? D_.size() : 0)) {
         J_ao_.clear();
         K_ao_.clear();
         wK_ao_.clear();

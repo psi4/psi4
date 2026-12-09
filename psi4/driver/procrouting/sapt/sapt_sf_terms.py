@@ -96,7 +96,14 @@ def _sf_compute_JK(jk, Cleft, Cright, rotation=None):
         jk.C_right_add(Cr)
         num_compute += 1
 
-    jk.compute()
+    orig_do_wK = jk.get_do_wK()
+    if orig_do_wK:
+        jk.set_do_wK(False)
+    try:
+        jk.compute()
+    finally:
+        if orig_do_wK:
+            jk.set_do_wK(True)
 
     J_list = []
     K_list = []

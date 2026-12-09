@@ -159,14 +159,7 @@ class PSI_API DFHelper {
     ///
     /// Do we calculate omega exchange and regular hf exchange together?
     /// @param wcombine boolean: all exchange in one matrix
-    /// TODO: re-enable after all bugs are fixed.
-    // void set_wcombine(bool wcombine) {wcombine_ = wcombine;}
-    void set_wcombine(bool wcombine) {
-        if (wcombine) {
-            throw PSIEXCEPTION("JK: wcombine option is currently not available.");
-        }
-        wcombine_ = wcombine;
-    }
+    void set_wcombine(bool wcombine) { wcombine_ = wcombine; }
     bool get_wcombine() { return wcombine_; }
 
     ///
@@ -362,9 +355,9 @@ class PSI_API DFHelper {
     bool ordered_ = false;
     bool do_wK_ = false;
     bool wcombine_ = false;
-    double omega_;
-    double omega_alpha_;
-    double omega_beta_;
+    double omega_ = 0.0;
+    double omega_alpha_ = 1.0;
+    double omega_beta_ = 0.0;
     bool debug_ = false;
     // Can we early-exit prepare_sparsity?
     bool sparsity_prepared_ = false;
@@ -382,8 +375,8 @@ class PSI_API DFHelper {
     std::map<double, SharedMatrix> metrics_;
 
     // => in-core wK machinery <=
-    std::unique_ptr<double[]> wPpq_;  // if do_wK_ holds (A|w|mn)
-    std::unique_ptr<double[]> m1Ppq_;
+    // Holds J^{-1/2}(A|w|mn), or J^{-1/2}(alpha*(A|mn) + beta*(A|w|mn)) when wcombine_ is true.
+    std::unique_ptr<double[]> wPpq_;
 
     // => AO building machinery <=
     void prepare_AO();
@@ -396,11 +389,6 @@ class PSI_API DFHelper {
                                        std::vector<std::shared_ptr<TwoBodyAOInt>> eri);
     void compute_sparse_pQq_blocking_p_symm(const size_t start, const size_t stop, double* Mp,
                                             std::vector<std::shared_ptr<TwoBodyAOInt>> eri);
-    void compute_sparse_pQq_blocking_p_symm_abw(const size_t start, const size_t stop, double* just_Mp, double* param_Mp,
-                                        std::vector<std::shared_ptr<TwoBodyAOInt>> eri,
-                                        std::vector<std::shared_ptr<TwoBodyAOInt>> weri);
-
-
 
     void contract_metric_AO_core_symm(double* Qpq, double* Ppq, double* metp, size_t begin, size_t end);
     void grab_AO(const size_t start, const size_t stop, double* Mp);
@@ -408,8 +396,6 @@ class PSI_API DFHelper {
     // => wK AO building machinery <=
     void prepare_AO_wK_core();
     void prepare_AO_wK();
-
-    void copy_upper_lower_wAO_core_symm(double* Qpq, double* Ppq, size_t begin, size_t end);
 
     // first integral transforms
     void first_transform_pQq(size_t bsize, size_t bcount, size_t block_size, double* Mp, double* Tp, double* Bp,
@@ -567,28 +553,26 @@ class PSI_API DFHelper {
 
     // => JK <=
     void compute_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMatrix> Cright, std::vector<SharedMatrix> D,
-                    std::vector<SharedMatrix> J, std::vector<SharedMatrix> K, size_t max_nocc, bool do_J, bool do_K,
-                    bool do_wK, bool lr_symmetric);
+                    std::vector<SharedMatrix> J, std::vector<SharedMatrix> K, std::vector<SharedMatrix> wK,
+                    size_t max_nocc, bool do_J, bool do_K, bool do_wK, bool lr_symmetric);
     void compute_D(std::vector<SharedMatrix> D, std::vector<SharedMatrix> Cleft, std::vector<SharedMatrix> Cright);
     // Compute the J matrices (mn|rs) D_rs and store them into J, for an array of D.
     // @param D: vector of densities to be contracted against AO basis integrals.
     // @param J: vector of Coulomb integrals, one for each density
-    // @param M1p : Intermediate populated now for wK later.
+    // @param Mp : Half-metric-contracted 3-index integrals J^{-1/2}(Q|mn)
     // @param T1p : Temporary matrix
     // @param T2p : Temporary matrix
     void compute_J(const std::vector<SharedMatrix> D, std::vector<SharedMatrix> J, double* Mp, double* T1p, double* T2p,
                    std::vector<std::vector<double>>& D_buffers, size_t bcount, size_t block_size);
     void compute_J_symm(std::vector<SharedMatrix> D, std::vector<SharedMatrix> J, double* Mp, double* T1p, double* T2p,
                         std::vector<std::vector<double>>& D_buffers, size_t bcount, size_t block_size);
-    void compute_J_combined(std::vector<SharedMatrix> D, std::vector<SharedMatrix> J, double* Mp, double* T1p, double* T2p, std::vector<std::vector<double>>& D_buffers, size_t bcount, size_t block_size);
     void compute_K(std::vector<SharedMatrix> Cleft, std::vector<SharedMatrix> Cright, std::vector<SharedMatrix> K,
-                   double* Tp, double* Jtmp, double* Mp, size_t bcount, size_t block_size,
-                   std::vector<std::vector<double>>& C_buffers, bool lr_symmetric);
+                   std::vector<SharedMatrix> wK, double* T1p, double* T2p, double* Mp, double* wMp, size_t bcount,
+                   size_t block_size, std::vector<std::vector<double>>& C_buffers, bool do_K, bool do_wK,
+                   bool lr_symmetric);
     // returns tuple(largest AO buffer size, largest Q block size)
     std::tuple<size_t, size_t> Qshell_blocks_for_JK_build(std::vector<std::pair<size_t, size_t>>& b, size_t max_nocc,
-                                                          bool lr_symmetric);
-    void compute_wK(std::vector<SharedMatrix> Cleft, std::vector<SharedMatrix> Cright, std::vector<SharedMatrix> wK,
-                    size_t max_nocc, bool do_J, bool do_K, bool do_wK);
+                                                          bool single_Ktmp);
 
     // => misc <=
     // Utility function to fill double* with zero in parallel
