@@ -425,7 +425,17 @@ data:
         osx-arm64: "=*=*_newaccelerate"
         win-64: "=*=*_mkl"
       aux_build_names:
-        - blas-devel
+        linux-64:
+          - blas-devel
+        linux-aarch64:
+          - blas-devel
+          - "openblas=*=openmp*"
+        osx-64:
+          - blas-devel
+        osx-arm64:
+          - blas-devel
+        win-64:
+          - blas-devel
       aux_build_names_note:
         "openblas=*=openmp*": "For the case of linux-64 or linux-aarch64 and OpenBLAS, the openmp variant needs to be specified."
       cmake:
