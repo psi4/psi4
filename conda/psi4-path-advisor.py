@@ -44,12 +44,16 @@ def native_platform() -> str:
             return "linux-64"
         elif arch in ("aarch64", "arm64"):
             return "linux-aarch64"
+        else:
+            raise RuntimeError(f"unexpected D: {arch}")
     elif sys.platform == "darwin":
         if arch == "arm64":
             return "osx-arm64"
         elif arch == "x86_64":
             # note that an Apple Silicon processor running an Intel-compiled Python sorts here
             return "osx-64"
+        else:
+            raise RuntimeError(f"unexpected E: {arch}")
     elif sys.platform.startswith("win"):
         return "win-64"
 
@@ -130,6 +134,7 @@ if conda_prefix:  # None if base env not activated
 
 conda_list_pkgver = {item["name"]: item["version"] for item in conda_list_struct}
 conda_lapack_variant = None  # None if no c-f libblas in env
+conda_openblas_variant = None  # None if no c-f openblas in env
 for itm in conda_list_struct:
     if itm["name"] == "libblas":
         conda_lapack_variant = itm["build_string"].split("_")[-1]
@@ -698,7 +703,7 @@ if args.subparser_name in ["conda", "env"]:
         if primary == "libblas":
             if args.lapack:
                 if args.lapack in ["accelerate", "newaccelerate"] and not conda_platform.startswith("osx-"):
-                    raise RuntimeError("libblas accelerate only available for platforms osx-[64|arm64].")
+                    raise RuntimeError("libblas accelerate/newaccelerate only available for platforms osx-[64|arm64].")
                 if args.lapack in ["mkl", "blis"] and not conda_platform.endswith("-64"):
                     raise RuntimeError("libblas mkl and blis only available for platforms [linux|osx|win]-64.")
                 lapack_constraint = f"=*=*_{args.lapack}"
