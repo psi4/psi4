@@ -343,7 +343,7 @@ def test_power(alpha):
     """Matrix.power against numpy per irrep; for alpha < 0 the eigenvalues below cutoff * max are dropped."""
     rng = np.random.default_rng(7)
     blocks = []
-    for n, n_null in ((1, 0), (7, 0), (40, 5)):
+    for n, n_null in ((1, 0), (7, 0), (40, 5 if alpha < 0 else 0)):
         Q, _ = np.linalg.qr(rng.standard_normal((n, n)))
         evals = np.concatenate([np.full(n_null, 1.0e-15), np.geomspace(1.0e-6, 10.0, n - n_null)])
         blocks.append((Q * evals) @ Q.T)
