@@ -365,9 +365,8 @@ void DLPNOMP2::print_integral_sparsity() {
             riatom_to_lmos_ext_[atom].size() * riatom_to_paos_ext_[atom].size() * atom_to_ribf_[atom].size();
     }
 
-    // number of doubles * (2^3 bytes / double) * (1 GiB / 2^30 bytes)
-    double total_memory = total_integrals * pow(2.0, -27);
-    double actual_memory = actual_integrals * pow(2.0, -27);
+    double total_memory = total_integrals * DOUBLES_TO_GIB;
+    double actual_memory = actual_integrals * DOUBLES_TO_GIB;
     double screened_memory = total_memory - actual_memory;
 
     outfile->Printf("\n");
@@ -376,7 +375,7 @@ void DLPNOMP2::print_integral_sparsity() {
     outfile->Printf("    Coefficient sparsity in combined transforms: %6.2f %% \n", screened_total * 100.0 / triplets);
     outfile->Printf("\n");
     outfile->Printf("    Storing transformed LMO/PAO integrals in sparse format.\n");
-    outfile->Printf("    Required memory: %.3f GiB (%.2f %% reduction from dense format) \n", actual_memory,
+    outfile->Printf("    Required memory: %.3f [GiB] (%.2f %% reduction from dense format)\n", actual_memory,
                     screened_memory * 100.0 / total_memory);
 }
 
