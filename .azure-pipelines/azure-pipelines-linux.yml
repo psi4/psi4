@@ -217,6 +217,9 @@ jobs:
         --disable ${ADVISOR_DISABLE_ARGS} addons docs
       echo "\n<<<  env_p4env.yaml  >>>\n"
       cat env_p4env.yaml
+      conda config --remove-key channels || true
+      conda config --add channels conda-forge
+      sed -i '/^[[:space:]]*- nodefaults$/d' env_p4env.yaml
       # test some alternative packages
       if [[ "$(Agent.JobName)" == "Linux Builds icpx_conda" ]]; then
         sed -i "s;#- dpcpp;- dpcpp;g" env_p4env.yaml
