@@ -39,6 +39,7 @@
 #include "psi4/libpsi4util/exception.h"
 
 #include <map>
+#include <numbers>
 #include <vector>
 
 namespace psi {
@@ -710,19 +711,19 @@ class OrientationMgr {
         return out;
     }
 
+    static constexpr double NUM_ZERO = 1e-10;
+
 // Floating-point comparisons
-#define EPSILON 1e-10
-    static inline bool fequ(double a, double b) { return std::fabs(a - b) < EPSILON; }
+    static inline bool fequ(double a, double b) { return std::fabs(a - b) < NUM_ZERO; }
     static inline bool fless(double a, double b) {
-        return a < b + EPSILON;
+        return a < b + NUM_ZERO;
     }  // We are assured that fequ(a, b) implies !fless(a, b)
-    static inline bool fequ2(double a, double b) { return std::fabs(a - b) < EPSILON * EPSILON; }
+    static inline bool fequ2(double a, double b) { return std::fabs(a - b) < NUM_ZERO * NUM_ZERO; }
     static inline bool fvIsZero(LVector v) { return fequ(v.x, 0) && fequ(v.y, 0) && fequ(v.z, 0); }
     static inline bool fvequ(LVector v, LVector w) {
-        return std::fabs(v.x - w.x) < EPSILON && std::fabs(v.y - w.y) < EPSILON && std::fabs(v.z - w.z) < EPSILON;
+        return std::fabs(v.x - w.x) < NUM_ZERO && std::fabs(v.y - w.y) < NUM_ZERO && std::fabs(v.z - w.z) < NUM_ZERO;
     }
     static inline bool fperp(LVector v, LVector w) { return fequ(vdot(v, w), 0); }
-#undef EPSILON
 
     static inline LVector rotate_xy(LVector v, double theta) {
         double s = sin(theta), c = cos(theta);
@@ -867,16 +868,14 @@ class RadialGridMgr {
     }
 
 // See O. Treutler and R. Ahlrichs, J. Chem. Phys. 102 (1995) 346
-#define INVLN2 1.4426950408889634074  // = 1/log(2)
     static double ahlrichs_r(double x) {
         double alpha = 0.6;
-        return -INVLN2 * pow(1 + x, alpha) * log((1 - x) / 2);
+        return -std::numbers::log2e * pow(1 + x, alpha) * log((1 - x) / 2);
     }
     static double ahlrichs_dr(double x) {
         double alpha = 0.6;
-        return INVLN2 * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
+        return std::numbers::log2e * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
     }
-#undef INVLN2
 
     static void getTrapezoidalRoots(int n, double r[], double w[]);
     static void getChebychevRootsKind2(int n, double r[], double w[]);
@@ -923,7 +922,7 @@ class LebedevGridMgr {
     static int findNPointsByOrder_roundUp(int order);
 
     static void PrintHelp();
-    static const int MaxOrder = 131;
+    static constexpr int MaxOrder = 131;
 
    private:
     LebedevGridMgr();
@@ -987,8 +986,8 @@ class NuclearWeightMgr {
     //// These are the member variables
     enum NuclearSchemes scheme_;
     std::shared_ptr<Molecule> molecule_;
-    double **inv_dist_;
-    double **amatrix_;
+    Matrix inv_dist_;
+    Matrix amatrix_;
     ////
 
     inline double distToAtom(MassPoint mp, int A) const {
@@ -1014,7 +1013,6 @@ class NuclearWeightMgr {
     static const char *SchemeName(int which) { return nuclearschemenames[which]; }
 
     NuclearWeightMgr(std::shared_ptr<Molecule> mol, int scheme);
-    ~NuclearWeightMgr();
     double GetStratmannCutoff(int A) const;
     double computeNuclearWeight(MassPoint mp, int A, double stratmannCutoff) const;
 };
