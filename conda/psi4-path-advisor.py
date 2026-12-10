@@ -38,14 +38,22 @@ def native_platform() -> str:
 
     """
     import platform
+    arch = platform.machine()
     if sys.platform.startswith("linux"):
-        return "linux-64"
+        if arch == "x86_64":
+            return "linux-64"
+        elif arch in ("aarch64", "arm64"):
+            return "linux-aarch64"
+        else:
+            raise RuntimeError(f"unexpected D: {arch}")
     elif sys.platform == "darwin":
-        if platform.machine() == "arm64":
+        if arch == "arm64":
             return "osx-arm64"
-        elif platform.machine() == "x86_64":
+        elif arch == "x86_64":
             # note that an Apple Silicon processor running an Intel-compiled Python sorts here
             return "osx-64"
+        else:
+            raise RuntimeError(f"unexpected E: {arch}")
     elif sys.platform.startswith("win"):
         return "win-64"
 
@@ -126,6 +134,7 @@ if conda_prefix:  # None if base env not activated
 
 conda_list_pkgver = {item["name"]: item["version"] for item in conda_list_struct}
 conda_lapack_variant = None  # None if no c-f libblas in env
+conda_openblas_variant = None  # None if no c-f openblas in env
 for itm in conda_list_struct:
     if itm["name"] == "libblas":
         conda_lapack_variant = itm["build_string"].split("_")[-1]
@@ -196,10 +205,11 @@ lapack_default = "conda" if lapack_conda_native else "byo"
 lapack_choices = []
 lapack_help = []
 conda_lapack_platform = {
-    "linux-64":  ["mkl",               "openblas", "blis", "netlib"],
-    "osx-64":    ["mkl", "accelerate", "openblas", "blis", "netlib"],
-    "osx-arm64": [       "accelerate", "openblas",         "netlib"],
-    "win-64":    ["mkl",               "openblas", "blis", "netlib"],
+    "linux-64":      ["mkl",                                "openblas", "blis", "netlib"],
+    "linux-aarch64": [                                      "openblas",         "netlib"],
+    "osx-64":        ["mkl", "newaccelerate", "accelerate", "openblas", "blis", "netlib"],
+    "osx-arm64":     [       "newaccelerate", "accelerate", "openblas",         "netlib"],
+    "win-64":        ["mkl",                                "openblas", "blis", "netlib"],
 }
 
 lapack_help.append(f"""(default: {lapack_default})""")
@@ -331,6 +341,31 @@ GNU (conda):
     conda-provided gcc/g++ because package (cxx-compiler)
     not installed in current env.""")
 
+elif conda_platform_native == "linux-aarch64":
+    compiler_help.append(f"""(default: {compiler_default})""")
+
+    # byo
+    compiler_choices.append("byo")
+    compiler_help.append("""byo:
+    Omit compilers from cache to engage self-provided compilers.
+    CMake configuration may still use conda compilers if
+    present and not contravened.""")
+
+    # conda
+    if conda_native:
+        compiler_choices.append("conda")
+        compiler_choices.append("GNU")
+        compiler_help.append(f"""conda (GNU):
+GNU (conda):
+    Engage conda-provided (cxx-compiler) gcc/g++ compilers.""")
+    else:
+        compiler_choices.append(strike("conda"))
+        compiler_choices.append(strike("GNU"))
+        compiler_help.append(f"""{strike('conda (GNU)')}:
+{strike('GNU (conda)')}:
+    Can't engage conda-provided gcc/g++ compilers because
+    package (cxx-compiler) not installed in current env.""")
+
 elif conda_platform_native in ["osx-64", "osx-arm64"]:
     compiler_help.append(f"""(default: {compiler_default})""")
 
@@ -387,7 +422,7 @@ else:
 
 def compiler_type(arg):
     if arg.lower() == "conda":
-        return {"linux-64": "GNU", "osx-64": "Clang", "osx-arm64": "Clang", "win-64": "MSVC"}[conda_platform_native]
+        return {"linux-64": "GNU", "linux-aarch64": "GNU", "osx-64": "Clang", "osx-arm64": "Clang", "win-64": "MSVC"}[conda_platform_native]
     for itm in compiler_choices:
         if arg.lower() == itm.lower():
             return itm
@@ -496,10 +531,10 @@ parser_env = subparsers.add_parser("env",
     formatter_class=PreserveWhiteSpaceWrapRawTextHelpFormatter,
     help="Write conda environment file from codedeps file.")
 parser_env.add_argument("--lapack",
-    choices=["mkl", "openblas", "accelerate", "blis", "netlib"],
-    help=f"""(default: mkl if available else accelerate)
+    choices=["mkl", "openblas", "newaccelerate", "accelerate", "blis", "netlib"],
+    help=f"""(default: mkl if available else newaccelerate or openblas)
 Specify a blas/lapack version.
-'accelerate' only for osx-* platforms.
+'accelerate' and 'newaccelerate' only for osx-* platforms.
 'mkl' and 'blis' only for *-64 platforms.""")
 parser_env.add_argument("-n", "--name",
     default="p4dev",
@@ -521,7 +556,7 @@ parser_env.add_argument("--solver",
     choices=solver_choices,
     help="\n".join(solver_help))
 parser_env.add_argument("--platform",
-    choices=["linux-64", "osx-64", "osx-arm64", "win-64"],
+    choices=["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64"],
     default=conda_platform_native,
     help=f"""Conda platform/subdir for env file, if not the computed native
 (default: {conda_platform_native}).
@@ -644,6 +679,8 @@ if args.subparser_name in ["conda", "env"]:
 
         if conda_platform == "win-64" and conda.get("skip_win", False):
             continue
+        elif conda_platform == "linux-aarch64" and conda.get("skip_aarch64", False):
+            continue
 
         # start collecting
         aux_run = conda.get("aux_run_names", [])
@@ -665,13 +702,13 @@ if args.subparser_name in ["conda", "env"]:
 
         if primary == "libblas":
             if args.lapack:
-                if args.lapack == "accelerate" and not conda_platform.startswith("osx-"):
-                    raise RuntimeError("libblas accelerate only available for platforms osx-[64|arm64].")
+                if args.lapack in ["accelerate", "newaccelerate"] and not conda_platform.startswith("osx-"):
+                    raise RuntimeError("libblas accelerate/newaccelerate only available for platforms osx-[64|arm64].")
                 if args.lapack in ["mkl", "blis"] and not conda_platform.endswith("-64"):
                     raise RuntimeError("libblas mkl and blis only available for platforms [linux|osx|win]-64.")
-                lapack_constraint = f"=*=*{args.lapack}"
+                lapack_constraint = f"=*=*_{args.lapack}"
 
-                if args.lapack == "openblas" and conda_platform == "linux-64":
+                if args.lapack == "openblas" and conda_platform in ["linux-64", "linux-aarch64"]:
                     aux_bld.append("openblas=*=openmp*")
             else:
                 lapack_constraint = conda["constraint"][conda_platform]
@@ -850,6 +887,7 @@ elif args.subparser_name in ["cmake", "cache"]:
     }
     shlib_ext = {
         "linux-64": ".so",
+        "linux-aarch64": ".so",
         "osx-64": ".dylib",
         "osx-arm64": ".dylib",
         "win-64": ".dll",
@@ -892,7 +930,7 @@ elif args.subparser_name in ["cmake", "cache"]:
                 absent_merge.append(primary_banner)
                 continue
 
-        if primary == "libblas" and args.lapack == "openblas" and conda_platform == "linux-64":
+        if primary == "libblas" and args.lapack == "openblas" and conda_platform in ["linux-64", "linux-aarch64"]:
             if conda_openblas_variant != "openmp":
                 all_found = False
                 pkgstr.append(strike("openblas=*=openmp*", tilde=True))
@@ -1125,11 +1163,15 @@ PNAME=p4dev8  # some env that doesn't exist
 CONDA_SUBDIR=linux-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 mv env_p4dev.yaml {full_conda_envs}/linux-64-buildrun.yaml
 
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-aarch64 --lapack openblas --disable addons docs
+CONDA_SUBDIR=linux-aarch64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
+mv env_p4dev.yaml {full_conda_envs}/linux-aarch64-buildrun.yaml
+
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-64 --lapack mkl --disable addons docs
 CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 mv env_p4dev.yaml {full_conda_envs}/osx-64-buildrun.yaml
 
-{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack accelerate --disable addons docs
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack newaccelerate --disable addons docs
 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 mv env_p4dev.yaml {full_conda_envs}/osx-arm64-buildrun.yaml
 
@@ -1153,13 +1195,19 @@ conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p linux-64
 mv conda-linux-64.lock.yml {full_conda_envs}/linux-64-buildrun-addons-py{pyver}.lock.yaml
 mv env_p4dev.yaml          {full_conda_envs}/linux-64-buildrun-addons.yaml
 
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-aarch64 --lapack openblas --disable docs
+CONDA_SUBDIR=linux-aarch64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
+conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p linux-aarch64
+mv conda-linux-aarch64.lock.yml {full_conda_envs}/linux-aarch64-buildrun-addons-py{pyver}.lock.yaml
+mv env_p4dev.yaml          {full_conda_envs}/linux-aarch64-buildrun-addons.yaml
+
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-64 --lapack mkl --disable docs
 CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-64
 mv conda-osx-64.lock.yml {full_conda_envs}/osx-64-buildrun-addons-py{pyver}.lock.yaml
 mv env_p4dev.yaml        {full_conda_envs}/osx-64-buildrun-addons.yaml
 
-{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack accelerate --disable docs
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack newaccelerate --disable docs
 CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-arm64
 mv conda-osx-arm64.lock.yml {full_conda_envs}/osx-arm64-buildrun-addons-py{pyver}.lock.yaml
