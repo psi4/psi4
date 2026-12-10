@@ -584,13 +584,13 @@ class StandardGridMgr {
     static constexpr PruneSpec SG1specs[] = {
         {row1spec, 50, 3752, 0}, {row2spec, 50, 3816, 0}, {row3spec, 50, 3760, 0}, {row4spec, 50, 7828, 0}};
 
+   private:
     static const MassPoint *SG0_grids_[18];
     static int SG0_sizes_[18];
 
     static const MassPoint *SG1_grids_[19];
     static int SG1_sizes_[19];
 
-   private:
     static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
     static void Initialize_SG0();
     static void Initialize_SG1();
