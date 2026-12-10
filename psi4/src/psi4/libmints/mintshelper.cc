@@ -3936,56 +3936,16 @@ std::vector<SharedMatrix> MintsHelper::ao_3center_deriv1(int atom, const std::st
 }
 
 SharedMatrix MintsHelper::ao_metric_deriv1_contracted(const std::string &aux_name, SharedMatrix G) {
-    auto aux = get_basisset(aux_name);
-    const int naux = aux->nbf();
-    const int natom = basisset_->molecule()->natom();
+    const int naux = get_basisset(aux_name)->nbf();
     if (G->nirrep() != 1 || G->rowdim() != naux || G->coldim() != naux)
         throw PSIEXCEPTION("MintsHelper::ao_metric_deriv1_contracted: G must be naux x naux in the aux_name basis");
 
-    auto factory =
-        std::make_shared<IntegralFactory>(aux, BasisSet::zero_ao_basis_set(), aux, BasisSet::zero_ao_basis_set());
-    std::vector<std::shared_ptr<TwoBodyAOInt>> ints(nthread_);
-    ints[0] = std::shared_ptr<TwoBodyAOInt>(factory->eri(1));
-    for (int t = 1; t < nthread_; t++) ints[t] = std::shared_ptr<TwoBodyAOInt>(ints[0]->clone());
-    std::vector<SharedMatrix> grads;
-    for (int t = 0; t < nthread_; t++) grads.push_back(std::make_shared<Matrix>(natom, 3));
-    double **Gp = G->pointer();
-
-    // (P|Q) = (Q|P): each pair P > Q once, contracted with G_PQ + G_QP; pairs on one center add nothing
-#pragma omp parallel for schedule(dynamic) num_threads(nthread_)
-    for (int P = 0; P < aux->nshell(); P++) {
-        int rank = 0;
-#ifdef _OPENMP
-        rank = omp_get_thread_num();
-#endif
-        const auto &buffers = ints[rank]->buffers();
-        double **gp = grads[rank]->pointer();
-        const int Psize = aux->shell(P).nfunction();
-        const int Poff = aux->shell(P).function_index();
-        const int Pcenter = aux->shell(P).ncenter();
-        for (int Q = 0; Q < P; Q++) {
-            const int Qcenter = aux->shell(Q).ncenter();
-            if (Pcenter == Qcenter) continue;
-            const int Qsize = aux->shell(Q).nfunction();
-            const int Qoff = aux->shell(Q).function_index();
-            ints[rank]->compute_shell_deriv1(P, 0, Q, 0);
-            double s[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-            size_t delta = 0;
-            for (int p = 0; p < Psize; p++) {
-                for (int q = 0; q < Qsize; q++, delta++) {
-                    const double g = Gp[Poff + p][Qoff + q] + Gp[Qoff + q][Poff + p];
-                    for (int k = 0; k < 6; k++) s[k] += buffers[k][delta] * g;
-                }
-            }
-            for (int k = 0; k < 3; k++) {
-                gp[Pcenter][k] += s[k];
-                gp[Qcenter][k] += s[3 + k];
-            }
-        }
-    }
-
-    auto grad = std::make_shared<Matrix>("ao_metric_deriv1_contracted", natom, 3);
-    for (const auto &g : grads) grad->add(g);
+    // metric_grad returns -1/2 sum_PQ D_PQ (P|Q)^x for a symmetric D
+    std::map<std::string, SharedMatrix> D{{"G", G->clone()}};
+    D["G"]->add(G->transpose());
+    auto grad = metric_grad(D, aux_name)["G"];
+    grad->scale(-1.0);
+    grad->set_name("ao_metric_deriv1_contracted");
     return grad;
 }
 

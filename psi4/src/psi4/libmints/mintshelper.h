@@ -218,9 +218,9 @@ class PSI_API MintsHelper {
                                             SharedMatrix C4);
     std::vector<SharedMatrix> ao_metric_deriv1(int atom, const std::string& aux_name);
     std::vector<SharedMatrix> ao_3center_deriv1(int atom, const std::string& aux_name);
-    /// Gradient (natom x 3) of sum_{PQ} (P|Q) G_PQ, G (naux x naux) in the aux_name basis
+    /// sum_PQ G_PQ d(P|Q)/dx (natom x 3) for a fixed G (naux x naux) in the aux_name basis; no dG/dx
     SharedMatrix ao_metric_deriv1_contracted(const std::string& aux_name, SharedMatrix G);
-    /// Gradient (natom x 3) of sum_{P,mn} (P|mn) G_{P,mn}, G (naux x nbf*nbf) in the layout of ao_3center_deriv1
+    /// sum_{P,mn} G_{P,mn} d(P|mn)/dx (natom x 3) for a fixed G (naux x nbf*nbf as in ao_3center_deriv1); no dG/dx
     SharedMatrix ao_3center_deriv1_contracted(const std::string& aux_name, SharedMatrix G);
 
     /// AO ERF Integrals
