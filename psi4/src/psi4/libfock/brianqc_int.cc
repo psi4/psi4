@@ -238,10 +238,7 @@ void BrianQCBase::initialize_named_grids() {
 
     brian_standard_grids[0].resize(18);
     for (int Z = 0; Z < 18; Z++) {
-        if (StandardGridMgr::SG0specs[Z].rparam == 0) {
-            StandardGridMgr::SG0_grids_[Z] = nullptr;
-            StandardGridMgr::SG0_sizes_[Z] = 0;
-        } else {
+        if (StandardGridMgr::SG0specs[Z].rparam) {
             grid_from_prune_spec(StandardGridMgr::SG0specs[Z], "MULTIEXP", brian_standard_grids[0][Z]);
         }
     }
