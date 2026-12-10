@@ -421,6 +421,9 @@ data:
         # {libblas}_{Conda_platform}
         accelerate:
           LAPACK_LIBRARIES:    ${CONDA_PREFIX}/lib/libblas${SHLIB_EXT}
+        # newer conda-forge libblas builds for Accelerate carry the newaccelerate variant
+        newaccelerate:
+          LAPACK_LIBRARIES:    ${CONDA_PREFIX}/lib/libblas${SHLIB_EXT}
         mkl:
           LAPACK_LIBRARIES:    ${CONDA_PREFIX}/lib/libmkl_rt${SHLIB_EXT}
           LAPACK_INCLUDE_DIRS: ${CONDA_PREFIX}/include
