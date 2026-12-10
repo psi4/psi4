@@ -944,7 +944,7 @@ data:
     conda:
       channel: conda-forge
       name: libxc-c
-      constraint: null
+      constraint: "=7.1.2"
       cmake:
         Libxc_DIR:
           unix: ${CONDA_PREFIX}/lib/cmake/Libxc
