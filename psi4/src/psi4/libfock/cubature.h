@@ -39,6 +39,7 @@
 #include "psi4/libpsi4util/exception.h"
 
 #include <map>
+#include <numbers>
 #include <vector>
 
 namespace psi {
@@ -859,16 +860,14 @@ class RadialGridMgr {
     }
 
 // See O. Treutler and R. Ahlrichs, J. Chem. Phys. 102 (1995) 346
-#define INVLN2 1.4426950408889634074  // = 1/log(2)
     static double ahlrichs_r(double x) {
         double alpha = 0.6;
-        return -INVLN2 * pow(1 + x, alpha) * log((1 - x) / 2);
+        return -std::numbers::log2e * pow(1 + x, alpha) * log((1 - x) / 2);
     }
     static double ahlrichs_dr(double x) {
         double alpha = 0.6;
-        return INVLN2 * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
+        return std::numbers::log2e * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
     }
-#undef INVLN2
 
     static void getTrapezoidalRoots(int n, double r[], double w[]);
     static void getChebychevRootsKind2(int n, double r[], double w[]);
