@@ -417,6 +417,7 @@ symmetry c1
     psi4.set_options({"basis": "cc-pvdz", "df_basis_scf": "cc-pvdz-jkfit",
                       "scf_type": "df", "guess": "sad", "reference": "uhf",
                       "soscf": True, "second_order_orbital_optimizer_package": "otr",
+                      "orbital_optimizer_package": "internal",  # ooo+newaccelerate doesn't keeps_its_improvment
                       "e_convergence": 1.0e-10, "d_convergence": 1.0e-10, "maxiter": 13,
                       "otr_max_precision_reached_handling": "diis"})
 
