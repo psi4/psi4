@@ -119,7 +119,7 @@ class MolecularGrid {
     struct MolecularGridOptions {
         double bs_radius_alpha;
         double pruning_alpha;
-        short radscheme;  // Effectively an enumeration
+        std::string radscheme;  // Effectively an enumeration
         short prunefunction;
         short nucscheme;
         short namedGrid;  // -1 = None, 0 = SG-0, 1 = SG-1
@@ -598,7 +598,7 @@ class StandardGridMgr {
     static int SG1_sizes_[19];
 
    private:
-    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, int radscheme, MassPoint *grid_out);
+    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
     static void Initialize_SG0();
     static void Initialize_SG1();
 
@@ -890,23 +890,21 @@ class RadialGridMgr {
     static void GolombWelsch(int n, double a[], double b[], double q[]);
 
     struct SchemeTable {
-        const char *name;
         void (*getRoots)(int n, double r[], double w[]);
         double (*rFn)(double x);
         double (*drdxFn)(double x);
     };
-    static SchemeTable radialschemes[];
+    static std::map<std::string, SchemeTable> radialschemes;
 
    public:
-    static int WhichScheme(const char *schemename);
-    static const char *SchemeName(int which) { return radialschemes[which].name; }
-    static int MuraKnowlesHack(int scheme, int Z);
-    static void makeRadialGrid(int n, int whichScheme, double r[], double w[], double Rparam);
+    static std::string MuraKnowlesHack(const std::string &scheme, int Z);
+    static void validateScheme(const std::string &schemeName);
+    static void makeRadialGrid(int n, const std::string &schemeName, double r[], double w[], double Rparam);
+    static bool isOutermostFirst(int n, const double r[]);
 };
 
 double GetBSRadius(unsigned Z);
 
-// clang-format off
 // LebedevGridMgr is a static class---all the members are static.
 // These functions don't necessarily *belong* in a class, but
 // we put them there for philosophical encapsulation reasons.
@@ -981,7 +979,6 @@ class LebedevGridMgr {
     };
     static GridData grids_[];
 };
-// clang-format on
 
 class NuclearWeightMgr {
     enum NuclearSchemes { NAIVE, BECKE, TREUTLER, STRATMANN, SBECKE };  // Must match the nuclearschemenames array!

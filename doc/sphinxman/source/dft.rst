@@ -150,6 +150,12 @@ A generic local meta-GGA functional may then be written as,
     \tau_{\beta} (\vec r_1)
     \right) \ \mathrm{d} ^3 r_1
 
+Some meta-GGA functionals depend on the Laplacian of the density,
+:math:`\nabla^2 \rho_\sigma`, instead of or in addition to
+:math:`\tau_\sigma`. |PSIfour| does not compute the Laplacian, so
+requesting such a LibXC functional, for example ``MGGA_X_BR89``,
+``MGGA_X_TB09`` or the deorbitalized SCAN-L and r2SCAN-L, raises an error.
+
 The potential corresponding to this energy functional is,
 
 .. math:: V_{\mu\nu}^{\mathrm{xc},\alpha} =

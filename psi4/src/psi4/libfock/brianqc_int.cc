@@ -242,7 +242,7 @@ void BrianQCBase::initialize_named_grids() {
             StandardGridMgr::SG0_grids_[Z] = nullptr;
             StandardGridMgr::SG0_sizes_[Z] = 0;
         } else {
-            grid_from_prune_spec(StandardGridMgr::SG0specs[Z], RadialGridMgr::WhichScheme("MULTIEXP"), brian_standard_grids[0][Z]);
+            grid_from_prune_spec(StandardGridMgr::SG0specs[Z], "MULTIEXP", brian_standard_grids[0][Z]);
         }
     }
 
@@ -251,7 +251,7 @@ void BrianQCBase::initialize_named_grids() {
         int whichRow = StandardGridMgr::rows[Z];  // Which row of the periodic table are we looking at?
         auto spec = StandardGridMgr::SG1specs[whichRow - 1];
         spec.rparam = StandardGridMgr::SG1radii[Z];
-        grid_from_prune_spec(spec, RadialGridMgr::WhichScheme("EM"), brian_standard_grids[1][Z]);
+        grid_from_prune_spec(spec, "EM", brian_standard_grids[1][Z]);
     }
 }
 
@@ -705,7 +705,8 @@ void BrianQCBase::initialize() {
             {
                 std::map<std::string, std::string> opt_map;
                 opt_map["DFT_PRUNING_SCHEME"] = "FLAT";
-                
+                opt_map["DFT_GRID_NAME"] = options_.get_str("DFT_VV10_GRID_NAME");
+
                 std::map<std::string, int> opt_int_map;
                 opt_int_map["DFT_RADIAL_POINTS"] = options_.get_int("DFT_VV10_RADIAL_POINTS");
                 opt_int_map["DFT_SPHERICAL_POINTS"] = options_.get_int("DFT_VV10_SPHERICAL_POINTS");
