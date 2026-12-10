@@ -2507,41 +2507,36 @@ NuclearWeightMgr::NuclearWeightMgr(std::shared_ptr<Molecule> mol, int scheme) {
     int natom = mol->natom();
     scheme_ = (enum NuclearSchemes)scheme;
     molecule_ = mol;
-    inv_dist_ = block_matrix(natom, natom);
-    amatrix_ = block_matrix(natom, natom);
+    inv_dist_ = Matrix(natom, natom);
+    amatrix_ = Matrix(natom, natom);
 
     // inv_dist[A][B] = 1/(distance between atoms A and B)
     for (int A = 0; A < natom; A++) {
         for (int B = 0; B < A; B++) {
-            inv_dist_[A][B] = 1.0 / mol->xyz(A).distance(mol->xyz(B));  // Ewww...
-            inv_dist_[B][A] = inv_dist_[A][B];
+            inv_dist_.set(A, B, 1.0 / mol->xyz(A).distance(mol->xyz(B)));
+            inv_dist_.set(B, A, inv_dist_.get(A, B));
         }
-        inv_dist_[A][A] = NAN;  // For determinacy
+        inv_dist_.set(A, A, NAN);  // For determinacy
     }
 
     if (scheme == NAIVE || scheme == STRATMANN) {
-        for (int i = 0; i < natom; i++)
-            for (int j = 0; j < natom; j++) amatrix_[i][j] = 0;
+        amatrix_.zero();
     } else if (scheme == BECKE || scheme == TREUTLER || scheme == SBECKE) {
         for (int i = 0; i < natom; i++) {
             for (int j = 0; j < i; j++) {
                 double rad_ratio = GetBSRadius(mol->true_atomic_number(i)) / GetBSRadius(mol->true_atomic_number(j));
                 double chi = (scheme == BECKE || scheme == SBECKE) ? rad_ratio : sqrt(rad_ratio);
                 double a = getAfromChi(chi);
-                amatrix_[i][j] = a;
-                amatrix_[j][i] = -a;
+                amatrix_.set(i, j, a);
+                amatrix_.set(j, i, -a);
             }
-            amatrix_[i][i] = 0;  // For determinacy
         }
+	amatrix_.zero_diagonal();
     } else {
         throw PSIEXCEPTION("Unrecognized weighting scheme!");
     }
 }
 
-NuclearWeightMgr::~NuclearWeightMgr() {
-    free_block(inv_dist_);
-    free_block(amatrix_);
-}
 int NuclearWeightMgr::WhichScheme(const char *schemename) {
     for (size_t i = 0; i < sizeof(nuclearschemenames) / sizeof(nuclearschemenames[0]); i++)
         if (strcmp(nuclearschemenames[i], schemename) == 0) return i;
@@ -2595,8 +2590,8 @@ double NuclearWeightMgr::GetStratmannCutoff(int A) const {
     double maxAMatrixEntry = 0;
     int natom = molecule_->natom();
     for (int B = 0; B < natom; B++) {
-        if (B != A && inv_dist_[A][B] > maxInvDist) maxInvDist = inv_dist_[A][B];
-        if (B != A && amatrix_[A][B] > maxAMatrixEntry) maxAMatrixEntry = amatrix_[A][B];
+        if (B != A && inv_dist_.get(A, B) > maxInvDist) maxInvDist = inv_dist_.get(A, B);
+        if (B != A && amatrix_.get(A, B) > maxAMatrixEntry) maxAMatrixEntry = amatrix_.get(A, B);
     }
     // `distToNearestAtom' is the distance to the atom nearest A.
     double distToNearestAtom = 1 / maxInvDist;
@@ -2660,8 +2655,8 @@ double NuclearWeightMgr::computeNuclearWeight(MassPoint mp, int A, double stratm
         for (int j = 0; j < natom; j++) {
             if (i == j) continue;
             // if ( dist[j] >= (dist[i]+RCut) ) continue; // sugested cutoff
-            double mu = muFunction(dist[i], dist[j], inv_dist_[i][j]);
-            double nu = mu + amatrix_[i][j] * (1 - mu * mu);  // Adjust for ratios between atomic radii
+            double mu = muFunction(dist[i], dist[j], inv_dist_.get(i, j));
+            double nu = mu + amatrix_.get(i, j) * (1 - mu * mu);  // Adjust for ratios between atomic radii
             double s = stepFunction(nu);
             prod *= s;
             if (prod == 0) break;  // Under the Stratmann scheme, this should happen often enough to be worth the test.
