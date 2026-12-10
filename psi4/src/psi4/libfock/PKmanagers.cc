@@ -53,6 +53,16 @@ namespace psi {
 
 namespace pk {
 
+namespace {
+// zero_disk allocates one row of cols doubles; split n doubles into rows of at most 2^24 (128 MiB).
+// The fill may exceed n by fewer than rows doubles.
+void zero_disk_bounded(std::shared_ptr<AIOHandler> aio, size_t unit, const char *key, size_t n) {
+    const size_t max_cols = size_t(1) << 24;
+    const size_t rows = n > max_cols ? (n + max_cols - 1) / max_cols : 1;
+    aio->zero_disk(unit, key, rows, (n + rows - 1) / rows);
+}
+}  // namespace
+
 void ijklBasisIterator::first() {
     i_ = 0;
     j_ = 0;
@@ -843,10 +853,10 @@ void PKMgrReorder::prestripe_files() {
         size_t batch_size = batch_ind_max()[batch] - batch_ind_min()[batch];
         // We need to keep the labels around in a vector
         label_J_.push_back(PKWorker::get_label_J(batch));
-        AIO()->zero_disk(pk_file(), label_J_[batch], 1, batch_size);
+        zero_disk_bounded(AIO(), pk_file(), label_J_[batch].c_str(), batch_size);
         AIO()->synchronize();
         label_K_.push_back(PKWorker::get_label_K(batch));
-        AIO()->zero_disk(pk_file(), label_K_[batch], 1, batch_size);
+        zero_disk_bounded(AIO(), pk_file(), label_K_[batch].c_str(), batch_size);
     }
 }
 
@@ -858,7 +868,7 @@ void PKMgrReorder::prestripe_files_wK() {
         size_t batch_size = batch_ind_max()[batch] - batch_ind_min()[batch];
         // Keep the labels around in a vector
         label_wK_.push_back(PKWorker::get_label_wK(batch));
-        AIO()->zero_disk(pk_file(), label_wK_[batch], 1, batch_size);
+        zero_disk_bounded(AIO(), pk_file(), label_wK_[batch].c_str(), batch_size);
     }
 }
 
@@ -959,25 +969,13 @@ void PKMgrYoshimine::prestripe_files() {
     num_iwlbuf += batch_ind_min().size();
     size_t iwlsize_bytes = num_iwlbuf * iwl_int_size_;
     size_t iwlsize = iwlsize_bytes / sizeof(double) + 1;
-    // We need to check whether iwlsize bytes can actually fit
-    // in memory.
-    size_t safemem = memory() * 9 / 10;
-    size_t nrows = iwlsize / safemem;
-    size_t leftover = iwlsize % safemem;
-    safemem = std::min(iwlsize, safemem);
-    if (nrows > 0) {
-        AIO()->zero_disk(iwl_file_J_, IWL_KEY_BUF, nrows, safemem);
-    }
-    AIO()->zero_disk(iwl_file_J_, IWL_KEY_BUF, 1, leftover);
+    zero_disk_bounded(AIO(), iwl_file_J_, IWL_KEY_BUF, iwlsize);
 
     // And we do the same for the file containing K buckets
     // We need at most twice as much IWL buffers since integrals can be
     // pre-sorted in two different buckets for K
     psio()->open(iwl_file_K_, PSIO_OPEN_NEW);
-    if (nrows > 0) {
-        AIO()->zero_disk(iwl_file_K_, IWL_KEY_BUF, 2 * nrows, safemem);
-    }
-    AIO()->zero_disk(iwl_file_K_, IWL_KEY_BUF, 2, leftover);
+    zero_disk_bounded(AIO(), iwl_file_K_, IWL_KEY_BUF, 2 * iwlsize);
 }
 
 void PKMgrYoshimine::prestripe_files_wK() {
@@ -989,7 +987,7 @@ void PKMgrYoshimine::prestripe_files_wK() {
     num_iwlbuf += batch_ind_min().size();
     size_t iwlsize_bytes = num_iwlbuf * iwl_int_size_;
     size_t iwlsize = iwlsize_bytes / sizeof(double) + 1;
-    AIO()->zero_disk(iwl_file_wK_, IWL_KEY_BUF, 1, iwlsize);
+    zero_disk_bounded(AIO(), iwl_file_wK_, IWL_KEY_BUF, iwlsize);
 }
 
 void PKMgrYoshimine::allocate_buffers() {

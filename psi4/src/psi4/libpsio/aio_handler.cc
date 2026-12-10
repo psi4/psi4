@@ -41,6 +41,7 @@
 #include <memory>
 #include <algorithm>
 #include <functional>
+#include <vector>
 
 namespace psi {
 
@@ -407,15 +408,12 @@ void AIOHandler::call_aio() {
 
             lock.unlock();
 
-            double *buf = new double[col_length];
-            memset(static_cast<void *>(buf), '\0', col_length * sizeof(double));
+            std::vector<double> buf(col_length, 0.0);
 
             psio_address next_psio = PSIO_ZERO;
-            for (int i = 0; i < row_length; i++) {
-                psio_->write(unit, key, (char *)(buf), sizeof(double) * col_length, next_psio, &next_psio);
+            for (size_t i = 0; i < row_length; i++) {
+                psio_->write(unit, key, (char *)(buf.data()), sizeof(double) * col_length, next_psio, &next_psio);
             }
-
-            delete[] buf;
         } else if (jobtype == 8) {
             lock.lock();
 
