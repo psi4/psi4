@@ -145,7 +145,7 @@ std::shared_ptr<BasisSet> construct_basisset_from_pydict(const std::shared_ptr<M
     map_ssv basis_atom_ecpshell;
     std::map<std::string, std::map<std::string, int>> ecp_nelec_for_basis_atom;
     // basisname is uniform; fill map with key/value (gbs entry) pairs of elements from pybs['shell_map']
-    int totalncore = 0;
+    int total_necp_core = 0;
     if (pybs.contains("ecp_shell_map")) {
 #ifndef USING_ecpint
         throw PSIEXCEPTION("BasisSet contains ECP shells but libecpint addon not enabled. Re-compile with `-D ENABLE_ecpint=ON`.");
@@ -187,11 +187,11 @@ std::shared_ptr<BasisSet> construct_basisset_from_pydict(const std::shared_ptr<M
                     vec_shellinfo.push_back(ShellInfo(am, coefficients, exponents, ns));
                 }
             }
-            // count only ECPs actually attached, so totalncore agrees with addecpforatom (all-ghost labels add none)
+            // count only ECPs actually attached, so total_necp_core agrees with addecpforatom (all-ghost labels add none)
             if (addecpforatom) {
                 ecp_nelec_for_basis_atom[name][atomlabel] = ncore;
                 basis_atom_ecpshell[name][atomlabel] = vec_shellinfo;
-                totalncore += ncore;
+                total_necp_core += ncore;
             }
         }
     }
@@ -207,7 +207,7 @@ std::shared_ptr<BasisSet> construct_basisset_from_pydict(const std::shared_ptr<M
             if (mol->Z(atom) > 0) {
                 const std::string& basis = mol->basis_on_atom(atom);
                 const std::string& alabel = mol->label(atom);
-                if (totalncore) ncore = ecp_nelec_for_basis_atom[basis][alabel];
+                if (total_necp_core) ncore = ecp_nelec_for_basis_atom[basis][alabel];
                 int Z = mol->true_atomic_number(atom) - ncore;
                 mol->set_nuclear_charge(atom, Z);
                 basisset->set_n_ecp_core(alabel, ncore);
