@@ -31,6 +31,7 @@ import re
 import copy
 import math
 import collections
+import warnings
 
 import numpy as np
 
@@ -40,7 +41,7 @@ from .constants import constants
 from .vecutil import *
 from .exceptions import *
 from .libmintscoordentry import NumberValue, VariableValue, CartesianEntry, ZMatrixEntry
-from .libmintspointgrp import SymmOps, similar, SymmetryOperation, PointGroup
+from .libmintspointgrp import SymmOps, PointGroups, similar, SymmetryOperation, PointGroup
 
 
 LINEAR_A_TOL = 1.0E-2  # When sin(a) is below this, we consider the angle to be linear
@@ -2046,7 +2047,7 @@ class LibmintsMolecule():
 
         # Get the D2h point group from Jet and Ed's code: c1 ci c2 cs d2 c2v c2h d2h
         #   and ignore the user-specified subgroup in this case.
-        pg = self.find_highest_point_group(tol)
+        pg = self.find_highest_point_group(tol, warn=False)
         d2h_subgroup = pg.symbol()
         if verbose > 2:
             print("""  D2h_subgroup                     : %s""" % (self.point_group().symbol()))
@@ -2467,7 +2468,7 @@ class LibmintsMolecule():
         self.PYsymmetry_from_input = pgname.lower()
         self.set_point_group(self.find_point_group())
 
-    def find_highest_point_group(self, tol=DEFAULT_SYM_TOL):
+    def find_highest_point_group(self, tol=DEFAULT_SYM_TOL, warn=True):
         """Find the highest D2h point group from Jet and Ed's code: c1
         ci c2 cs d2 c2v c2h d2h. Ignore the user-specified subgroup in
         this case.
@@ -2519,6 +2520,22 @@ class LibmintsMolecule():
 
             if found:
                 pg_bits |= symm_bit[g]
+
+        # Operations are tested one by one, so near a more symmetric geometry the passing ones need not form a group
+        # (e.g. two mirror planes without their C2 axis): use the largest D2h subgroup made of passing operations.
+        for sub in ('D2h', 'D2', 'C2vX', 'C2vY', 'C2vZ', 'C2hX', 'C2hY', 'C2hZ', 'C2X', 'C2Y', 'C2Z', 'Ci',
+                    'CsX', 'CsY', 'CsZ', 'C1'):
+            sub_bits = PointGroups[sub]
+            if sub_bits & ~pg_bits:
+                continue
+            if sub_bits != pg_bits:
+                names = ['C2(z)', 'C2(y)', 'C2(x)', 'i', 'sigma(xy)', 'sigma(xz)', 'sigma(yz)']
+                found_ops = ' '.join(n for n, b in zip(names, symm_bit) if pg_bits & b)
+                if warn:
+                    warnings.warn(f"The symmetry operations found within {tol:.1e} ({found_ops}) do not form a group; "
+                                  f"using {PointGroup.bits_to_full_name(sub_bits)}.")
+                pg_bits = sub_bits
+            break
 
         return PointGroup(pg_bits)
 

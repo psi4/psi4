@@ -487,7 +487,7 @@ class PSI_API Molecule {
     /// Override symmetry from outside the molecule string
     void reset_point_group(const std::string& pgname);
     /// Find highest molecular point group
-    std::shared_ptr<PointGroup> find_highest_point_group(double tol = DEFAULT_SYM_TOL) const;
+    std::shared_ptr<PointGroup> find_highest_point_group(double tol = DEFAULT_SYM_TOL, bool warn = true) const;
     /// Determine symmetry reference frame. If noreorient is set, this is the rotation matrix
     /// applied to the geometry in update_geometry.
     std::shared_ptr<Matrix> symmetry_frame(double tol = DEFAULT_SYM_TOL);

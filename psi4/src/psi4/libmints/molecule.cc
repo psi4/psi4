@@ -1890,7 +1890,7 @@ found_sigma:
     return frame;
 }
 
-std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol) const {
+std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol, bool warn) const {
     unsigned char pg_bits = 0;
 
     typedef void (SymmetryOperation::*symm_func)();
@@ -1933,6 +1933,28 @@ std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol) const
         if (found) {
             pg_bits |= symm_bit[g];
         }
+    }
+
+    // Operations are tested one by one, so near a more symmetric geometry the passing ones need not form a group
+    // (e.g. two mirror planes without their C2 axis): use the largest D2h subgroup made of passing operations.
+    static constexpr unsigned char subgroups[] = {
+        PointGroups::D2h,  PointGroups::D2,   PointGroups::C2vX, PointGroups::C2vY, PointGroups::C2vZ, PointGroups::C2hX,
+        PointGroups::C2hY, PointGroups::C2hZ, PointGroups::C2X,  PointGroups::C2Y,  PointGroups::C2Z,  PointGroups::Ci,
+        PointGroups::CsX,  PointGroups::CsY,  PointGroups::CsZ,  PointGroups::C1};
+    for (unsigned char sub : subgroups) {
+        if ((sub & ~pg_bits) != 0) continue;
+        if (sub != pg_bits) {
+            const char* names[] = {"C2(z)", "C2(y)", "C2(x)", "i", "sigma(xy)", "sigma(xz)", "sigma(yz)"};
+            std::string found_ops;
+            for (int g = 0; g < 7; ++g) {
+                if (pg_bits & symm_bit[g]) found_ops += std::string(" ") + names[g];
+            }
+            if (warn)
+                outfile->Printf("  Warning: the symmetry operations found within %.1e (%s ) do not form a group; using %s.\n",
+                                tol, found_ops.c_str(), PointGroup::bits_to_full_name(sub));
+            pg_bits = sub;
+        }
+        break;
     }
 
     auto pg = std::make_shared<PointGroup>(pg_bits);
@@ -2486,7 +2508,7 @@ void Molecule::set_full_point_group(double zero_tol) {
 
     // Get the D2h point group from Jet and Ed's code: c1 ci c2 cs d2 c2v c2h d2h
     // and ignore the user-specified subgroup in this case.
-    std::shared_ptr<PointGroup> pg = find_highest_point_group(zero_tol);
+    std::shared_ptr<PointGroup> pg = find_highest_point_group(zero_tol, false);
     std::string d2h_subgroup = pg->symbol();
     // std::string d2h_subgroup = point_group()->symbol();
     // outfile->Printf("d2h_subgroup %s \n", d2h_subgroup.c_str());

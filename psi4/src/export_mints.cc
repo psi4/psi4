@@ -1014,7 +1014,8 @@ void export_mints(py::module& m) {
         .def("find_point_group", &Molecule::find_point_group, "tolerance"_a = DEFAULT_SYM_TOL,
              "Finds computational molecular point group, user can override this with the symmetry "
              "keyword")
-        .def("find_highest_point_group", &Molecule::find_highest_point_group, "tolerance"_a = DEFAULT_SYM_TOL,
+        .def("find_highest_point_group", [](const Molecule& mol, double tol) { return mol.find_highest_point_group(tol); },
+             "tolerance"_a = DEFAULT_SYM_TOL,
              "Finds highest possible computational molecular point group")
         .def("reset_point_group", &Molecule::reset_point_group, "Overrides symmetry from outside the molecule string")
         .def("set_point_group", &Molecule::set_point_group,
