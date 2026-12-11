@@ -92,11 +92,6 @@ class PSI_API Dimension {
     /// @brief Get a const reference to the std::vector storing the block numbers inside the Dimension object.
     const std::vector<size_t>& blocks() const { return blocks_; }
 
-    /// Checked conversion for legacy orbital tables indexed by int.
-    std::vector<int> int_blocks() const;
-    /// Checked block size for integer-only numerical interfaces.
-    int int_block(size_t h) const;
-
     /// @brief Copy the block data
     void copy(const std::vector<size_t>& blocks) { blocks_ = blocks; }
     void copy(const std::vector<int>& blocks) { *this = Dimension(blocks); }

@@ -50,10 +50,12 @@
 #include "psi4/libpsi4util/process.h"
 #include "psi4/liboptions/liboptions.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <iomanip>
+#include <limits>
 
 namespace psi {
 namespace detci {
@@ -885,8 +887,8 @@ void CIWavefunction::print_parameters() {
 **
 */
 void CIWavefunction::set_ras_parameters() {
-    int i, j, cnt;
-    int tot_expl_el, nras2alp, nras2bet, betsocc;
+    int i;
+    int tot_expl_el;
 
     /* If the user asked for FCI=true, then override the other keywords
        if necessary to ensure that it's really a FCI
@@ -916,55 +918,57 @@ void CIWavefunction::set_ras_parameters() {
         Parameters_->ex_lvl = CalcInfo_->num_alp_expl + CalcInfo_->num_bet_expl;
     }
 
-    for (i = 0, j = 0; i < CalcInfo_->nirreps; i++) j += CalcInfo_->ras_opi[0][i];
-    Parameters_->a_ras1_lvl = Parameters_->b_ras1_lvl = Parameters_->ras1_lvl = j - 1;
+    const size_t nras1 = CalcInfo_->ras_opi[0].sum();
+    const size_t nras2 = CalcInfo_->ras_opi[1].sum();
+    const size_t nras3 = CalcInfo_->ras_opi[2].sum();
+    const size_t max_level = std::numeric_limits<int>::max();
+    if (nras1 > max_level || nras2 > max_level - nras1 || nras3 > max_level - nras1 - nras2)
+        throw PSIEXCEPTION("DETCI: RAS orbital levels exceed INT_MAX.");
+    Parameters_->a_ras1_lvl = Parameters_->b_ras1_lvl = Parameters_->ras1_lvl = static_cast<int>(nras1) - 1;
+    Parameters_->ras3_lvl = static_cast<int>(nras1 + nras2);
+    Parameters_->ras4_lvl = static_cast<int>(nras1 + nras2 + nras3);
 
-    /* figure out how many electrons are in RAS II */
-    // RAS I can contain more orbitals than occupied orbitals of either spin.
-    // Keep the difference signed until counting the electrons left for RAS II.
-    /* alpha electrons */
-    for (i = 0, nras2alp = 0, betsocc = 0; i < CalcInfo_->nirreps; i++) {
-        const int socc = CalcInfo_->socc.int_block(i);
-        const int ras2 = CalcInfo_->ras_opi[1].int_block(i);
-        j = CalcInfo_->docc.int_block(i) - CalcInfo_->dropped_docc.int_block(i) - CalcInfo_->ras_opi[0].int_block(i);
+    const Dimension active_docc = CalcInfo_->docc - CalcInfo_->dropped_docc;
+    auto check_occupation = [&](int h, const char *spin, size_t occupied) {
+        const size_t ras1 = CalcInfo_->ras_opi[0][h];
+        const size_t ras2 = CalcInfo_->ras_opi[1][h];
+        const size_t outside_ras1 = occupied > ras1 ? occupied - ras1 : 0;
+        if (outside_ras1 > ras2) {
+            outfile->Printf("(set_ras_parms): detecting %zu %s electrons in RAS III for irrep %d.\n",
+                            outside_ras1 - ras2, spin, h);
+            outfile->Printf("Some parts of DETCI assume all elec in I and II\n");
+            throw PSIEXCEPTION("DETCI: electrons detected outside of active space.\n");
+        }
+    };
+
+    const size_t spab = CalcInfo_->spab;
+    size_t betsocc = 0;
+    for (int h = 0; h < CalcInfo_->nirreps; ++h) {
+        const size_t socc = CalcInfo_->socc[h];
+        size_t occupied = active_docc[h];
         if (Parameters_->opentype == PARM_OPENTYPE_HIGHSPIN) {
-            j += socc;
+            occupied += socc;
         } else if (Parameters_->opentype == PARM_OPENTYPE_SINGLET) {
-            if (betsocc + socc <= CalcInfo_->spab)
-                betsocc += socc;
-            else {
-                j += socc - (CalcInfo_->spab - betsocc);
-                betsocc = CalcInfo_->spab;
-            }
+            const size_t beta_socc = std::min(socc, spab - betsocc);
+            betsocc += beta_socc;
+            occupied += socc - beta_socc;
         }
-        if (j > 0) nras2alp += j;
-        if (j > ras2) {
-            outfile->Printf("(set_ras_parms): detecting %d alpha electrons ", j - ras2);
-            outfile->Printf("in RAS III for irrep %d.\n", i);
-            outfile->Printf("Some parts of DETCI assume all elec in I and II\n");
-            throw PSIEXCEPTION("DETCI: electrons detected outside of active space.\n");
-        }
+        check_occupation(h, "alpha", occupied);
     }
-    /* beta electrons */
-    for (i = 0, nras2bet = 0, betsocc = 0; i < CalcInfo_->nirreps; i++) {
-        const int socc = CalcInfo_->socc.int_block(i);
-        const int ras2 = CalcInfo_->ras_opi[1].int_block(i);
-        j = CalcInfo_->docc.int_block(i) - CalcInfo_->dropped_docc.int_block(i) - CalcInfo_->ras_opi[0].int_block(i);
-        if (Parameters_->opentype == PARM_OPENTYPE_SINGLET && socc) {
-            if (betsocc + socc <= CalcInfo_->spab)
-                j += socc;
-            else {
-                j += CalcInfo_->spab - betsocc;
-                betsocc = CalcInfo_->spab;
+
+    betsocc = 0;
+    for (int h = 0; h < CalcInfo_->nirreps; ++h) {
+        size_t occupied = active_docc[h];
+        if (Parameters_->opentype == PARM_OPENTYPE_SINGLET) {
+            const size_t socc = CalcInfo_->socc[h];
+            if (socc <= spab - betsocc) {
+                occupied += socc;
+            } else {
+                occupied += spab - betsocc;
+                betsocc = spab;
             }
         }
-        if (j > 0) nras2bet += j;
-        if (j > ras2) {
-            outfile->Printf("(set_ras_parms): detecting %d beta electrons ", j - ras2);
-            outfile->Printf("in RAS III for irrep %d.\n", i);
-            outfile->Printf("Some parts of DETCI assume all elec in I and II\n");
-            throw PSIEXCEPTION("DETCI: electrons detected outside of active space.\n");
-        }
+        check_occupation(h, "beta", occupied);
     }
 
     Parameters_->a_ras1_max = (CalcInfo_->num_alp_expl > Parameters_->a_ras1_lvl + 1) ? Parameters_->a_ras1_lvl + 1
@@ -976,12 +980,6 @@ void CIWavefunction::set_ras_parameters() {
                                                                                       : (CalcInfo_->num_bet_expl);
     // CDS 4/15
     // if (Parameters_->fzc) Parameters_->b_ras1_max += CalcInfo_->num_fzc_orbs;
-
-    for (i = 0, j = 0; i < CalcInfo_->nirreps; i++) j += CalcInfo_->ras_opi[1][i];
-    Parameters_->ras3_lvl = Parameters_->ras1_lvl + j + 1;
-
-    for (i = 0, j = 0; i < CalcInfo_->nirreps; i++) j += CalcInfo_->ras_opi[2][i];
-    Parameters_->ras4_lvl = Parameters_->ras3_lvl + j;
 
     /* check Parameters to make sure everything consistent */
 

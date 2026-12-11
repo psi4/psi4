@@ -56,15 +56,6 @@ size_t Dimension::sum() const {
     return total;
 }
 
-int Dimension::int_block(size_t h) const {
-    if (blocks_[h] > std::numeric_limits<int>::max()) throw PSIEXCEPTION("Dimension block exceeds INT_MAX.");
-    return static_cast<int>(blocks_[h]);
-}
-
-std::vector<int> Dimension::int_blocks() const {
-    if (sum() > std::numeric_limits<int>::max()) throw PSIEXCEPTION("Dimension exceeds the integer orbital limit.");
-    return {begin(), end()};
-}
 size_t Dimension::max() const { return blocks_.empty() ? 0 : *(std::max_element(blocks_.begin(), blocks_.end())); }
 
 void Dimension::zero() { std::fill(blocks_.begin(), blocks_.end(), 0); }

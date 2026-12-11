@@ -119,7 +119,9 @@ void MOInfo::read_info() {
         outfile->Printf(msg.c_str());
         throw PSIEXCEPTION(msg);
     }
-    mopi = ref_wfn.nmopi().int_blocks();
+    mopi = ref_wfn.nmopi();
+    if (nmo < 0 || mopi.sum() != static_cast<size_t>(nmo))
+        throw PSIEXCEPTION("MOInfo: inconsistent total number of molecular orbitals.");
     SharedMatrix matCa = ref_wfn.Ca();
     scf = block_matrix(get_nso(), nmo);
     size_t soOffset = 0;
@@ -258,15 +260,14 @@ void MOInfo::read_mo_spaces_check_irrepcnt() {
 /// written to the checkpoint file. Reassign the occupation vectors as appropriate. N.B. the SOCC and DOCC are handled
 /// by Input (ACS)
 void MOInfo::read_mo_spaces() {
-    focc.assign(nirreps, 0);
-    docc.assign(nirreps, 0);
-    actv.assign(nirreps, 0);
-    fvir.assign(nirreps, 0);
-    extr.assign(nirreps, 0);
-    occ.assign(nirreps, 0);
-    vir.assign(nirreps, 0);
-    all.assign(nirreps, 0);
-    actv_docc.assign(nirreps, 0);
+    focc.init(nirreps);
+    docc.init(nirreps);
+    actv.init(nirreps);
+    fvir.init(nirreps);
+    occ.init(nirreps);
+    vir.init(nirreps);
+    all.init(nirreps);
+    actv_docc.init(nirreps);
 
     // Map the symmetry of the input occupations, to account for displacements
     auto ps = options.get_str("PARENT_SYMMETRY");
@@ -274,27 +275,27 @@ void MOInfo::read_mo_spaces() {
         auto old_pg = std::make_shared<PointGroup>(ps);
         // This is one of a series of displacements;  check the dimension against the parent point group
         int nirreps_ref = old_pg->char_table().nirrep();
-        intvec focc_ref;
-        intvec docc_ref;
-        intvec actv_ref;
-        intvec fvir_ref;
+        Dimension focc_ref;
+        Dimension docc_ref;
+        Dimension actv_ref;
+        Dimension fvir_ref;
 
         // Read the dimensioning information for the subgroup from the wfn object
         read_mo_spaces_check_irrepcnt();
-        focc_ref = ref_wfn.frzcpi().int_blocks();
-        docc_ref = ref_wfn.doccpi().int_blocks();
-        actv_ref = ref_wfn.soccpi().int_blocks();
-        for (int h = 0; h < nirreps; h++) docc_ref[h] -= focc_ref[h];
-        nfocc = std::accumulate(focc_ref.begin(), focc_ref.end(), 0);
-        ndocc = std::accumulate(docc_ref.begin(), docc_ref.end(), 0);
-        nactv = std::accumulate(actv_ref.begin(), actv_ref.end(), 0);
+        focc_ref = ref_wfn.frzcpi();
+        docc_ref = ref_wfn.doccpi();
+        actv_ref = ref_wfn.soccpi();
+        docc_ref -= focc_ref;
+        nfocc = focc_ref.sum();
+        ndocc = docc_ref.sum();
+        nactv = actv_ref.sum();
 
         // Now resize the arrays to be able to accommodate the input arrays,
         // which have the number of dimensions of the parent point group
-        focc_ref.assign(nirreps_ref, 0);
-        docc_ref.assign(nirreps_ref, 0);
-        actv_ref.assign(nirreps_ref, 0);
-        fvir_ref.assign(nirreps_ref, 0);
+        focc_ref.init(nirreps_ref);
+        docc_ref.init(nirreps_ref);
+        actv_ref.init(nirreps_ref);
+        fvir_ref.init(nirreps_ref);
 
         read_mo_space(nirreps_ref, nfocc, focc_ref, "FROZEN_DOCC");
         read_mo_space(nirreps_ref, ndocc, docc_ref, "RESTRICTED_DOCC");
@@ -323,15 +324,15 @@ void MOInfo::read_mo_spaces() {
         outfile->Printf("\n  For a single-point only");
 
         read_mo_spaces_check_irrepcnt();
-        focc = ref_wfn.frzcpi().int_blocks();
-        docc = ref_wfn.doccpi().int_blocks();
-        actv = ref_wfn.soccpi().int_blocks();
+        focc = ref_wfn.frzcpi();
+        docc = ref_wfn.doccpi();
+        actv = ref_wfn.soccpi();
 
-        for (int h = 0; h < nirreps; h++) docc[h] -= focc[h];
+        docc -= focc;
 
-        nfocc = std::accumulate(focc.begin(), focc.end(), 0);
-        ndocc = std::accumulate(docc.begin(), docc.end(), 0);
-        nactv = std::accumulate(actv.begin(), actv.end(), 0);
+        nfocc = focc.sum();
+        ndocc = docc.sum();
+        nactv = actv.sum();
 
         read_mo_space(nirreps, nfocc, focc, "FROZEN_DOCC");
         read_mo_space(nirreps, ndocc, docc, "RESTRICTED_DOCC");
@@ -345,9 +346,9 @@ void MOInfo::read_mo_spaces() {
     }
 
     // Compute the number of external orbitals per irrep
+    extr = mopi - focc - docc - actv - fvir;
     nextr = 0;
     for (int h = 0; h < nirreps; ++h) {
-        extr[h] = mopi[h] - focc[h] - docc[h] - actv[h] - fvir[h];
         occ[h] = docc[h] + actv[h];
         vir[h] = actv[h] + extr[h];
         all[h] = mopi[h] - focc[h] - fvir[h];

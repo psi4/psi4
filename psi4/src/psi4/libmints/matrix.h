@@ -210,6 +210,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @param cols Singular value. All blocks have same number of columns.
      */
     Matrix(int nirrep, const int* rowspi, int cols);
+    Matrix(int nirrep, const Dimension& rowspi, int cols);
 
     /**
      * Constructor, sets up the matrix

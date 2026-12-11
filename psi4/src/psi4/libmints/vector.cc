@@ -33,6 +33,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
+#include <limits>
 
 #include "psi4/libpsio/psio.hpp"
 
@@ -47,7 +48,9 @@ void Vector::gemv(bool transa, double alpha, const Matrix& A, const Vector& X, d
 
     for (int h = 0; h < A.nirrep(); ++h) {
         const int k = h ^ A.symmetry();
-        const int m = A.rowspi().int_block(h), n = A.colspi().int_block(k);
+        if (A.rowspi()[h] > std::numeric_limits<int>::max() || A.colspi()[k] > std::numeric_limits<int>::max())
+            throw PSIEXCEPTION("Vector::gemv: matrix dimension exceeds INT_MAX.");
+        const int m = static_cast<int>(A.rowspi()[h]), n = static_cast<int>(A.colspi()[k]);
         const int x = transa ? h : k, y = transa ? k : h;
         if (X.dim(x) < (transa ? m : n) || dim(y) < (transa ? n : m))
             throw PSIEXCEPTION("Vector::gemv: vector block is too small for the matrix block.");

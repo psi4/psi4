@@ -84,8 +84,8 @@ void MOInfoSCF::read_mo_spaces() {
        SOCC and DOCC are handled by Input (ACS)
     *****************************************************/
 
-    docc.resize(nirreps, 0);
-    actv.resize(nirreps, 0);
+    docc.init(nirreps);
+    actv.init(nirreps);
 
     // Map the symmetry of the input occupations, to account for displacements
     auto ps = options.get_str("PARENT_SYMMETRY");
@@ -94,8 +94,8 @@ void MOInfoSCF::read_mo_spaces() {
         // This is one of a series of displacements;  check the dimension against the parent point group
         int nirreps_ref = old_pg->char_table().nirrep();
 
-        intvec docc_ref(nirreps_ref);
-        intvec actv_ref(nirreps_ref);
+        Dimension docc_ref(nirreps_ref);
+        Dimension actv_ref(nirreps_ref);
 
         read_mo_space(nirreps_ref, ndocc, docc_ref, "DOCC");
         read_mo_space(nirreps_ref, nactv, actv_ref, "SOCC");
@@ -109,8 +109,8 @@ void MOInfoSCF::read_mo_spaces() {
         for (int h = 0; h < nirreps_ref; ++h) {
             int target = corrtab.gamma(h, 0);
 
-            docc.at(target) += docc_ref.at(h);
-            actv.at(target) += actv_ref.at(h);
+            docc[target] += docc_ref[h];
+            actv[target] += actv_ref[h];
         }
     } else {
         // For a single-point only
