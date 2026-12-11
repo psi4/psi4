@@ -331,7 +331,7 @@ double RHF::compute_E() {
     }
 #endif
 
-    if (functional_->is_x_hybrid()) {
+    if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
         exchange_E -= alpha * Da_->vector_dot(K_);
     }
     if (functional_->is_x_lrc()) {
@@ -530,17 +530,19 @@ std::vector<SharedMatrix> RHF::twoel_Hx_full(std::vector<SharedMatrix> x_vec, bo
             J[i]->zero();
         }
     }
+    const bool wcombine = functional_->is_x_lrc() && jk_->get_wcombine();
     if (combine) {
         // Cocc_ni (4 * J[D]_nm - K[D]_nm - K[D]_mn) C_vir_ma
         for (size_t i = 0; i < x_vec.size(); i++) {
             J[i]->scale(4.0);
-            if (functional_->is_x_hybrid()) {
+            if (functional_->is_x_hybrid() && !wcombine) {
                 J[i]->axpy(-alpha, K[i]);
                 J[i]->axpy(-alpha, K[i]->transpose());
             }
             if (functional_->is_x_lrc()) {
-                J[i]->axpy(-beta, wK[i]);
-                J[i]->axpy(-beta, wK[i]->transpose());
+                const double wscale = wcombine ? -1.0 : -beta;
+                J[i]->axpy(wscale, wK[i]);
+                J[i]->axpy(wscale, wK[i]->transpose());
             }
             if (functional_->needs_xc()) {
                 J[i]->axpy(4.0, Vx[i]);
@@ -551,11 +553,6 @@ std::vector<SharedMatrix> RHF::twoel_Hx_full(std::vector<SharedMatrix> x_vec, bo
             ret.push_back(J[i]);
         }
     } else {
-        if (jk_->get_wcombine()) {
-            throw PSIEXCEPTION(
-                "RHF::twoel_Hx user asked for wcombine but combine==false in SCF::twoel_Hx. Please set wcombine false "
-                "in your input.");
-        }
         for (size_t i = 0; i < x_vec.size(); i++) {
             // always have a J-like piece (optionally include Xc)
             if (functional_->needs_xc()) {
@@ -565,19 +562,19 @@ std::vector<SharedMatrix> RHF::twoel_Hx_full(std::vector<SharedMatrix> x_vec, bo
                 J[i]->add(V_ext_pert[i]);
             }
             ret.push_back(J[i]);
-            // may have K^HF
-            if (functional_->is_x_hybrid()) {
+            if (wcombine) {
+                // wK[i] already holds alpha * K[i] + beta * wK_raw[i]
+                ret.push_back(wK[i]);
+            } else if (functional_->is_x_hybrid()) {
                 K[i]->scale(alpha);
-                // may have K^HF + wK
                 if (functional_->is_x_lrc()) {
                     K[i]->axpy(beta, wK[i]);
                 }
                 ret.push_back(K[i]);
-                // could also have just wK
             } else if (functional_->is_x_lrc()) {
                 wK[i]->scale(beta);
                 ret.push_back(wK[i]);
-            }  // also may have not k-like piece
+            }
         }
     }
 

@@ -46,6 +46,8 @@ Both density functional theory and Hartree--Fock theory are controlled
 through the SCF module, and the :ref:`SCF Introduction <sec:scfintro>`
 section is also relevant here.
 
+.. note:: Starting version 1.12, the |scf__wcombine| option is re-enabled by default for ``MEM_DF`` (the default in-core ``SCF_TYPE=DF`` algorithm).
+
 .. note:: Starting version 1.5, the |scf__wcombine| option is temporarily disabled.
 
 .. note:: Starting version 1.4 (tag v1.4a1 in the development repository), |PSIfour| uses an updated and extended (to 104 elements) set
