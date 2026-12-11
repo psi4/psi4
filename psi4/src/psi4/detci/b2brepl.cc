@@ -306,7 +306,7 @@ void b2bgen2(unsigned char **occs, int *Jcnt, int **Jij, int **Joij, int **Jridx
     int cnt, ridx, norb;
     signed char sgn;
     int hole, part, abshole, hops, iused;
-    int **ras_orbs, *ras_opi, *ras_occs_excite, *ras_occs_virt;
+    int **ras_orbs, *ras_occs_excite, *ras_occs_virt;
 
     norb = Cinfo->num_ci_orbs;
 
@@ -335,7 +335,6 @@ void b2bgen2(unsigned char **occs, int *Jcnt, int **Jij, int **Joij, int **Jridx
         ecnt[3] = r4cnt;
         ras_occs_excite = ras_occs[down];
         ras_occs_virt = ras_occs[up];
-        ras_opi = Cinfo->ras_opi[up];
         ras_orbs = Cinfo->ras_orbs[up];
 
         for (hole = 0; hole < ecnt[down]; hole++) {

@@ -56,6 +56,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <algorithm>
 #include <cctype>
 #include <sstream>
@@ -69,6 +70,12 @@ namespace psi {
 extern int str_to_int(const std::string &s);
 
 extern double str_to_double(const std::string &s);
+
+// Legacy matrix kernels take int dimensions and strides.
+static int matrix_kernel_int(size_t extent) {
+    if (extent > std::numeric_limits<int>::max()) throw PSIEXCEPTION("Matrix dimension exceeds INT_MAX.");
+    return static_cast<int>(extent);
+}
 
 Matrix::Matrix() {
     matrix_ = nullptr;
@@ -141,7 +148,7 @@ Matrix::Matrix(const std::string &name, int l_nirreps, const int *l_rowspi, cons
     alloc();
 }
 
-Matrix::Matrix(const std::string &name, int rows, int cols) : rowspi_(1), colspi_(1), name_(name) {
+Matrix::Matrix(const std::string &name, size_t rows, size_t cols) : rowspi_(1), colspi_(1), name_(name) {
     matrix_ = nullptr;
     nirrep_ = 1;
     symmetry_ = 0;
@@ -150,7 +157,7 @@ Matrix::Matrix(const std::string &name, int rows, int cols) : rowspi_(1), colspi
     alloc();
 }
 
-Matrix::Matrix(int rows, int cols) : rowspi_(1), colspi_(1) {
+Matrix::Matrix(size_t rows, size_t cols) : rowspi_(1), colspi_(1) {
     matrix_ = nullptr;
     nirrep_ = 1;
     symmetry_ = 0;
@@ -170,14 +177,22 @@ Matrix::Matrix(int nirrep, int rows, const int *colspi) : rowspi_(nirrep), colsp
     alloc();
 }
 
-Matrix::Matrix(int nirrep, const int *rowspi, int cols) : rowspi_(nirrep), colspi_(nirrep) {
-    matrix_ = nullptr;
-    symmetry_ = 0;
-    nirrep_ = nirrep;
-    for (int i = 0; i < nirrep_; ++i) {
-        rowspi_[i] = rowspi[i];
-        colspi_[i] = cols;
+static Dimension matrix_rows(int nirrep, const int *rows) {
+    Dimension result(nirrep);
+    for (int h = 0; h < nirrep; ++h) {
+        if (rows[h] < 0) throw PSIEXCEPTION("Negative Matrix row dimension.");
+        result[h] = rows[h];
     }
+    return result;
+}
+
+Matrix::Matrix(int nirrep, const int *rowspi, int cols) : Matrix(nirrep, matrix_rows(nirrep, rowspi), cols) {}
+
+Matrix::Matrix(int nirrep, const Dimension &rowspi, int cols)
+    : matrix_(nullptr), nirrep_(nirrep), rowspi_(rowspi), colspi_(rowspi.n()), symmetry_(0) {
+    if (nirrep != rowspi.n()) throw PSIEXCEPTION("Matrix irrep count does not match dimensions.");
+    if (cols < 0) throw PSIEXCEPTION("Negative Matrix column dimension.");
+    colspi_.fill(cols);
     alloc();
 }
 
@@ -208,29 +223,21 @@ Matrix::Matrix(const std::string &name, const Dimension &rows, const Dimension &
     alloc();
 }
 
-Matrix::Matrix(const Dimension &rows, const Dimension &cols, int symmetry) {
-    matrix_ = nullptr;
-    symmetry_ = symmetry;
+Matrix::Matrix(const Dimension &rows, const Dimension &cols, int symmetry) : Matrix("", rows, cols, symmetry) {}
 
-    // This will happen in PetiteList::aotoso()
-    if (rows.n() == 1) {
-        nirrep_ = cols.n();
-        rowspi_ = Dimension(nirrep_);
-        colspi_ = Dimension(nirrep_);
-        for (int i = 0; i < nirrep_; ++i) {
-            rowspi_[i] = rows[0];
-            colspi_[i] = cols[i];
-        }
-    } else {
-        nirrep_ = rows.n();
-        rowspi_ = Dimension(nirrep_);
-        colspi_ = Dimension(nirrep_);
-        for (int i = 0; i < nirrep_; ++i) {
-            rowspi_[i] = rows[i];
-            colspi_[i] = cols[i];
-        }
+Matrix::Matrix(const std::string &name, int nirrep, const Dimension &rows, const Dimension &cols, int symmetry)
+    : Matrix(name, symmetry) {
+    if (nirrep != rows.n() || nirrep != cols.n()) throw PSIEXCEPTION("Matrix irrep count does not match dimensions.");
+    init(rows, cols, name, symmetry);
+}
+
+Matrix::Matrix(const std::string &name, int nirrep, const Dimension &rows, const int *cols, int symmetry)
+    : matrix_(nullptr), nirrep_(nirrep), rowspi_(rows), colspi_(rows.n()), name_(name), symmetry_(symmetry) {
+    if (nirrep != rows.n()) throw PSIEXCEPTION("Matrix irrep count does not match dimensions.");
+    for (int h = 0; h < nirrep; ++h) {
+        if (cols[h] < 0) throw PSIEXCEPTION("Negative Matrix column dimension.");
+        colspi_[h] = cols[h];
     }
-
     alloc();
 }
 
@@ -432,20 +439,14 @@ void Matrix::alloc() {
         return;
     }
 
-    matrix_ = (double ***)malloc(sizeof(double ***) * nirrep_);
-    for (int h = 0; h < nirrep_; ++h) {
-        if (rowspi_[h] != 0 && colspi_[h ^ symmetry_] != 0)
+    matrix_ = (double ***)calloc(nirrep_, sizeof(*matrix_));
+    if (!matrix_) throw std::bad_alloc();
+    try {
+        for (int h = 0; h < nirrep_; ++h)
             matrix_[h] = linalg::detail::matrix(rowspi_[h], colspi_[h ^ symmetry_]);
-        else {
-            // Force rowspi_[h] and colspi_[h^symmetry] to hard 0
-            // This solves an issue where a row can have 0 dim but a col does not (or the other way).
-
-            // This was commented out to resolve issues that people were
-            // dependent on one or both containing valid dimensions and
-            // not a hard zero.
-            // rowspi_[h] = colspi_[h^symmetry_] = 0;
-            matrix_[h] = nullptr;
-        }
+    } catch (...) {
+        release();
+        throw;
     }
 }
 
@@ -478,8 +479,9 @@ void Matrix::set(double val) {
 }
 
 void Matrix::set(const double *const tri) {
-    int h, i, j, ii, jj;
-    int row_offset;
+    int h;
+    size_t i, j, ii, jj;
+    size_t row_offset;
 
     row_offset = 0;
     for (h = 0; h < nirrep_; ++h) {
@@ -492,7 +494,7 @@ void Matrix::set(const double *const tri) {
                     matrix_[h][i][j] = matrix_[h][j][i] = tri[ii * (ii + 1) / 2 + jj];
                 }
             } else {
-                int col_offset = 0;
+                size_t col_offset = 0;
                 for (int g = 0; g < (h ^ symmetry_); ++g) col_offset += colspi_[g];
 
                 for (j = 0; j < colspi_[h ^ symmetry_]; ++j) {
@@ -515,13 +517,13 @@ void Matrix::set(const double *const *const sq) {
         throw PSIEXCEPTION("Matrix::set: Set call with a nullptr double** matrix");
     }
 
-    int row_offset = 0;
-    int col_offset = 0;
+    size_t row_offset = 0;
+    size_t col_offset = 0;
     for (int h = 0; h < nirrep_; ++h) {
-        for (int i = 0; i < rowspi_[h]; ++i) {
-            int ii = i + row_offset;
-            for (int j = 0; j < colspi_[h]; ++j) {
-                int jj = j + col_offset;
+        for (size_t i = 0; i < rowspi_[h]; ++i) {
+            size_t ii = i + row_offset;
+            for (size_t j = 0; j < colspi_[h]; ++j) {
+                size_t jj = j + col_offset;
                 matrix_[h][i][j] = sq[ii][jj];
             }
         }
@@ -533,8 +535,8 @@ void Matrix::set(const double *const *const sq) {
 void Matrix::set(const double *const *const sq, int h) {
     if (sq == nullptr) throw PSIEXCEPTION("Matrix::set: Set call with a nullptr double** matrix");
 
-    for (int i = 0; i < rowspi_[h]; i++)
-        for (int j = 0; j < colspi_[h]; j++) matrix_[h][i][j] = sq[i][j];
+    for (size_t i = 0; i < rowspi_[h]; i++)
+        for (size_t j = 0; j < colspi_[h]; j++) matrix_[h][i][j] = sq[i][j];
 }
 
 void Matrix::set_diagonal(const Vector *const vec) {
@@ -542,7 +544,8 @@ void Matrix::set_diagonal(const Vector *const vec) {
         throw PSIEXCEPTION("Matrix::set_diagonal called on a non-totally symmetric matrix.");
     }
 
-    int h, i, size;
+    int h;
+    size_t i, size;
     zero();
     for (h = 0; h < nirrep_; ++h) {
         size = rowspi_[h];
@@ -557,7 +560,8 @@ void Matrix::set_diagonal(const Vector &vec) {
         throw PSIEXCEPTION("Matrix::set_diagonal called on a non-totally symmetric matrix.");
     }
 
-    int h, i, size;
+    int h;
+    size_t i, size;
     zero();
     for (h = 0; h < nirrep_; ++h) {
         size = rowspi_[h];
@@ -572,7 +576,8 @@ void Matrix::set_diagonal(const std::shared_ptr<Vector> &vec) {
         throw PSIEXCEPTION("Matrix::set_diagonal called on a non-totally symmetric matrix.");
     }
 
-    int h, i, size;
+    int h;
+    size_t i, size;
     zero();
     for (h = 0; h < nirrep_; ++h) {
         size = rowspi_[h];
@@ -582,7 +587,7 @@ void Matrix::set_diagonal(const std::shared_ptr<Vector> &vec) {
     }
 }
 
-SharedVector Matrix::get_row(int h, int m) {
+SharedVector Matrix::get_row(int h, size_t m) {
     if (m >= rowspi_[h]) {
         throw PSIEXCEPTION("Matrix::set_row: index is out of bounds.");
     }
@@ -595,7 +600,7 @@ SharedVector Matrix::get_row(int h, int m) {
     return vec;
 }
 
-SharedVector Matrix::get_column(int h, int m) {
+SharedVector Matrix::get_column(int h, size_t m) {
     if (m >= colspi_[h]) {
         throw PSIEXCEPTION("Matrix::get_column: index is out of bounds.");
     }
@@ -608,7 +613,7 @@ SharedVector Matrix::get_column(int h, int m) {
     return vec;
 }
 
-void Matrix::set_row(int h, int m, SharedVector vec) {
+void Matrix::set_row(int h, size_t m, SharedVector vec) {
     if (m >= rowspi_[h]) {
         throw PSIEXCEPTION("Matrix::set_row: index is out of bounds.");
     }
@@ -618,7 +623,7 @@ void Matrix::set_row(int h, int m, SharedVector vec) {
     }
 }
 
-void Matrix::set_column(int h, int m, SharedVector vec) {
+void Matrix::set_column(int h, size_t m, SharedVector vec) {
     if (m >= colspi_[h]) {
         throw PSIEXCEPTION("Matrix::set_column: index is out of bounds.");
     }
@@ -648,10 +653,10 @@ SharedMatrix Matrix::get_block(const Slice &rows, const Slice &cols) const {
     Dimension block_cols = cols.end() - cols.begin();
     auto block = std::make_shared<Matrix>("Block", block_rows, block_cols, symmetry_);
     for (int h = 0; h < nirrep_; h++) {
-        int max_p = block_rows[h];
-        int max_q = block_cols[h ^ symmetry_];
-        for (int p = 0; p < max_p; p++) {
-            for (int q = 0; q < max_q; q++) {
+        size_t max_p = block_rows[h];
+        size_t max_q = block_cols[h ^ symmetry_];
+        for (size_t p = 0; p < max_p; p++) {
+            for (size_t q = 0; q < max_q; q++) {
                 double value = get(h, p + rows_begin[h], q + cols_begin[h ^ symmetry_]);
                 block->set(h, p, q, value);
             }
@@ -700,10 +705,10 @@ void Matrix::set_block(const Slice &rows, const Slice &cols, const Matrix& block
     auto block_rows = rows.end() - rows.begin();
     auto block_cols = cols.end() - cols.begin();
     for (int h = 0; h < nirrep_; h++) {
-        int max_p = block_rows[h];
-        int max_q = block_cols[h ^ symmetry_];
-        for (int p = 0; p < max_p; p++) {
-            for (int q = 0; q < max_q; q++) {
+        size_t max_p = block_rows[h];
+        size_t max_q = block_cols[h ^ symmetry_];
+        for (size_t p = 0; p < max_p; p++) {
+            for (size_t q = 0; q < max_q; q++) {
                 double value = block.get(h, p, q);
                 set(h, p + rows_begin[h], q + cols_begin[h ^ symmetry_], value);
             }
@@ -721,12 +726,9 @@ void Matrix::set_block(const Slice &rows, const Slice &cols, const Matrix& block
 void set_block(Slice rows, Slice cols, SharedMatrix block);
 
 double *Matrix::to_lower_triangle() const {
-    int sizer = 0, sizec = 0;
-    for (int h = 0; h < nirrep_; ++h) {
-        sizer += rowspi_[h];
-        sizec += colspi_[h ^ symmetry_];
-    }
-    if (sizer != sizec) return nullptr;
+    const size_t sizer = nrow();
+    if (sizer != ncol()) return nullptr;
+    if (sizer >= MAX_IOFF) throw PSIEXCEPTION("Matrix::to_lower_triangle exceeds the packed index table.");
 
     auto *tri = new double[ioff[sizer]];
     double **temp = to_block_matrix();
@@ -736,41 +738,34 @@ double *Matrix::to_lower_triangle() const {
 }
 
 double **Matrix::to_block_matrix() const {
-    int sizer = 0, sizec = 0;
-    for (int h = 0; h < nirrep_; ++h) {
-        sizer += rowspi_[h];
-        sizec += colspi_[h ^ symmetry_];
-    }
+    const size_t sizer = nrow(), sizec = ncol();
+    if (!sizer || !sizec) return nullptr;
+    if (sizer > std::numeric_limits<size_t>::max() / sizeof(double) / sizec)
+        throw PSIEXCEPTION("Matrix::to_block_matrix exceeds the maximum allocation size.");
 
-    std::vector<int> col_offset(nirrep_);
-    col_offset[0] = 0;
+    std::vector<size_t> col_offset(nirrep_);
     for (int h = 1; h < nirrep_; ++h) {
         col_offset[h] = col_offset[h - 1] + colspi_[h - 1];
     }
 
     double **temp = block_matrix(sizer, sizec);
-    int offsetr = 0, offsetc = 0;
+    size_t offsetr = 0;
     for (int h = 0; h < nirrep_; ++h) {
-        offsetc = col_offset[h ^ symmetry_];
-        for (int i = 0; i < rowspi_[h]; ++i) {
-            for (int j = 0; j < colspi_[h ^ symmetry_]; ++j) {
+        const size_t offsetc = col_offset[h ^ symmetry_];
+        for (size_t i = 0; i < rowspi_[h]; ++i) {
+            for (size_t j = 0; j < colspi_[h ^ symmetry_]; ++j) {
                 temp[i + offsetr][j + offsetc] = matrix_[h][i][j];
             }
         }
         offsetr += rowspi_[h];
-        //        offsetc += colspi_[h^symmetry_];
     }
 
     return temp;
 }
 
 SharedMatrix Matrix::to_block_sharedmatrix() const {
-    int sizer = 0, sizec = 0;
-    for (int h = 0; h < nirrep_; ++h) {
-        sizer += rowspi_[h];
-        sizec += colspi_[h ^ symmetry_];
-    }
-    auto ret = std::make_shared<Matrix>(name_ + " Block Copy", sizer, sizec);
+    auto ret = std::make_shared<Matrix>(name_ + " Block Copy", nrow(), ncol());
+    if (!ret->size()) return ret;
     double **temp = to_block_matrix();
     ret->set(temp, 0);
     free_block(temp);
@@ -846,11 +841,11 @@ void Matrix::print(std::string out, const char *extra) const {
     }
 
     for (int h = 0; h < nirrep_; ++h) {
-        printer->Printf("  Irrep: %d Size: %d x %d\n", h + 1, rowspi_[h], colspi_[h ^ symmetry_]);
+        printer->Printf("  Irrep: %d Size: %zu x %zu\n", h + 1, rowspi_[h], colspi_[h ^ symmetry_]);
         if (rowspi_[h] == 0 || colspi_[h ^ symmetry_] == 0)
             printer->Printf("\n\t(empty)\n");
         else
-            print_mat(matrix_[h], rowspi_[h], colspi_[h ^ symmetry_], out);
+            print_mat(matrix_[h], matrix_kernel_int(rowspi_[h]), matrix_kernel_int(colspi_[h ^ symmetry_]), out);
         printer->Printf("\n");
     }
 }
@@ -1027,7 +1022,7 @@ void Matrix::identity() {
 
         if (size) {
             memset(&(matrix_[h][0][0]), 0, size);
-            for (int i = 0; i < std::min(rowspi_[h], colspi_[h]); ++i) matrix_[h][i][i] = 1.0;
+            for (size_t i = 0; i < std::min(rowspi_[h], colspi_[h]); ++i) matrix_[h][i][i] = 1.0;
         }
     }
 }
@@ -1047,7 +1042,8 @@ void Matrix::zero() {
 void Matrix::zero_diagonal() {
     if (symmetry_) return;
 
-    int h, i;
+    int h;
+    size_t i;
 
     for (h = 0; h < nirrep_; ++h) {
         for (i = 0; i < std::min(rowspi_[h], colspi_[h]); ++i) {
@@ -1059,7 +1055,8 @@ void Matrix::zero_diagonal() {
 double Matrix::trace() {
     if (symmetry_) return 0.0;
 
-    int i, h;
+    size_t i;
+    int h;
     double val = (double)0.0;
 
     for (h = 0; h < nirrep_; ++h) {
@@ -1072,23 +1069,23 @@ double Matrix::trace() {
 }
 
 SharedMatrix Matrix::transpose() const {
-    auto temp = std::make_shared<Matrix>(name_, nirrep_, colspi_, rowspi_, symmetry_);
+    auto temp = std::make_shared<Matrix>(name_, colspi_, rowspi_, symmetry_);
 
     if (symmetry_) {
         for (int rowsym = 0; rowsym < nirrep_; ++rowsym) {
             int colsym = rowsym ^ symmetry_;
-            int rows = rowspi_[rowsym];
-            int cols = colspi_[colsym];
-            for (int row = 0; row < rows; row++) {
-                for (int col = 0; col < cols; col++) {
+            size_t rows = rowspi_[rowsym];
+            size_t cols = colspi_[colsym];
+            for (size_t row = 0; row < rows; row++) {
+                for (size_t col = 0; col < cols; col++) {
                     temp->matrix_[colsym][col][row] = matrix_[rowsym][row][col];
                 }
             }
         }
     } else {
         for (int h = 0; h < nirrep_; ++h) {
-            for (int i = 0; i < rowspi_[h]; ++i) {
-                for (int j = 0; j < colspi_[h]; ++j) {
+            for (size_t i = 0; i < rowspi_[h]; ++i) {
+                for (size_t j = 0; j < colspi_[h]; ++j) {
                     temp->matrix_[h][j][i] = matrix_[h][i][j];
                 }
             }
@@ -1103,13 +1100,13 @@ void Matrix::transpose_this() {
         for (int rowsym = 0; rowsym < nirrep_; ++rowsym) {
             int colsym = rowsym ^ symmetry_;
             if (rowsym < colsym) continue;
-            int rows = rowspi_[rowsym];
-            int cols = colspi_[colsym];
+            size_t rows = rowspi_[rowsym];
+            size_t cols = colspi_[colsym];
             if (rows != cols) {
                 throw NOT_IMPLEMENTED_EXCEPTION();
             }
-            for (int row = 0; row < rows; row++) {
-                for (int col = 0; col < cols; col++) {
+            for (size_t row = 0; row < rows; row++) {
+                for (size_t col = 0; col < cols; col++) {
                     std::swap(matrix_[colsym][col][row], matrix_[rowsym][row][col]);
                 }
             }
@@ -1119,8 +1116,8 @@ void Matrix::transpose_this() {
             throw NOT_IMPLEMENTED_EXCEPTION();
         }
         for (int h = 0; h < nirrep_; ++h) {
-            for (int i = 0; i < rowspi_[h]; ++i) {
-                for (int j = 0; j < i; ++j) {
+            for (size_t i = 0; i < rowspi_[h]; ++i) {
+                for (size_t j = 0; j < i; ++j) {
                     std::swap(matrix_[h][i][j], matrix_[h][j][i]);
                 }
             }
@@ -1133,14 +1130,20 @@ void Matrix::reshape(const uint64_t nrow, const uint64_t ncol) {
         throw PSIEXCEPTION("Matrix::reshape is only defined for Matrix with 1 irrep!");
     }
 
-    if (nrow * ncol != rowspi_[0] * colspi_[0]) {
+    if ((ncol && nrow > std::numeric_limits<size_t>::max() / ncol) || nrow * ncol != size()) {
         throw PSIEXCEPTION("Invalid input dimensions for Matrix::reshape");
     }
 
     // Make sure the data in matrix is "re-shaped" properly without copying, data remains contiguous
+    if (!nrow || !ncol) {
+        rowspi_[0] = nrow;
+        colspi_[0] = ncol;
+        return;
+    }
     double **mat = (double **)malloc(sizeof(double *) * nrow);
+    if (!mat) throw std::bad_alloc();
     mat[0] = &(matrix_[0][0][0]);
-    for (int r = 1; r < nrow; ++r) mat[r] = mat[r - 1] + ncol;
+    for (size_t r = 1; r < nrow; ++r) mat[r] = mat[r - 1] + ncol;
 
     // Data is NOT lost, so no memory leaks
     free(matrix_[0]);
@@ -1246,16 +1249,16 @@ void Matrix::scale(double a) {
     }
 }
 
-void Matrix::scale_row(int h, int m, double a) { C_DSCAL(colspi_[h ^ symmetry_], a, &(matrix_[h][m][0]), 1); }
+void Matrix::scale_row(int h, size_t m, double a) { C_DSCAL(colspi_[h ^ symmetry_], a, &(matrix_[h][m][0]), 1); }
 
-void Matrix::scale_column(int h, int n, double a) {
-    C_DSCAL(rowspi_[h], a, &(matrix_[h][0][n]), colspi_[h ^ symmetry_]);
+void Matrix::scale_column(int h, size_t n, double a) {
+    C_DSCAL(rowspi_[h], a, &(matrix_[h][0][n]), matrix_kernel_int(colspi_[h ^ symmetry_]));
 }
 
 void Matrix::sqrt_this() {
     for (int h = 0; h < nirrep_; ++h) {
-        for (int i = 0; i < rowspi_[h]; ++i) {
-            for (int j = 0; j < colspi_[h ^ symmetry_]; ++j) {
+        for (size_t i = 0; i < rowspi_[h]; ++i) {
+            for (size_t j = 0; j < colspi_[h ^ symmetry_]; ++j) {
                 matrix_[h][i][j] = std::sqrt(matrix_[h][i][j]);
             }
         }
@@ -1266,8 +1269,8 @@ double Matrix::sum_of_squares() {
     double sum = (double)0.0;
     for (int h = 0; h < nirrep_; ++h) {
 #pragma omp parallel for reduction(+ : sum)
-        for (int i = 0; i < rowspi_[h]; ++i) {
-            for (int j = 0; j < colspi_[h ^ symmetry_]; ++j) {
+        for (size_t i = 0; i < rowspi_[h]; ++i) {
+            for (size_t j = 0; j < colspi_[h ^ symmetry_]; ++j) {
                 sum += matrix_[h][i][j] * matrix_[h][i][j];
             }
         }
@@ -1282,8 +1285,8 @@ double Matrix::rms() {
     for (int h = 0; h < nirrep_; ++h) {
         terms += rowspi_[h] * colspi_[h ^ symmetry_];
 #pragma omp parallel for reduction(+ : sum)
-        for (int i = 0; i < rowspi_[h]; ++i) {
-            for (int j = 0; j < colspi_[h ^ symmetry_]; ++j) {
+        for (size_t i = 0; i < rowspi_[h]; ++i) {
+            for (size_t j = 0; j < colspi_[h ^ symmetry_]; ++j) {
                 sum += matrix_[h][i][j] * matrix_[h][i][j];
             }
         }
@@ -1295,8 +1298,8 @@ double Matrix::rms() {
 double Matrix::absmax() {
     double max = (double)0.0;
     for (int h = 0; h < nirrep_; ++h) {
-        for (int i = 0; i < rowspi_[h]; ++i) {
-            for (int j = 0; j < colspi_[h ^ symmetry_]; ++j) {
+        for (size_t i = 0; i < rowspi_[h]; ++i) {
+            for (size_t j = 0; j < colspi_[h ^ symmetry_]; ++j) {
                 double absval = std::abs(matrix_[h][i][j]);
                 if (absval > max) max = absval;
             }
@@ -1404,15 +1407,15 @@ void Matrix::gemm(bool transa, bool transb, double alpha, const Matrix *const a,
     for (int Ha = 0; Ha < nirrep_; ++Ha) {
         int Hb = Ha ^ (transa ? 0 : a->symmetry()) ^ (transb ? b->symmetry() : 0);
         int Hc = Ha ^ (transa ? a->symmetry() : 0);
-        int m = rowspi_[Hc];
-        int n = colspi_[Hc ^ symmetry_];
-        int k = nlink[Ha ^ symlink];
-        int mcheck = transa ? a->colspi_[Ha ^ a->symmetry_] : a->rowspi_[Ha];
-        int ncheck = transb ? b->rowspi_[Hb] : b->colspi_[Hb ^ b->symmetry_];
-        int kcheck = transb ? b->colspi_[Hb ^ b->symmetry_] : b->rowspi_[Hb];
-        int lda = a->colspi_[Ha ^ a->symmetry_];
-        int ldb = b->colspi_[Hb ^ b->symmetry_];
-        int ldc = colspi_[Hc ^ symmetry_];
+        int m = matrix_kernel_int(rowspi_[Hc]);
+        int n = matrix_kernel_int(colspi_[Hc ^ symmetry_]);
+        int k = matrix_kernel_int(nlink[Ha ^ symlink]);
+        int mcheck = transa ? matrix_kernel_int(a->colspi_[Ha ^ a->symmetry_]) : matrix_kernel_int(a->rowspi_[Ha]);
+        int ncheck = transb ? matrix_kernel_int(b->rowspi_[Hb]) : matrix_kernel_int(b->colspi_[Hb ^ b->symmetry_]);
+        int kcheck = transb ? matrix_kernel_int(b->colspi_[Hb ^ b->symmetry_]) : matrix_kernel_int(b->rowspi_[Hb]);
+        int lda = matrix_kernel_int(a->colspi_[Ha ^ a->symmetry_]);
+        int ldb = matrix_kernel_int(b->colspi_[Hb ^ b->symmetry_]);
+        int ldc = matrix_kernel_int(colspi_[Hc ^ symmetry_]);
         if (m != mcheck || n != ncheck || k != kcheck) {
             outfile->Printf("Row and column block dimensions of A\n");
             a->rowspi_.print();
@@ -1741,13 +1744,13 @@ void Matrix::diagonalize(Matrix &eigvectors, Vector &eigvalues, diagonalize_orde
 
             int info = -1;
             if(nMatz == evals_only_ascending){
-                info = DSYEV_ascending(rowspi_[h], matrix_[h], eigvalues.pointer(h));
+                info = DSYEV_ascending(matrix_kernel_int(rowspi_[h]), matrix_[h], eigvalues.pointer(h));
             }else if(nMatz == ascending){
-                info = DSYEV_ascending(rowspi_[h], matrix_[h], eigvalues.pointer(h), eigvectors.matrix_[h]);
+                info = DSYEV_ascending(matrix_kernel_int(rowspi_[h]), matrix_[h], eigvalues.pointer(h), eigvectors.matrix_[h]);
             }else if(nMatz == evals_only_descending){
-                info = DSYEV_descending(rowspi_[h], matrix_[h], eigvalues.pointer(h));
+                info = DSYEV_descending(matrix_kernel_int(rowspi_[h]), matrix_[h], eigvalues.pointer(h));
             }else if(nMatz == descending){
-                info = DSYEV_descending(rowspi_[h], matrix_[h], eigvalues.pointer(h), eigvectors.matrix_[h]);
+                info = DSYEV_descending(matrix_kernel_int(rowspi_[h]), matrix_[h], eigvalues.pointer(h), eigvectors.matrix_[h]);
             }else{
                 throw PSIEXCEPTION("Matrix::diagonalize: illegal diagonalize_order!");
             }
@@ -1764,8 +1767,8 @@ void Matrix::diagonalize(SharedMatrix &eigvectors, std::shared_ptr<Vector> &eigv
 std::tuple<SharedMatrix, SharedVector, SharedMatrix> Matrix::svd_temps() {
     Dimension rank(nirrep_);
     for (int h = 0; h < nirrep_; h++) {
-        int m = rowspi_[h];
-        int n = colspi_[h ^ symmetry_];
+        int m = matrix_kernel_int(rowspi_[h]);
+        int n = matrix_kernel_int(colspi_[h ^ symmetry_]);
         int k = (m < n ? m : n);
         rank[h] = k;
     }
@@ -1779,8 +1782,8 @@ std::tuple<SharedMatrix, SharedVector, SharedMatrix> Matrix::svd_temps() {
 std::tuple<SharedMatrix, SharedVector, SharedMatrix> Matrix::svd_a_temps() {
     Dimension rank(nirrep_);
     for (int h = 0; h < nirrep_; h++) {
-        int m = rowspi_[h];
-        int n = colspi_[h ^ symmetry_];
+        int m = matrix_kernel_int(rowspi_[h]);
+        int n = matrix_kernel_int(colspi_[h ^ symmetry_]);
         rank[h] = std::min(m, n);
     }
     auto U = std::make_shared<Matrix>("U", rowspi_, rowspi_);
@@ -1794,8 +1797,8 @@ void Matrix::svd(SharedMatrix &U, SharedVector &S, SharedMatrix &V) {
     for (int h = 0; h < nirrep_; h++) {
         if (!rowspi_[h] || !colspi_[h ^ symmetry_]) continue;
 
-        int m = rowspi_[h];
-        int n = colspi_[h ^ symmetry_];
+        int m = matrix_kernel_int(rowspi_[h]);
+        int n = matrix_kernel_int(colspi_[h ^ symmetry_]);
         int k = (m < n ? m : n);
 
         double **Ap = linalg::detail::matrix(m, n);
@@ -1834,8 +1837,8 @@ void Matrix::svd(SharedMatrix &U, SharedVector &S, SharedMatrix &V) {
 void Matrix::svd_a(SharedMatrix &U, SharedVector &S, SharedMatrix &V) {
     // Actually, this routine takes mn + mk + nk
     for (int h = 0; h < nirrep_; h++) {
-        int m = rowspi_[h];
-        int n = colspi_[h ^ symmetry_];
+        int m = matrix_kernel_int(rowspi_[h]);
+        int n = matrix_kernel_int(colspi_[h ^ symmetry_]);
         // There is something to SVD
         if ((m != 0) && (n != 0)) {
             int k = (m < n ? m : n);
@@ -1918,8 +1921,8 @@ SharedMatrix Matrix::pseudoinverse(double condition, int &nremoved) {
     SharedMatrix Q(clone());
 
     for (int h = 0; h < nirrep_; h++) {
-        int m = rowspi_[h];
-        int n = colspi_[h ^ symmetry_];
+        int m = matrix_kernel_int(rowspi_[h]);
+        int n = matrix_kernel_int(colspi_[h ^ symmetry_]);
         int k = S->dimpi()[h];
         if (!m || !n || !k) continue;
         double **Up = U->pointer(h);
@@ -1969,7 +1972,7 @@ SharedMatrix Matrix::canonical_orthogonalization(double delta, SharedMatrix eigv
     auto X = std::make_shared<Matrix>("X", rowspi_, rank);
 
     for (int h = 0; h < nirrep_; h++) {
-        int m = rowspi_[h];
+        int m = matrix_kernel_int(rowspi_[h]);
         int k = rank[h];
         if (!m || !k) continue;
         double **Up = U->pointer(h);
@@ -2053,7 +2056,7 @@ void Matrix::pivoted_cholesky(double tol, std::vector<std::vector<int>> &pivot, 
         if (!rowspi_[h]) continue;
 
         // Dimension
-        int n = rowspi_[h];
+        int n = matrix_kernel_int(rowspi_[h]);
         // Pivot
         pivot[h].resize(n);
 
@@ -2087,7 +2090,7 @@ void Matrix::pivoted_cholesky(double tol, std::vector<std::vector<int>> &pivot, 
     Dimension zero(nirrep_);
 
     if (upper) {
-        auto U = std::make_shared<Matrix>("Cholesky decomposed matrix", nirrep_, rowspi_, nchol);
+        auto U = std::make_shared<Matrix>("Cholesky decomposed matrix", rowspi_, nchol);
         U->zero();
         for (int h = 0; h < nirrep_; ++h) {
             for (int m = 0; m < rowspi_[h]; ++m) {
@@ -2100,11 +2103,11 @@ void Matrix::pivoted_cholesky(double tol, std::vector<std::vector<int>> &pivot, 
         // Switch to the properly sized matrix
         *this = *U;
     } else {
-        auto L = std::make_shared<Matrix>("Cholesky decomposed matrix", nirrep_, rowspi_, nchol);
+        auto L = std::make_shared<Matrix>("Cholesky decomposed matrix", rowspi_, nchol);
         L->zero();
         for (int h = 0; h < nirrep_; ++h) {
             for (int m = 0; m < rowspi_[h]; ++m) {
-                for (int n = 0; n < std::min(m + 1, nchol[h]); ++n) {
+                for (int n = 0; n < std::min<size_t>(m + 1, nchol[h]); ++n) {
                     // Psi4 stores matrices as row major, LAPACK as column major
                     L->set(h, m, n, get(h, n, m));
                 }
@@ -2121,7 +2124,7 @@ SharedMatrix Matrix::partial_cholesky_factorize(double delta, bool throw_if_nega
     }
 
     // Temporary cholesky factor (full memory)
-    auto K = std::make_shared<Matrix>("L Temp", nirrep_, rowspi_, rowspi_);
+    auto K = std::make_shared<Matrix>("L Temp", rowspi_, rowspi_);
 
     // Significant Cholesky columns per irrep
     std::vector<int> sigpi(nirrep_, 0);
@@ -2130,7 +2133,7 @@ SharedMatrix Matrix::partial_cholesky_factorize(double delta, bool throw_if_nega
         if (!rowspi_[h]) continue;
 
         // Dimension
-        int n = rowspi_[h];
+        int n = matrix_kernel_int(rowspi_[h]);
         // Cholesky factor
         double **Kp = K->pointer(h);
         // Original matrix
@@ -2197,7 +2200,7 @@ SharedMatrix Matrix::partial_cholesky_factorize(double delta, bool throw_if_nega
     }
 
     // Copy out to properly sized array
-    auto L = std::make_shared<Matrix>("Partial Cholesky Factor", nirrep_, rowspi_, sigpi.data());
+    auto L = std::make_shared<Matrix>("Partial Cholesky Factor", rowspi_, Dimension(sigpi));
 
     // K->print();
     // L->print();
@@ -2342,7 +2345,7 @@ Dimension Matrix::power(double alpha, double cutoff) {
     for (int h = 0; h < nirrep_; ++h) {
         if (rowspi_[h] == 0) continue;
 
-        int n = rowspi_[h];
+        int n = matrix_kernel_int(rowspi_[h]);
         double **A = matrix_[h];
 
         double **A1 = linalg::detail::matrix(n, n);
@@ -2415,7 +2418,7 @@ void Matrix::expm(int m, bool scale) {
     for (int h = 0; h < nirrep_; ++h) {
         if (rowspi_[h] == 0) continue;
 
-        int n = rowspi_[h];
+        int n = matrix_kernel_int(rowspi_[h]);
         double **A = matrix_[h];
 
         double L;
@@ -2559,8 +2562,8 @@ void Matrix::zero_lower() {
 
     for (int h = 0; h < nirrep_; ++h) {
 #pragma omp parallel for schedule(dynamic)
-        for (int n = 0; n < colspi_[h]; ++n) {
-            for (int m = 0; m < std::min(n, rowspi_[h]); ++m) {
+        for (size_t n = 0; n < colspi_[h]; ++n) {
+            for (size_t m = 0; m < std::min(n, rowspi_[h]); ++m) {
                 matrix_[h][m][n] = 0.0;
             }
         }
@@ -2659,7 +2662,7 @@ void Matrix::hermitivitize() {
         if (rowspi_[h] != colspi_[h]) {
             throw PSIEXCEPTION("Hermitivitize: matrix is not square");
         }
-        int n = rowspi_[h];
+        int n = matrix_kernel_int(rowspi_[h]);
         if (!n) continue;
         double **M = matrix_[h];
 
@@ -2689,7 +2692,7 @@ void Matrix::apply_symmetry(const SharedMatrix &a, const SharedMatrix &transform
     }
 
     // Create temporary matrix of proper size.
-    Matrix temp(nirrep(), a->nrow(), transformer->colspi());
+    Matrix temp(Dimension(std::vector<size_t>{a->nrow()}), transformer->colspi());
 
     char ta = 'n';
     char tb = 'n';
@@ -2747,7 +2750,7 @@ void Matrix::remove_symmetry(const SharedMatrix &a, const SharedMatrix &SO2AO) {
     zero();
 
     // Create temporary matrix of proper size.
-    Matrix temp(SO2AO->nirrep(), a->rowspi(), SO2AO->colspi());
+    Matrix temp(a->rowspi(), SO2AO->colspi());
 
     char ta = 'n';
     char tb = 'n';
@@ -2882,7 +2885,7 @@ void Matrix::write_to_dpdbuf4(dpdbuf4 *outBuf) {
 
 void Matrix::save(const std::string &filename, bool append, bool saveLowerTriangle, bool saveSubBlocks) {
     static const char *str_block_format = "%3d %3d %3d %16.16f\n";
-    static const char *str_full_format = "%3d %3d %16.16f\n";
+    static const char *str_full_format = "%3zu %3zu %16.16f\n";
 
     // We can only save lower triangle if symmetry_ if 0
     if (symmetry_ && saveLowerTriangle)
@@ -2894,29 +2897,22 @@ void Matrix::save(const std::string &filename, bool append, bool saveLowerTriang
     printer->Printf("symmetry %d\n", symmetry_);
 
     if (saveSubBlocks == false) {
-        // Convert the matrix to a full matrix
+        const size_t sizer = nrow(), sizec = ncol();
         double **fullblock = to_block_matrix();
-
-        // Need to know the size
-        int sizer = 0, sizec = 0;
-        for (int h = 0; h < nirrep_; ++h) {
-            sizer += rowspi_[h];
-            sizec += colspi_[h ^ symmetry_];
-        }
 
         if (saveLowerTriangle) {
             // Count the number of non-zero element
-            int count = 0;
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j <= i; ++j) {
+            size_t count = 0;
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j <= i; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         count++;
                     }
                 }
             }
-            printer->Printf("%5d\n", count);
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j <= i; ++j) {
+            printer->Printf("%5zu\n", count);
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j <= i; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         printer->Printf(str_full_format, i, j, fullblock[i][j]);
                     }
@@ -2924,24 +2920,24 @@ void Matrix::save(const std::string &filename, bool append, bool saveLowerTriang
             }
         } else {
             // Count the number of non-zero element
-            int count = 0;
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j < sizec; ++j) {
+            size_t count = 0;
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j < sizec; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         count++;
                     }
                 }
             }
-            printer->Printf("%5d\n", count);
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j < sizec; ++j) {
+            printer->Printf("%5zu\n", count);
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j < sizec; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         printer->Printf(str_full_format, i, j, fullblock[i][j]);
                     }
                 }
             }
         }
-        linalg::detail::free(fullblock);
+        free_block(fullblock);
     } else {
         if (saveLowerTriangle) {
             // Count the number of non-zero elements
@@ -3414,21 +3410,21 @@ SharedMatrix horzcat(const std::vector<SharedMatrix> &mats) {
         colspi += mats[a]->colspi();
     }
 
-    auto cat = std::make_shared<Matrix>("", nirrep, mats[0]->rowspi(), colspi);
+    auto cat = std::make_shared<Matrix>("", mats[0]->rowspi(), colspi);
 
     for (int h = 0; h < nirrep; ++h) {
         if (mats[0]->rowspi()[h] == 0 || colspi[h] == 0) continue;
         double **catp = cat->pointer(h);
-        int offset = 0;
-        int rows = mats[0]->rowspi()[h];
+        size_t offset = 0;
+        size_t rows = mats[0]->rowspi()[h];
         for (size_t a = 0; a < mats.size(); ++a) {
-            int cols = mats[a]->colspi()[h];
+            size_t cols = mats[a]->colspi()[h];
             if (cols == 0) continue;
 
             double **Ap = mats[a]->pointer(h);
 
-            for (int col = 0; col < cols; ++col) {
-                C_DCOPY(rows, &Ap[0][col], cols, &catp[0][col + offset], colspi[h]);
+            for (size_t row = 0; row < rows; ++row) {
+                std::copy_n(Ap[row], cols, catp[row] + offset);
             }
 
             offset += cols;
@@ -3460,20 +3456,20 @@ SharedMatrix vertcat(const std::vector<SharedMatrix> &mats) {
         rowspi += mats[a]->rowspi();
     }
 
-    auto cat = std::make_shared<Matrix>("", nirrep, rowspi, mats[0]->colspi());
+    auto cat = std::make_shared<Matrix>("", rowspi, mats[0]->colspi());
 
     for (int h = 0; h < nirrep; ++h) {
         if (mats[0]->colspi()[h] == 0 || rowspi[h] == 0) continue;
         double **catp = cat->pointer(h);
-        int offset = 0;
-        int cols = mats[0]->colspi()[h];
+        size_t offset = 0;
+        size_t cols = mats[0]->colspi()[h];
         for (size_t a = 0; a < mats.size(); ++a) {
-            int rows = mats[a]->rowspi()[h];
+            size_t rows = mats[a]->rowspi()[h];
             if (rows == 0) continue;
 
             double **Ap = mats[a]->pointer(h);
 
-            for (int row = 0; row < rows; ++row) {
+            for (size_t row = 0; row < rows; ++row) {
                 ::memcpy((void *)catp[row + offset], (void *)Ap[row], sizeof(double) * cols);
             }
 
@@ -3555,17 +3551,25 @@ SharedMatrix triplet(const SharedMatrix &A, const SharedMatrix &B, const SharedM
 
 namespace detail {
 /// allocate a block matrix -- analogous to libciomr's block_matrix
-double **matrix(int nrow, int ncol) {
+double **matrix(size_t nrow, size_t ncol) {
+    if (!nrow || !ncol) return nullptr;
+    if (nrow > std::numeric_limits<size_t>::max() / sizeof(double) / ncol) throw std::bad_array_new_length();
     double **mat = (double **)malloc(sizeof(double *) * nrow);
+    if (!mat) throw std::bad_alloc();
     const size_t size = sizeof(double) * nrow * (size_t)ncol;
     mat[0] = (double *)malloc(size);
+    if (!mat[0]) {
+        ::free(mat);
+        throw std::bad_alloc();
+    }
     ::memset((void *)mat[0], 0, size);
-    for (int r = 1; r < nrow; ++r) mat[r] = mat[r - 1] + ncol;
+    for (size_t r = 1; r < nrow; ++r) mat[r] = mat[r - 1] + ncol;
     return mat;
 }
 
 /// free a (block) matrix -- analogous to libciomr's free_block
 void free(double **Block) {
+    if (!Block) return;
     ::free(Block[0]);
     ::free(Block);
 }

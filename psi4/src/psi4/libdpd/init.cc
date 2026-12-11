@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstdarg>
+#include <limits>
 #include <vector>
 #include "psi4/libciomr/libciomr.h"
 #include "dpd.h"
@@ -143,13 +144,17 @@ DPD::DPD(int dpd_num, int nirreps, int64_t memory, int cachetype, int *cachefile
 
 DPD::DPD(int dpd_num, int nirreps, int64_t memory, int cachetype, int *cachefiles, int **cachelist,
          dpd_file4_cache_entry *priority, std::vector<std::pair<Dimension, int *>> &spaces) {
+    for (const auto &space : spaces) {
+        if (space.first.n() != nirreps || space.first.sum() > std::numeric_limits<int>::max())
+            throw PSIEXCEPTION("Invalid dimensions for a DPD orbital space.");
+    }
     int num_subspaces = spaces.size();
     std::vector<int *> spaceArrays;
     int *tmparray;
 
     for (int i = 0; i < num_subspaces; i++) {
         tmparray = init_int_array(nirreps);
-        for (int j = 0; j < spaces[i].first.n(); j++) tmparray[j] = spaces[i].first[j];
+        for (int j = 0; j < nirreps; j++) tmparray[j] = static_cast<int>(spaces[i].first[j]);
         spaceArrays.push_back(tmparray);
 
         spaceArrays.push_back(spaces[i].second);

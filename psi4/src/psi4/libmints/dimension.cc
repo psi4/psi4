@@ -29,6 +29,7 @@
 #include "dimension.h"
 
 #include <algorithm>
+#include <limits>
 #include <numeric>
 #include <string>
 
@@ -39,35 +40,48 @@
 namespace psi {
 Dimension::Dimension() : name_("(empty)") {}
 Dimension::Dimension(size_t n, const std::string& name/* = ""*/) : name_(name), blocks_(n, 0) {}
-Dimension::Dimension(const std::vector<int>& v) : blocks_(v) {}
+Dimension::Dimension(const std::vector<size_t>& v) : blocks_(v) {}
 
 void Dimension::init(size_t n, const std::string& name/* = ""*/) {
     name_ = name;
     blocks_.assign(n, 0);
 }
 
-int Dimension::sum() const { return std::accumulate(blocks_.begin(), blocks_.end(), 0); }
-int Dimension::max() const { return *(std::max_element(blocks_.begin(), blocks_.end())); }
+size_t Dimension::sum() const {
+    size_t total = 0;
+    for (auto n : blocks_) {
+        if (n > std::numeric_limits<size_t>::max() - total) throw PSIEXCEPTION("Dimension sum overflow.");
+        total += n;
+    }
+    return total;
+}
+
+size_t Dimension::max() const { return blocks_.empty() ? 0 : *(std::max_element(blocks_.begin(), blocks_.end())); }
 
 void Dimension::zero() { std::fill(blocks_.begin(), blocks_.end(), 0); }
-void Dimension::fill(int v) { std::fill(blocks_.begin(), blocks_.end(), v); }
+void Dimension::fill(size_t v) { std::fill(blocks_.begin(), blocks_.end(), v); }
 
 void Dimension::print() const {
-    outfile->Printf("  %s (n = %d): ", name_.c_str(), n());
-    for (int ni : blocks_) {
-        outfile->Printf("%d  ", ni);
+    outfile->Printf("  %s (n = %zu): ", name_.c_str(), n());
+    for (auto ni : blocks_) {
+        outfile->Printf("%zu  ", ni);
     }
     outfile->Printf("\n");
 }
 
 Dimension& Dimension::operator=(const int* other) {
-    std::copy(other, other + n(), blocks_.begin());
+    for (size_t i = 0; i < n(); ++i) {
+        if (other[i] < 0) throw PSIEXCEPTION("Negative Dimension block.");
+        blocks_[i] = other[i];
+    }
     return *this;
 }
 
 Dimension& Dimension::operator+=(const Dimension& b) {
     if (n() == b.n()) {
-        for (size_t i = 0, maxi = n(); i < maxi; ++i) blocks_[i] += b.blocks_[i];
+        for (size_t i = 0; i < n(); ++i)
+            if (b[i] > std::numeric_limits<size_t>::max() - blocks_[i]) throw PSIEXCEPTION("Dimension arithmetic out of range.");
+        for (size_t i = 0; i < n(); ++i) blocks_[i] += b[i];
     } else {
         std::string msg = "Dimension operator+=: adding operators of different size (" + std::to_string(n()) + " and " +
                           std::to_string(b.n()) + ")";
@@ -79,7 +93,9 @@ Dimension& Dimension::operator+=(const Dimension& b) {
 
 Dimension& Dimension::operator-=(const Dimension& b) {
     if (n() == b.n()) {
-        for (size_t i = 0, maxi = n(); i < maxi; ++i) blocks_[i] -= b.blocks_[i];
+        for (size_t i = 0; i < n(); ++i)
+            if (blocks_[i] < b[i]) throw PSIEXCEPTION("Dimension arithmetic out of range.");
+        for (size_t i = 0; i < n(); ++i) blocks_[i] -= b[i];
     } else {
         std::string msg = "Dimension operator-=: subtracting operators of different size (" + std::to_string(n()) +
                           " and " + std::to_string(b.n()) + ")";
@@ -94,26 +110,13 @@ PSI_API bool operator!=(const Dimension& a, const Dimension& b) { return !operat
 
 PSI_API Dimension operator+(const Dimension& a, const Dimension& b) {
     Dimension result = a;
-    if (a.n() == b.n()) {
-        for (size_t i = 0, maxi = a.n(); i < maxi; ++i) result[i] += b[i];
-    } else {
-        std::string msg = "Dimension operator+: adding operators of different size (" + std::to_string(a.n()) +
-                          " and " + std::to_string(b.n()) + ")";
-        throw PSIEXCEPTION(msg);
-    }
-
+    result += b;
     return result;
 }
 
 PSI_API Dimension operator-(const Dimension& a, const Dimension& b) {
     Dimension result = a;
-    if (a.n() == b.n()) {
-        for (size_t i = 0, maxi = a.n(); i < maxi; ++i) result[i] -= b[i];
-    } else {
-        std::string msg = "Dimension operator-: subtracting operators of different size (" + std::to_string(a.n()) +
-                          " and " + std::to_string(b.n()) + ")";
-        throw PSIEXCEPTION(msg);
-    }
+    result -= b;
     return result;
 }
 
@@ -140,16 +143,10 @@ bool Slice::validate_slice() {
 
     // Check that begin[h] >= 0 and end[h] >= begin[h]
     for (size_t h = 0, max_h = begin_.n(); h < max_h; h++) {
-        if (begin_[h] < 0) {
-            valid = false;
-            msg = "Invalid Slice: element " + std::to_string(h) + " of begin Dimension object is less than zero (" +
-                  std::to_string(begin_[h]) + ")";
-            break;
-        }
         if (end_[h] < begin_[h]) {
             valid = false;
             msg = "Invalid Slice: element " + std::to_string(h) +
-                  " of (end - begin) Dimension object is less than zero (" + std::to_string(end_[h] - begin_[h]) + ")";
+                  " has end less than begin.";
             break;
         }
     }

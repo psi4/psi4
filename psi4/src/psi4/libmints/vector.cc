@@ -33,6 +33,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
+#include <limits>
 
 #include "psi4/libpsio/psio.hpp"
 
@@ -45,9 +46,15 @@ namespace psi {
 void Vector::gemv(bool transa, double alpha, const Matrix& A, const Vector& X, double beta) {
     char trans = transa ? 't' : 'n';
 
-    for (int h = 0; h < nirrep(); ++h) {
-        C_DGEMV(trans, A.rowspi(h), A.colspi(h), alpha, A.get_pointer(h), A.colspi(h), &(X.vector_[h][0]), 1, beta,
-                &(vector_[h][0]), 1);
+    for (int h = 0; h < A.nirrep(); ++h) {
+        const int k = h ^ A.symmetry();
+        if (A.rowspi()[h] > std::numeric_limits<int>::max() || A.colspi()[k] > std::numeric_limits<int>::max())
+            throw PSIEXCEPTION("Vector::gemv: matrix dimension exceeds INT_MAX.");
+        const int m = static_cast<int>(A.rowspi()[h]), n = static_cast<int>(A.colspi()[k]);
+        const int x = transa ? h : k, y = transa ? k : h;
+        if (X.dim(x) < (transa ? m : n) || dim(y) < (transa ? n : m))
+            throw PSIEXCEPTION("Vector::gemv: vector block is too small for the matrix block.");
+        C_DGEMV(trans, m, n, alpha, A.get_pointer(h), n, X.vector_[x], 1, beta, pointer(y), 1);
     }
 }
 
@@ -101,9 +108,10 @@ void Vector::save(psi::PSIO *const psio, size_t fileno) const {
         str += " Irrep " + std::to_string(h);
 
         // Write the sub-blocks
-        if (dimpi_[h] > 0)
+        const size_t n = block_size(h);
+        if (n > 0)
             psio->write_entry(fileno, const_cast<char *>(str.c_str()), (char *)vector_[h],
-                              sizeof(double) * dimpi_[h]);
+                              sizeof(double) * n);
     }
     if (!already_open) psio->close(fileno, 1);  // Close and keep
 }
@@ -122,9 +130,10 @@ void Vector::load(psi::PSIO *const psio, size_t fileno) {
         str += " Irrep " + std::to_string(h);
 
         // Read the sub-blocks
-        if (dimpi_[h] > 0)
+        const size_t n = block_size(h);
+        if (n > 0)
             psio->read_entry(fileno, str.c_str(), (char *)vector_[h],
-                             sizeof(double) * dimpi_[h]);
+                             sizeof(double) * n);
     }
 
     if (!already_open) psio->close(fileno, 1);  // Close and keep

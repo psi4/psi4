@@ -70,6 +70,7 @@ back to |PSIfour| objects using the ``from_array`` interface::
     >>> new_mat = psi4.core.Matrix.from_array(mat)
     >>> new_vec = psi4.core.Vector.from_array(vec)
 
+Vector lengths and matrix row and column counts are stored per irrep as C++ ``size_t`` values.
 
 NumPy Views
 ~~~~~~~~~~~

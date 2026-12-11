@@ -42,7 +42,7 @@ namespace psi {
 class PSI_API Dimension {
    private:
     std::string name_;
-    std::vector<int> blocks_;
+    std::vector<size_t> blocks_;
 
    public:
     /// @brief Constructs an empty Dimension object, with the name initialized to "(empty)"
@@ -54,9 +54,11 @@ class PSI_API Dimension {
     /// @param name : (optional) name associated with this Dimension object
     Dimension(size_t n, const std::string& name = "");
 
-    /// @brief Constructs a Dimension object from an std::vector<int> object, leaving the name a zero-length string.
+    /// @brief Constructs a Dimension object from a vector of block sizes, leaving the name a zero-length string.
     /// @param other : object to copy the block numbers from
-    Dimension(const std::vector<int>& other);
+    Dimension(const std::vector<size_t>& other);
+    template <typename Alloc>
+    Dimension(const std::vector<int, Alloc>& other) : Dimension(other.size()) { *this = other.data(); }
 
     /// @brief Assignment operator, this one can be very dangerous
     PSI_DEPRECATED(
@@ -82,41 +84,30 @@ class PSI_API Dimension {
     void set_name(const std::string& name) { name_ = name; }
 
     /// @brief Access a block number at a partcular index. Not bounds-checked.
-    int& operator[](size_t i) { return blocks_[i]; }
+    size_t& operator[](size_t i) { return blocks_[i]; }
 
     /// @brief Access a block number at a partcular index. Not bounds-checked.
-    const int& operator[](size_t i) const { return blocks_[i]; }
+    const size_t& operator[](size_t i) const { return blocks_[i]; }
 
     /// @brief Get a const reference to the std::vector storing the block numbers inside the Dimension object.
-    const std::vector<int>& blocks() const { return blocks_; }
+    const std::vector<size_t>& blocks() const { return blocks_; }
 
     /// @brief Copy the block data
-    void copy(const std::vector<int>& blocks) { blocks_ = blocks; }
+    void copy(const std::vector<size_t>& blocks) { blocks_ = blocks; }
+    void copy(const std::vector<int>& blocks) { *this = Dimension(blocks); }
     void copy(const Dimension& other) { copy(other.blocks()); }
 
-    /// @brief Casting operator to int*
-    PSI_DEPRECATED(
-        "Cast-to-pointer operators for psi::Dimension are being deprecated. Unless someone speaks up, 1.10 may be the "
-        "last release to have them.")
-    operator int*() { return blocks_.data(); }
-
-    /// @brief Casting operator to const int*
-    PSI_DEPRECATED(
-        "Cast-to-pointer operators for psi::Dimension are being deprecated. Unless someone speaks up, 1.10 may be the "
-        "last release to have them.")
-    operator const int*() const { return blocks_.data(); }
-
     /// @brief Return the sum of constituent dimensions (block numbers)
-    int sum() const;
+    size_t sum() const;
 
     /// @brief Return the maximum of constituent dimensions (block numbers)
-    int max() const;
+    size_t max() const;
 
     /// @brief Zero all the dimensions (block numbers)
     void zero();
 
     /// @brief Fill all elements in blocks_ with given value
-    void fill(int v);
+    void fill(size_t v);
 
     void print() const;
 
@@ -129,8 +120,8 @@ class PSI_API Dimension {
     auto end() const noexcept { return blocks_.end(); }
 
     // Only used for python
-    const int& get(size_t i) const { return blocks_[i]; }
-    void set(size_t i, int val) { blocks_[i] = val; }
+    const size_t& get(size_t i) const { return blocks_[i]; }
+    void set(size_t i, size_t val) { blocks_[i] = val; }
 
     PSI_API friend bool operator==(const Dimension& a, const Dimension& b);
     PSI_API friend bool operator!=(const Dimension& a, const Dimension& b);
