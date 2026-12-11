@@ -1237,7 +1237,13 @@ void PKMgrYoshimine::sort_ints(bool wK) {
     // wK is done after J/K so we open the file as old
     psio()->open(pk_file(), wK ? PSIO_OPEN_OLD : PSIO_OPEN_NEW);
     // TODO: this function may need renaming
-    finalize_PK();
+    if (wK || !do_wk()) {
+        finalize_PK();
+    } else {
+        // The wK pass reuses the workers; free only their J and K buffers
+        AIO()->synchronize();
+        for (int i = 0; i < nthreads(); ++i) buffer(i)->release_JK_buffers();
+    }
     set_writing(false);
     if (!wK) {
         close_iwl_buckets();
