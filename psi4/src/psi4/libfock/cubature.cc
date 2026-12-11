@@ -3286,7 +3286,7 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
                 atomBlocks[A] = brianStandardGrids.at(opt.namedGrid).at(Z);
             }
 #endif
-            auto sg =
+            const auto& sg =
                 (opt.namedGrid == 0) ? StandardGridMgr::GetSG0grid(Z) : StandardGridMgr::GetSG1grid(Z);
 
             for (const auto& point: sg) {
