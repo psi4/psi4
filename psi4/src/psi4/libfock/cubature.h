@@ -38,6 +38,7 @@
 #include "psi4/libmints/typedefs.h"
 #include "psi4/libpsi4util/exception.h"
 
+#include <array>
 #include <map>
 #include <numbers>
 #include <vector>
@@ -585,24 +586,19 @@ class StandardGridMgr {
         {row1spec, 50, 3752, 0}, {row2spec, 50, 3816, 0}, {row3spec, 50, 3760, 0}, {row4spec, 50, 7828, 0}};
 
    private:
-    static const MassPoint *SG0_grids_[18];
-    static int SG0_sizes_[18];
+    static inline std::array<std::vector<MassPoint>, 18> SG0_grids_;
 
-    static const MassPoint *SG1_grids_[19];
-    static int SG1_sizes_[19];
+    static inline std::array<std::vector<MassPoint>, 19> SG1_grids_;
 
-    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
+    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, std::vector<MassPoint>& grid_out);
     static void Initialize_SG0();
     static void Initialize_SG1();
 
    public:
     static void Initialize();
-    static void ReleaseMemory();
     static int WhichGrid(const char *name);
-    static int GetSG0size(int Z);
-    static int GetSG1size(int Z);
-    static const MassPoint *GetSG0grid(int Z);
-    static const MassPoint *GetSG1grid(int Z);
+    static const std::vector<MassPoint>& GetSG0grid(int Z);
+    static const std::vector<MassPoint>& GetSG1grid(int Z);
 };
 
 class OrientationMgr {
