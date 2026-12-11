@@ -269,6 +269,9 @@ Restricted Open-Shell Hartree--Fock (ROHF)
 Constrained Unrestricted Hartree--Fock (CUHF)
   A variant of ROHF that starts from a UHF ansatz and is therefore often
   easier to converge.
+Spin-Restricted Ensemble-Referenced Kohn--Sham (REKS)
+  The ensemble DFT methods REKS, SA-REKS and SI-SA-REKS (SSR); see
+  :ref:`sec:reks`.
 
 These can be invoked by the |scf__reference| keyword, which defaults to ``RHF``.
 The charge and multiplicity may either be specified in the molecule definition::

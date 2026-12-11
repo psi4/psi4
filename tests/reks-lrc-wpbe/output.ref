@@ -1,0 +1,1583 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.12a1.dev537 
+
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
+
+    Process ID: 29575
+    Host:       constlike
+    PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
+    Memory:     500.0 MiB
+    Threads:    1
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, c̶p̶p̶e̶, d̶d̶x̶,
+                dftd3, d̶f̶t̶d̶4̶, d̶k̶h̶, e̶c̶p̶i̶n̶t̶, e̶i̶n̶s̶u̶m̶s̶, f̶o̶r̶t̶e̶,
+                g̶a̶u̶x̶c̶, g̶c̶p̶, g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶,
+                i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶, i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶,
+                o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, o̶t̶r̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
+                p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶, p̶y̶e̶i̶n̶s̶u̶m̶s̶, qcmanybody, r̶e̶s̶p̶,
+                s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+#! REKS(2,2)/6-31G/wPBE on H2. wPBE is range-separated with x_alpha = 0, so it is
+#! NOT a hybrid: the Fock build asks the JK object for wK and no K at all. Two
+#! invariants only this functional class reaches:
+#!   (1) the SA Fock JK cache reads only the JK outputs the Fock asked for, so an
+#!       absent K is never indexed and wK is never read as if it were K.
+#!   (2) GVB-DIIS curvature needs the pair integrals (pk|pk), which build_jk_cache
+#!       supplies on demand from the active columns. The accelerator sits in the
+#!       step denominator alone, so it reaches the same E_sa as the plain path.
+import psi4
+
+REF_E_SA = -0.9068788516047459  #TEST
+ATOL_E = 1.0e-7  #TEST
+
+OPTS = {
+    'basis': '6-31g',
+    'scf_type': 'pk',
+    'reference': 'reks',
+    'df_scf_guess': False,
+    'maxiter': 50,
+    'e_convergence': 8,
+    'd_convergence': 6,
+    'dft_grid_name': 'SG1',
+    'guess': 'SAD',
+    'reks': [2, 2],
+    'reks_sa_weights': [0.5, 0.5],
+    'reks_diis_formulation': 'ORBITAL',
+    'reks_report_level': 4,
+    'fail_on_maxiter': False,
+}
+
+
+def make_mol():
+    return psi4.geometry("""
+    0 1
+    H  0.0  0.0  0.0
+    H  0.0  0.0  1.600000
+    symmetry c1
+    no_com
+    no_reorient
+    """)
+
+
+# (1) plain REKS with a non-hybrid LRC functional converges.
+psi4.core.clean()
+make_mol()
+psi4.set_options(dict(OPTS, reks_gvb_diis=False))
+e_sa = psi4.energy('wpbe')
+compare_values(REF_E_SA, e_sa, ATOL_E, "wPBE REKS(2,2) E_sa")  #TEST
+
+# (2) GVB-DIIS on the same functional reaches the same E_sa.
+psi4.core.clean()
+make_mol()
+psi4.set_options(dict(OPTS, reks_gvb_diis=True))
+e_sa_gvb = psi4.energy('wpbe')
+compare_values(REF_E_SA, e_sa_gvb, ATOL_E, "wPBE REKS(2,2) E_sa, GVB-DIIS")  #TEST
+psi4.core.clean()
+--------------------------------------------------------------------------
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Tue Dec  8 01:41:46 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-2 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                             REKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.600000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      6.53388  C =      6.53388 [cm^-1]
+  Rotational constants: A = ************  B = 195880.90097  C = 195880.90097 [MHz]
+  Nuclear repulsion =    0.330735756668750
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 2
+  Nalpha       = 1
+  Nbeta        = 1
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-08
+  Density threshold  = 1.00e-06
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G
+    Blend: 6-31G
+    Number of shells: 4
+    Number of basis functions: 4
+    Number of Cartesian functions: 4
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+
+  REKS: Initialized microstate XC on the RV grid, functional WPBE
+  REKS: Initialized RV potential for closed-shell XC on Da_
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: WPBE <= 
+
+    PBE SR-XC Functional (HJS Model)
+
+    Henderson et. al., J. Chem. Phys., 128, 194105, 2008
+    Weintraub, Henderson, and Scuseria, J. Chem. Theory. Comput., 5, 754, 2009
+
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =          FALSE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    1.0000   XC_GGA_X_HJS_PBE [omega = 0.4000]
+
+   => Exact (HF) Exchange <=
+
+    1.0000            HF,LR [omega = 0.4000]
+
+   => Correlation Functionals <=
+
+    1.0000     XC_GGA_C_PBE
+
+   => LibXC Density Thresholds  <==
+
+    XC_GGA_C_PBE:  1.00E-12 
+    XC_GGA_X_HJS_PBE:  5.00E-12 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =           5662
+    Total Blocks           =             72
+    Max Points             =            183
+    Max Functions          =              4
+    Weights Tolerance      =       1.00E-15
+
+  REKS: plain solver (no GVB-DIIS/TRAH).
+  [POOL] SA pool: 2 configs -> FON dependency union
+  [POOL]   K=0  PPS1         reads n={0}
+  [POOL]   K=1  OSS1         reads n={}
+  [POOL]   => n-FON (1) active = {g0(a,b)}
+  [REKS_INIT] N=2 M=2 S=0 | sa_Ks.size=2 si_cassettes=1 G=2
+
+  ==> REKS Memory Footprint (after reel allocation) <==
+
+    Dimensions: nso=4  Ncore=0  n_active=2  n_sa=4  n_micro=4  n_base=4
+    Pool                     Count                   Dim         [GiB]
+    ---------------------------------------------------------------------
+    reel_.F_alpha_AO_buffer       1                 4 x 4         0.000
+    F_MO_arows_a (MO)            4                 0 x 0         0.000
+    F_MO_arows_b (MO)            4                 0 x 0         0.000
+    reel_.F_acc_MO               0                 0 x 0         0.000
+    Vxc_arows_a (MO)             4                 0 x 0         0.000
+    Vxc_arows_b (MO)             4                 0 x 0         0.000
+    reel_.D_core                 1                 4 x 4         0.000
+    reel_.J_act                  0                 0 x 0         0.000
+    reel_.K_act                  0                 0 x 0         0.000
+    reel_.wK_act                 0                 0 x 0         0.000
+    reel_.J_core                 0                 0 x 0         0.000
+    reel_.K_core                 0                 0 x 0         0.000
+    reel_.wK_core                0                 0 x 0         0.000
+    reel_.F_reks                 1                 4 x 4         0.000
+    reel_.temp_buffer            1                 4 x 4         0.000
+    Ca_                          1                 4 x 4         0.000
+    Cb_                          1                 4 x 4         0.000
+    Da_                          1                 4 x 4         0.000
+    Db_                          1                 4 x 4         0.000
+    H_                           1                 4 x 4         0.000
+    S_                           1                 4 x 4         0.000
+    ---------------------------------------------------------------------
+    TOTAL                                                        0.000
+
+   =========================================================================
+
+                                REKS Studio
+
+           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
+             State-Averaged (SA) and State-Interaction (SI)
+
+            Konstantin Komarov, Michael Filatov, Seung Kyu Min
+
+    Ulsan National Institute of Science and Technology (UNIST), South Korea
+   =========================================================================
+
+    REKS Studio Setup
+    -----------------
+      Variant            REKS(2,2)  scheme 0  spin 0  (singlet)
+      Active space       2 electrons in 2 orbitals,  core 0
+      Active MO indices  1A 2A 
+
+    Pairing schemes (GVB(2,2) geminal pairs)
+
+      scheme 0 : (a,b)
+
+        GVB(2,2) wavefunctions for pair (p,q)
+          Singlet closed-shell
+            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
+                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
+            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
+                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
+          Singlet open-shell
+            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
+                         +1/sqrt(2.0) * |q,p_|
+          FON constraint: n_p + n_q = 2.0
+
+    SA-REKS ensemble
+    ----------------
+
+      K    config weight      definition
+      0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
+      1    OSS1   0.500000    A[(core) Psi_1(a,b) ]
+                  ------------
+                  sum = 1.000000
+
+      E[SA-REKS] = 0.500000 * E(PPS1)
+                 + 0.500000 * E(OSS1)
+
+    SSR pools
+    ---------
+
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
+
+      K    config definition
+      0    PPS1   A[(core) Psi_0(a,b) ]
+      1    OSS1   A[(core) Psi_1(a,b) ]
+      2    DES1   A[(core) Psi_2(a,b) ]
+
+    Run diagnostics
+    ---------------
+      FON solver:          plain F_reks + FON Newton (no accelerator)
+      Interpolation delta: 0.4000
+      Initial FONs:         unit 0: (1.000000, 1.000000)
+      Report level:        4
+      f_interp sanity:     f(0)=0.0000 f(0.25)=0.3449 f(0.5)=0.6248 f(1)=1.0000
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   2
+      Number of AO shells:               4
+      Number of primitives:              8
+      Number of atomic orbitals:         4
+      Number of basis functions:         4
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 165 doubles for integral storage.
+  We computed 55 shell quartets total.
+  Whereas there are 55 unique shell quartets.
+
+  Computing range-separated integrals for PK
+  We computed 55 wK shell quartets total.
+  Whereas there are 55 wK unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                   No
+    wK tasked:                 Yes
+    Omega:               4.000E-01
+    Memory [MiB]:              374
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Cached 100.0% of DFT collocation blocks in 0.001 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 2.3181403645E-01.
+  Reciprocal condition number of the overlap matrix is 1.0819557609E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A          4       4 
+   -------------------------
+    Total       4       4
+   -------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
+
+
+  form_F: SAD iteration
+  [FORM_C] iter=0 cold path: blind-diag of Fa_
+  [LEVEL_SHIFT] iter=0 GUESS eps: act[0]=-0.370100 act[1]=-0.098366 virt[2]=+0.888314 virt[3]=+0.921625
+   @REKS iter SAD:    -0.81163569195571   -8.11636e-01   0.00000e+00 
+  [E_MICRO] iter=1 E[|a,a_|]=-1.0365030352 E[|b,b_|]=-0.6834097099 E[|a,b_|]=-0.8673783768 E[|a,b|]=-0.9722938903
+  [C_MICRO] iter=1 C[|a,a_|]=0.2500000000 C[|b,b_|]=0.2500000000 C[|a,b_|]=0.5000000000 C[|a,b|]=0.0000000000
+  [FON] iter=1 n-FON0=(1.00000000, 1.00000000)
+  [GVB-FON] iter=1 multi-start 0: start=(1.0000) -> FON=(1.770414) E=-0.9068504415
+  [GVB-FON] iter=1 multi-start 1: start=(1.8597) -> FON=(1.770414) E=-0.9068504415
+  [GVB-FON] iter=1 multi-start picked branch 0 (E=-0.9068504415, interior preferred)
+  [GVB-FON] iter=1 init: FON=(1.770414)
+  [REKS] iter=1 E_SA=-0.90685044146096 dE=+0.000000e+00 f0=1.77041398 df0=+0.0000e+00 fgap0=+0.271734
+  [E_MICRO] iter=1 E[|a,a_|]=-1.0365030352 E[|b,b_|]=-0.6834097099 E[|a,b_|]=-0.8673783768 E[|a,b|]=-0.9722938903
+  [C_MICRO] iter=1 C[|a,a_|]=0.4426034942 C[|b,b_|]=0.0573965058 C[|a,b_|]=0.7366088733 C[|a,b|]=-0.2366088733
+  [FON] iter=1 n-FON0=(1.77041398, 0.22958602)
+
+  form_F: REKS iteration 1
+  [TRAH] iter=1 grad_check ||g_orb||=3.04755e-16 g_fon0=+1.79920e-17 g_orb: (0,1)=-3.04755e-16
+  [F_REKS] iter=1               0               1        
+  [F_REKS] iter=1    0     -0.427604        0.000000  
+  [F_REKS] iter=1    1      0.000000       -0.239420  
+  [F_REKS] iter=1 GVB(0,1)[0,1]=-0.188184 maxoff=0.000000 max_ca=0.000000 max_av=0.004705
+  [LEVEL_SHIFT] iter=1 before_shift F_diag: act[0]=-0.427604 act[1]=-0.239420 virt[2]=+0.906813 virt[3]=+0.938234
+  [LEVEL_SHIFT] iter=1 after_shift  F_diag: act[0]=+0.172396 act[1]=+0.960580 virt[2]=+2.706813 virt[3]=+2.738234
+  [LEVEL_SHIFT] iter=1 after_diag (shifted) eps: act[0]=+0.172392 act[1]=+0.960568 virt[2]=+2.706826 virt[3]=+2.738238
+  [LEVEL_SHIFT] iter=1 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   +1.0000   -0.0000   -0.0000   -0.0013
+           act [   1]   -0.0000   -1.0000   -0.0027   +0.0000
+           virt[   2]   +0.0000   -0.0027   +1.0000   -0.0000
+           virt[   3]   +0.0013   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=1 shift_undo  eps: act[0]=-0.427610 act[1]=-0.239437 virt[2]=+0.906830 virt[3]=+0.938240
+  [LEVEL_SHIFT] iter=1 after_reorder eps: act[0]=-0.427610 act[1]=-0.239437 virt[2]=+0.906830 virt[3]=+0.938240
+  [LEVEL_SHIFT] iter=1 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0013
+           act [   1]   -0.0000   +1.0000   -0.0027   +0.0000
+           virt[   2]   +0.0000   +0.0027   +1.0000   -0.0000
+           virt[   3]   +0.0013   -0.0000   +0.0000   +1.0000
+  [FORM_C] iter=1 post_diag: eps= -0.427610 -0.239437 max_mix=0.0027 mix_target=2 swaps=0
+  [FORM_C] iter=1 U_diag: U(0,0)=0.999999 U(1,1)=0.999996 | offdiag: U(0,1)=0.000000
+   @REKS iter   1:    -0.90685044146096   -9.52147e-02   2.66932e-03 PLAIN/SHIFT
+  [E_MICRO] iter=2 E[|a,a_|]=-1.0365596191 E[|b,b_|]=-0.6836988180 E[|a,b_|]=-0.8674945476 E[|a,b|]=-0.9727457803
+  [C_MICRO] iter=2 C[|a,a_|]=0.4426034942 C[|b,b_|]=0.0573965058 C[|a,b_|]=0.7366088733 C[|a,b|]=-0.2366088733
+  [FON] iter=2 n-FON0=(1.77041398, 0.22958602)
+  [GVB-FON] iter=2 n-NR_iters=3 n-FON=(1.76894024) n-prev=(1.77041398)
+  [REKS] iter=2 E_SA=-0.90687098161218 dE=-4.320336e-02 f0=1.76894024 df0=-1.4737e-03 fgap0=+0.188173
+  [E_MICRO] iter=2 E[|a,a_|]=-1.0365596191 E[|b,b_|]=-0.6836988180 E[|a,b_|]=-0.8674945476 E[|a,b|]=-0.9727457803
+  [C_MICRO] iter=2 C[|a,a_|]=0.4422350612 C[|b,b_|]=0.0577649388 C[|a,b_|]=0.7353712970 C[|a,b|]=-0.2353712970
+  [FON] iter=2 n-FON0=(1.76894024, 0.23105976)
+
+  form_F: REKS iteration 2
+  [TRAH] iter=2 grad_check ||g_orb||=5.48069e-16 g_fon0=+4.29745e-13 g_orb: (0,1)=-5.48069e-16
+  [F_REKS] iter=2               0               1        
+  [F_REKS] iter=2    0     -0.427247        0.000000  
+  [F_REKS] iter=2    1      0.000000       -0.239201  
+  [F_REKS] iter=2 GVB(0,1)[0,1]=-0.188046 maxoff=0.000000 max_ca=0.000000 max_av=0.002417
+  [LEVEL_SHIFT] iter=2 before_shift F_diag: act[0]=-0.427247 act[1]=-0.239201 virt[2]=+0.906993 virt[3]=+0.938494
+  [LEVEL_SHIFT] iter=2 after_shift  F_diag: act[0]=+0.172753 act[1]=+0.960799 virt[2]=+2.706993 virt[3]=+2.738494
+  [LEVEL_SHIFT] iter=2 after_diag (shifted) eps: act[0]=+0.172752 act[1]=+0.960795 virt[2]=+2.706996 virt[3]=+2.738495
+  [LEVEL_SHIFT] iter=2 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   -1.0000   -0.0000   +0.0000   -0.0007
+           act [   1]   +0.0000   -1.0000   +0.0014   +0.0000
+           virt[   2]   +0.0000   -0.0014   -1.0000   +0.0000
+           virt[   3]   -0.0007   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=2 shift_undo  eps: act[0]=-0.427249 act[1]=-0.239206 virt[2]=+0.906998 virt[3]=+0.938496
+  [LEVEL_SHIFT] iter=2 after_reorder eps: act[0]=-0.427249 act[1]=-0.239206 virt[2]=+0.906998 virt[3]=+0.938496
+  [LEVEL_SHIFT] iter=2 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0007
+           act [   1]   -0.0000   +1.0000   -0.0014   +0.0000
+           virt[   2]   -0.0000   +0.0014   +1.0000   +0.0000
+           virt[   3]   +0.0007   -0.0000   -0.0000   +1.0000
+  [FORM_C] iter=2 post_diag: eps= -0.427249 -0.239206 max_mix=0.0014 mix_target=2 swaps=0
+  [FORM_C] iter=2 U_diag: U(0,0)=1.000000 U(1,1)=0.999999 | offdiag: U(0,1)=0.000000
+   @REKS iter   2:    -0.90687098161218   -2.05402e-05   1.42581e-03 PLAIN/SHIFT
+  [E_MICRO] iter=3 E[|a,a_|]=-1.0365873308 E[|b,b_|]=-0.6838363289 E[|a,b_|]=-0.8675482973 E[|a,b|]=-0.9729756547
+  [C_MICRO] iter=3 C[|a,a_|]=0.4422350612 C[|b,b_|]=0.0577649388 C[|a,b_|]=0.7353712970 C[|a,b|]=-0.2353712970
+  [FON] iter=3 n-FON0=(1.76894024, 0.23105976)
+  [GVB-FON] iter=3 n-NR_iters=3 n-FON=(1.76818277) n-prev=(1.76894024)
+  [REKS] iter=3 E_SA=-0.90687666647445 dE=-5.869454e-06 f0=1.76818277 df0=-7.5747e-04 fgap0=+0.188043
+
+  form_F: REKS iteration 3
+  [TRAH] iter=3 grad_check ||g_orb||=2.40741e-16 g_fon0=+6.07712e-14 g_orb: (0,1)=+2.40741e-16
+  [F_REKS] iter=3               0               1        
+  [F_REKS] iter=3    0     -0.427056       -0.000000  
+  [F_REKS] iter=3    1     -0.000000       -0.239077  
+  [F_REKS] iter=3 GVB(0,1)[0,1]=-0.187979 maxoff=0.000000 max_ca=0.000000 max_av=0.001235
+  [LEVEL_SHIFT] iter=3 before_shift F_diag: act[0]=-0.427056 act[1]=-0.239077 virt[2]=+0.907088 virt[3]=+0.938634
+  [LEVEL_SHIFT] iter=3 after_shift  F_diag: act[0]=+0.172944 act[1]=+0.960923 virt[2]=+2.707088 virt[3]=+2.738634
+  [LEVEL_SHIFT] iter=3 after_diag (shifted) eps: act[0]=+0.172944 act[1]=+0.960922 virt[2]=+2.707089 virt[3]=+2.738634
+  [LEVEL_SHIFT] iter=3 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0004
+           act [   1]   +0.0000   -1.0000   -0.0007   +0.0000
+           virt[   2]   +0.0000   -0.0007   +1.0000   -0.0000
+           virt[   3]   +0.0004   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=3 shift_undo  eps: act[0]=-0.427056 act[1]=-0.239078 virt[2]=+0.907089 virt[3]=+0.938635
+  [LEVEL_SHIFT] iter=3 after_reorder eps: act[0]=-0.427056 act[1]=-0.239078 virt[2]=+0.907089 virt[3]=+0.938635
+  [LEVEL_SHIFT] iter=3 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   -0.0000   -0.0000   -0.0004
+           act [   1]   +0.0000   +1.0000   -0.0007   +0.0000
+           virt[   2]   +0.0000   +0.0007   +1.0000   -0.0000
+           virt[   3]   +0.0004   -0.0000   +0.0000   +1.0000
+  [FORM_C] iter=3 post_diag: eps= -0.427056 -0.239078 max_mix=0.0007 mix_target=2 swaps=0
+  [FORM_C] iter=3 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
+   @REKS iter   3:    -0.90687666647445   -5.68486e-06   7.63702e-04 PLAIN/SHIFT
+  [E_MICRO] iter=4 E[|a,a_|]=-1.0366015396 E[|b,b_|]=-0.6839037082 E[|a,b_|]=-0.8675743688 E[|a,b|]=-0.9730940158
+  [C_MICRO] iter=4 C[|a,a_|]=0.4420456928 C[|b,b_|]=0.0579543072 C[|a,b_|]=0.7347370574 C[|a,b|]=-0.2347370574
+  [FON] iter=4 n-FON0=(1.76818277, 0.23181723)
+  [GVB-FON] iter=4 n-NR_iters=3 n-FON=(1.76779125) n-prev=(1.76818277)
+  [REKS] iter=4 E_SA=-0.90687824200474 dE=-1.624109e-06 f0=1.76779125 df0=-3.9152e-04 fgap0=+0.187978
+
+  form_F: REKS iteration 4
+  [TRAH] iter=4 grad_check ||g_orb||=1.96555e-16 g_fon0=+4.29356e-15 g_orb: (0,1)=-1.96555e-16
+  [F_REKS] iter=4               0               1        
+  [F_REKS] iter=4    0     -0.426954        0.000000  
+  [F_REKS] iter=4    1      0.000000       -0.239008  
+  [F_REKS] iter=4 GVB(0,1)[0,1]=-0.187946 maxoff=0.000000 max_ca=0.000000 max_av=0.000627
+  [LEVEL_SHIFT] iter=4 before_shift F_diag: act[0]=-0.426954 act[1]=-0.239008 virt[2]=+0.907140 virt[3]=+0.938710
+  [LEVEL_SHIFT] iter=4 after_shift  F_diag: act[0]=-0.126954 act[1]=+0.360992 virt[2]=+1.807140 virt[3]=+1.838710
+  [FORM_C] iter=4 adaptive_shift: 0.3000 (user=0.600)
+  [LEVEL_SHIFT] iter=4 after_diag (shifted) eps: act[0]=-0.126954 act[1]=+0.360991 virt[2]=+1.807141 virt[3]=+1.838710
+  [LEVEL_SHIFT] iter=4 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   -1.0000   -0.0000   +0.0000   -0.0003
+           act [   1]   +0.0000   -1.0000   +0.0004   +0.0000
+           virt[   2]   -0.0000   -0.0004   -1.0000   +0.0000
+           virt[   3]   -0.0003   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=4 shift_undo  eps: act[0]=-0.426954 act[1]=-0.239009 virt[2]=+0.907141 virt[3]=+0.938710
+  [LEVEL_SHIFT] iter=4 after_reorder eps: act[0]=-0.426954 act[1]=-0.239009 virt[2]=+0.907141 virt[3]=+0.938710
+  [LEVEL_SHIFT] iter=4 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0003
+           act [   1]   -0.0000   +1.0000   -0.0004   +0.0000
+           virt[   2]   +0.0000   +0.0004   +1.0000   +0.0000
+           virt[   3]   +0.0003   -0.0000   -0.0000   +1.0000
+  [FORM_C] iter=4 post_diag: eps= -0.426954 -0.239009 max_mix=0.0004 mix_target=2 swaps=0
+  [FORM_C] iter=4 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
+   @REKS iter   4:    -0.90687824200474   -1.57553e-06   4.10661e-04 PLAIN/SHIFT
+  [E_MICRO] iter=5 E[|a,a_|]=-1.0366113053 E[|b,b_|]=-0.6839440898 E[|a,b_|]=-0.8675903336 E[|a,b|]=-0.9731703103
+  [C_MICRO] iter=5 C[|a,a_|]=0.4419478121 C[|b,b_|]=0.0580521879 C[|a,b_|]=0.7344097249 C[|a,b|]=-0.2344097249
+  [FON] iter=5 n-FON0=(1.76779125, 0.23220875)
+  [GVB-FON] iter=5 n-NR_iters=3 n-FON=(1.76754004) n-prev=(1.76779125)
+  [REKS] iter=5 E_SA=-0.90687875000033 dE=-5.184155e-07 f0=1.76754004 df0=-2.5121e-04 fgap0=+0.187945
+
+  form_F: REKS iteration 5
+  [TRAH] iter=5 grad_check ||g_orb||=5.91524e-16 g_fon0=+4.46176e-16 g_orb: (0,1)=+5.91524e-16
+  [F_REKS] iter=5               0               1        
+  [F_REKS] iter=5    0     -0.426886       -0.000000  
+  [F_REKS] iter=5    1     -0.000000       -0.238961  
+  [F_REKS] iter=5 GVB(0,1)[0,1]=-0.187924 maxoff=0.000000 max_ca=0.000000 max_av=0.000250
+  [LEVEL_SHIFT] iter=5 before_shift F_diag: act[0]=-0.426886 act[1]=-0.238961 virt[2]=+0.907180 virt[3]=+0.938764
+  [LEVEL_SHIFT] iter=5 after_shift  F_diag: act[0]=-0.276886 act[1]=+0.061039 virt[2]=+1.357180 virt[3]=+1.388764
+  [FORM_C] iter=5 adaptive_shift: 0.1500 (user=0.600)
+  [LEVEL_SHIFT] iter=5 after_diag (shifted) eps: act[0]=-0.276886 act[1]=+0.061039 virt[2]=+1.357180 virt[3]=+1.388764
+  [LEVEL_SHIFT] iter=5 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0001
+           act [   1]   +0.0000   -1.0000   -0.0002   +0.0000
+           virt[   2]   -0.0000   -0.0002   +1.0000   -0.0000
+           virt[   3]   +0.0001   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=5 shift_undo  eps: act[0]=-0.426886 act[1]=-0.238961 virt[2]=+0.907180 virt[3]=+0.938764
+  [LEVEL_SHIFT] iter=5 after_reorder eps: act[0]=-0.426886 act[1]=-0.238961 virt[2]=+0.907180 virt[3]=+0.938764
+  [LEVEL_SHIFT] iter=5 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   -0.0000   -0.0000   -0.0001
+           act [   1]   +0.0000   +1.0000   -0.0002   +0.0000
+           virt[   2]   -0.0000   +0.0002   +1.0000   -0.0000
+           virt[   3]   +0.0001   -0.0000   +0.0000   +1.0000
+  [FORM_C] iter=5 post_diag: eps= -0.426886 -0.238961 max_mix=0.0002 mix_target=2 swaps=0
+  [FORM_C] iter=5 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
+   @REKS iter   5:    -0.90687875000033   -5.07996e-07   1.69345e-04 PLAIN/SHIFT
+  [E_MICRO] iter=6 E[|a,a_|]=-1.0366159860 E[|b,b_|]=-0.6839618104 E[|a,b_|]=-0.8675974555 E[|a,b|]=-0.9732054826
+  [C_MICRO] iter=6 C[|a,a_|]=0.4418850095 C[|b,b_|]=0.0581149905 C[|a,b_|]=0.7341998773 C[|a,b|]=-0.2341998773
+  [FON] iter=6 n-FON0=(1.76754004, 0.23245996)
+  [GVB-FON] iter=6 n-NR_iters=3 n-FON=(1.76742460) n-prev=(1.76754004)
+  [REKS] iter=6 E_SA=-0.90687884126922 dE=-9.702174e-08 f0=1.76742460 df0=-1.1544e-04 fgap0=+0.187924
+
+  form_F: REKS iteration 6
+  [TRAH] iter=6 grad_check ||g_orb||=3.37244e-16 g_fon0=+1.40789e-09 g_orb: (0,1)=+3.37244e-16
+  [F_REKS] iter=6               0               1        
+  [F_REKS] iter=6    0     -0.426853       -0.000000  
+  [F_REKS] iter=6    1     -0.000000       -0.238939  
+  [F_REKS] iter=6 GVB(0,1)[0,1]=-0.187915 maxoff=0.000000 max_ca=0.000000 max_av=0.000081
+  [LEVEL_SHIFT] iter=6 before_shift F_diag: act[0]=-0.426853 act[1]=-0.238939 virt[2]=+0.907200 virt[3]=+0.938791
+  [LEVEL_SHIFT] iter=6 after_shift  F_diag: act[0]=-0.351853 act[1]=-0.088939 virt[2]=+1.132200 virt[3]=+1.163791
+  [FORM_C] iter=6 adaptive_shift: 0.0750 (user=0.600)
+  [LEVEL_SHIFT] iter=6 after_diag (shifted) eps: act[0]=-0.351853 act[1]=-0.088939 virt[2]=+1.132200 virt[3]=+1.163791
+  [LEVEL_SHIFT] iter=6 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   +0.0000   -0.0000
+           act [   1]   -0.0000   +1.0000   +0.0001   -0.0000
+           virt[   2]   +0.0000   +0.0001   -1.0000   -0.0000
+           virt[   3]   +0.0000   +0.0000   -0.0000   +1.0000
+  [LEVEL_SHIFT] iter=6 shift_undo  eps: act[0]=-0.426853 act[1]=-0.238939 virt[2]=+0.907200 virt[3]=+0.938791
+  [LEVEL_SHIFT] iter=6 after_reorder eps: act[0]=-0.426853 act[1]=-0.238939 virt[2]=+0.907200 virt[3]=+0.938791
+  [LEVEL_SHIFT] iter=6 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0000
+           act [   1]   -0.0000   +1.0000   -0.0001   -0.0000
+           virt[   2]   +0.0000   +0.0001   +1.0000   -0.0000
+           virt[   3]   +0.0000   +0.0000   +0.0000   +1.0000
+  [FORM_C] iter=6 post_diag: eps= -0.426853 -0.238939 max_mix=0.0001 mix_target=2 swaps=0
+  [FORM_C] iter=6 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
+   @REKS iter   6:    -0.90687884126922   -9.12689e-08   5.37643e-05 PLAIN/SHIFT
+  [E_MICRO] iter=7 E[|a,a_|]=-1.0366175941 E[|b,b_|]=-0.6839678461 E[|a,b_|]=-0.8675998795 E[|a,b|]=-0.9732175776
+  [C_MICRO] iter=7 C[|a,a_|]=0.4418561506 C[|b,b_|]=0.0581438494 C[|a,b_|]=0.7341034947 C[|a,b|]=-0.2341034947
+  [FON] iter=7 n-FON0=(1.76742460, 0.23257540)
+  [GVB-FON] iter=7 n-NR_iters=3 n-FON=(1.76738488) n-prev=(1.76742460)
+  [REKS] iter=7 E_SA=-0.90687885088938 dE=-1.097798e-08 f0=1.76738488 df0=-3.9723e-05 fgap0=+0.187915
+
+  form_F: REKS iteration 7
+  [TRAH] iter=7 grad_check ||g_orb||=3.41939e-16 g_fon0=+2.64099e-10 g_orb: (0,1)=+3.41939e-16
+  [F_REKS] iter=7               0               1        
+  [F_REKS] iter=7    0     -0.426842       -0.000000  
+  [F_REKS] iter=7    1     -0.000000       -0.238931  
+  [F_REKS] iter=7 GVB(0,1)[0,1]=-0.187911 maxoff=0.000000 max_ca=0.000000 max_av=0.000023
+  [LEVEL_SHIFT] iter=7 before_shift F_diag: act[0]=-0.426842 act[1]=-0.238931 virt[2]=+0.907207 virt[3]=+0.938800
+  [LEVEL_SHIFT] iter=7 after_shift  F_diag: act[0]=-0.389342 act[1]=-0.163931 virt[2]=+1.019707 virt[3]=+1.051300
+  [FORM_C] iter=7 adaptive_shift: 0.0375 (user=0.600)
+  [LEVEL_SHIFT] iter=7 after_diag (shifted) eps: act[0]=-0.389342 act[1]=-0.163931 virt[2]=+1.019707 virt[3]=+1.051300
+  [LEVEL_SHIFT] iter=7 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   +1.0000   -0.0000   +0.0000   -0.0000
+           act [   1]   -0.0000   -1.0000   +0.0000   -0.0000
+           virt[   2]   +0.0000   -0.0000   -1.0000   -0.0000
+           virt[   3]   +0.0000   -0.0000   -0.0000   +1.0000
+  [LEVEL_SHIFT] iter=7 shift_undo  eps: act[0]=-0.426842 act[1]=-0.238931 virt[2]=+0.907207 virt[3]=+0.938800
+  [LEVEL_SHIFT] iter=7 after_reorder eps: act[0]=-0.426842 act[1]=-0.238931 virt[2]=+0.907207 virt[3]=+0.938800
+  [LEVEL_SHIFT] iter=7 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0000
+           act [   1]   -0.0000   +1.0000   -0.0000   -0.0000
+           virt[   2]   +0.0000   +0.0000   +1.0000   -0.0000
+           virt[   3]   +0.0000   +0.0000   +0.0000   +1.0000
+  [FORM_C] iter=7 post_diag: eps= -0.426842 -0.238931 max_mix=0.0000 mix_target=2 swaps=0
+  [FORM_C] iter=7 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
+   @REKS iter   7:    -0.90687885088938   -9.62017e-09   1.37680e-05 PLAIN/SHIFT
+  [E_MICRO] iter=8 E[|a,a_|]=-1.0366180141 E[|b,b_|]=-0.6839695865 E[|a,b_|]=-0.8676005592 E[|a,b|]=-0.9732209319
+  [C_MICRO] iter=8 C[|a,a_|]=0.4418462198 C[|b,b_|]=0.0581537802 C[|a,b_|]=0.7340703350 C[|a,b|]=-0.2340703350
+  [FON] iter=8 n-FON0=(1.76738488, 0.23261512)
+  [GVB-FON] iter=8 n-NR_iters=3 n-FON=(1.76737379) n-prev=(1.76738488)
+  [REKS] iter=8 E_SA=-0.90687885156631 dE=-8.450862e-10 f0=1.76737379 df0=-1.1088e-05 fgap0=+0.187911
+
+  form_F: REKS iteration 8
+  [TRAH] iter=8 grad_check ||g_orb||=5.13437e-16 g_fon0=-8.04657e-18 g_orb: (0,1)=+5.13437e-16
+  [F_REKS] iter=8               0               1        
+  [F_REKS] iter=8    0     -0.426839       -0.000000  
+  [F_REKS] iter=8    1     -0.000000       -0.238929  
+  [F_REKS] iter=8 GVB(0,1)[0,1]=-0.187911 maxoff=0.000000 max_ca=0.000000 max_av=0.000006
+  [LEVEL_SHIFT] iter=8 before_shift F_diag: act[0]=-0.426839 act[1]=-0.238929 virt[2]=+0.907208 virt[3]=+0.938802
+  [LEVEL_SHIFT] iter=8 after_shift  F_diag: act[0]=-0.408089 act[1]=-0.201429 virt[2]=+0.963458 virt[3]=+0.995052
+  [FORM_C] iter=8 adaptive_shift: 0.0187 (user=0.600)
+  [LEVEL_SHIFT] iter=8 after_diag (shifted) eps: act[0]=-0.408089 act[1]=-0.201429 virt[2]=+0.963458 virt[3]=+0.995052
+  [LEVEL_SHIFT] iter=8 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   +0.0000   -0.0000
+           act [   1]   +0.0000   -1.0000   -0.0000   +0.0000
+           virt[   2]   -0.0000   -0.0000   +1.0000   -0.0000
+           virt[   3]   +0.0000   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=8 shift_undo  eps: act[0]=-0.426839 act[1]=-0.238929 virt[2]=+0.907208 virt[3]=+0.938802
+  [LEVEL_SHIFT] iter=8 after_reorder eps: act[0]=-0.426839 act[1]=-0.238929 virt[2]=+0.907208 virt[3]=+0.938802
+  [LEVEL_SHIFT] iter=8 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   -0.0000   +0.0000   -0.0000
+           act [   1]   +0.0000   +1.0000   -0.0000   +0.0000
+           virt[   2]   -0.0000   +0.0000   +1.0000   -0.0000
+           virt[   3]   +0.0000   -0.0000   +0.0000   +1.0000
+  [FORM_C] iter=8 post_diag: eps= -0.426839 -0.238929 max_mix=0.0000 mix_target=2 swaps=0
+  [FORM_C] iter=8 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=-0.000000
+   @REKS iter   8:    -0.90687885156631   -6.76926e-10   3.04461e-06 PLAIN/SHIFT
+  [E_MICRO] iter=9 E[|a,a_|]=-1.0366181022 E[|b,b_|]=-0.6839700529 E[|a,b_|]=-0.8676007310 E[|a,b|]=-0.9732217524
+  [C_MICRO] iter=9 C[|a,a_|]=0.4418434478 C[|b,b_|]=0.0581565522 C[|a,b_|]=0.7340610796 C[|a,b|]=-0.2340610796
+  [FON] iter=9 n-FON0=(1.76737379, 0.23262621)
+  [GVB-FON] iter=9 n-NR_iters=3 n-FON=(1.76737104) n-prev=(1.76737379)
+  [REKS] iter=9 E_SA=-0.90687885160427 dE=-5.129996e-11 f0=1.76737104 df0=-2.7522e-06 fgap0=+0.187911
+
+  form_F: REKS iteration 9
+  [TRAH] iter=9 grad_check ||g_orb||=2.64181e-16 g_fon0=+2.73555e-12 g_orb: (0,1)=-2.64181e-16
+  [F_REKS] iter=9               0               1        
+  [F_REKS] iter=9    0     -0.426839        0.000000  
+  [F_REKS] iter=9    1      0.000000       -0.238928  
+  [F_REKS] iter=9 GVB(0,1)[0,1]=-0.187910 maxoff=0.000000 max_ca=0.000000 max_av=0.000002
+  [LEVEL_SHIFT] iter=9 before_shift F_diag: act[0]=-0.426839 act[1]=-0.238928 virt[2]=+0.907209 virt[3]=+0.938803
+  [LEVEL_SHIFT] iter=9 after_shift  F_diag: act[0]=-0.416839 act[1]=-0.218928 virt[2]=+0.937209 virt[3]=+0.968803
+  [FORM_C] iter=9 adaptive_shift: 0.0100 (user=0.600)
+  [LEVEL_SHIFT] iter=9 after_diag (shifted) eps: act[0]=-0.416839 act[1]=-0.218928 virt[2]=+0.937209 virt[3]=+0.968803
+  [LEVEL_SHIFT] iter=9 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   -1.0000   -0.0000   +0.0000   -0.0000
+           act [   1]   +0.0000   -1.0000   +0.0000   +0.0000
+           virt[   2]   -0.0000   -0.0000   -1.0000   +0.0000
+           virt[   3]   -0.0000   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=9 shift_undo  eps: act[0]=-0.426839 act[1]=-0.238928 virt[2]=+0.907209 virt[3]=+0.938803
+  [LEVEL_SHIFT] iter=9 after_reorder eps: act[0]=-0.426839 act[1]=-0.238928 virt[2]=+0.907209 virt[3]=+0.938803
+  [LEVEL_SHIFT] iter=9 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0000
+           act [   1]   -0.0000   +1.0000   -0.0000   +0.0000
+           virt[   2]   +0.0000   +0.0000   +1.0000   +0.0000
+           virt[   3]   +0.0000   -0.0000   -0.0000   +1.0000
+  [FORM_C] iter=9 post_diag: eps= -0.426839 -0.238928 max_mix=0.0000 mix_target=2 swaps=0
+  [FORM_C] iter=9 U_diag: U(0,0)=1.000000 U(1,1)=1.000000 | offdiag: U(0,1)=0.000000
+   @REKS iter   9:    -0.90687885160427   -3.79670e-11   6.33491e-07 PLAIN/SHIFT
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =    2.0000020209 ; deviation = 2.021e-06 
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Core Doubly Occupied (0):                                             
+
+    
+
+    Active Fractionally Occupied (2):                                     
+
+       1A   (a) -0.426839    n_a =  1.767371
+       2A   (b) -0.238929    n_b =  0.232629
+
+    Virtual (2):                                                          
+
+       3A      0.907208     4A      0.938802  
+
+  @REKS Final Energy:    -0.90687885160427
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              0.3307357566687500
+    One-Electron Energy =                  -1.6545152081801759
+    Two-Electron Energy =                   0.6132512510332867
+    DFT Exchange-Correlation Energy =      -0.1963506511261351
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -0.9068788516042745
+
+   => SA-REKS Energy Decomposition <=
+
+    config      weight       E(config) [Eh]        w * E(config)
+    ------------------------------------------------------------
+    PPS1      0.500000      -1.051777993713      -0.525888996856
+    OSS1      0.500000      -0.761979709496      -0.380989854748
+    ------------------------------------------------------------
+    E[SA-REKS]                                   -0.906878851604
+
+  REKS SAVE: persisted FON vectors and active-space metadata (n=1)
+
+  SI Eigenproblem: standard (S = I), dimension 3
+  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
+    E[ 0] =      -1.051777993713   PPS1(+100%)
+    E[ 1] =      -0.761979709496   OSS1(+100%)
+    E[ 2] =      -0.668810161392   DES1(+100%)
+
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
+
+    [tag1] Microstate Energies (sorted by energy)
+    --------------------------------------
+      E[|a,a_|] =      -1.036618102222 Ha
+      E[|a,b| ] =      -0.973221752448 Ha
+      E[|a,b_|] =      -0.867600730972 Ha
+      E[|b,b_|] =      -0.683970052882 Ha
+    --------------------------------------
+
+
+    [tag2] Fractional Occupation Numbers (active orbitals)
+    --------------------------------------------------
+      Geminal Pairs  Scheme 0: (a,b)
+    --------------------------------------------------
+      Orbital                 1A          2A 
+      Energy (Ha)      -0.426839   -0.238929 
+      REKS label               a           b 
+      n-FON (Scheme0)   1.767371    0.232629 
+    --------------------------------------------------
+
+    [tag3] Lagrangian eps_pq and ERI (pq|st) for building SSR(2,2) Hamiltonian matrix
+    -------------------------------------------------------------------------------------
+      pq      eps_pq    st:         ab
+    -------------------------------------------------------------------------------------
+      ab    0.000000           --    
+    -------------------------------------------------------------------------------------
+
+    [tag4] Pre-diagonalization SI Hamiltonian (3x3)
+    -----------------------------------------
+                            PPS1          OSS1          DES1
+      PPS1             -1.051778     +0.000000     +0.000000
+      OSS1             +0.000000     -0.761980     +0.000000
+      DES1             +0.000000     +0.000000     -0.668810
+    -----------------------------------------
+
+    [tag5] SI Overlap S (3x3)
+    -----------------------------------------
+                            PPS1          OSS1          DES1
+      PPS1             +1.000000     +0.000000     +0.000000
+      OSS1             +0.000000     +1.000000     +0.000000
+      DES1             +0.000000     +0.000000     +1.000000
+    -----------------------------------------
+
+    [tag6] Adiabatic State Energies
+    ------------------------
+      SSR State S0        -1.051777993713 Ha
+      SSR State S1        -0.761979709496 Ha
+      SSR State S2        -0.668810161392 Ha
+    ------------------------
+
+    [tag7] Excitation Energies (from S0)
+    -----------------------------
+      S0 -> S1 : Delta E =     0.289798 Ha =     7.885813 eV
+      S0 -> S2 : Delta E =     0.382968 Ha =    10.421086 eV
+    -----------------------------
+
+    [tag8] Transition Dipole Moments (a.u.)
+    --------------------------------
+      Pair                 mu_x         mu_y         mu_z         |mu|
+      S0 -> S1          0.000000     0.000000     1.384391     1.384391
+      S0 -> S2          0.000000     0.000000     0.000000     0.000000
+      S1 -> S2          0.000000     0.000000    -2.960846     2.960846
+    --------------------------------
+
+    [tag9] Oscillator Strengths
+    --------------------
+      Pair                    f      dE (eV)
+      S0 -> S1           0.37027       7.8858
+      S0 -> S2           0.00000      10.4211
+      S1 -> S2           0.54452       2.5353
+    --------------------
+
+
+  =========================================================================
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
+  -------------------------------------------------------------------------
+
+    [tag10] Table A: SI eigenvector composition (full)
+    ------------------------------------------
+      k    E_k (Ha)                      PPS1          OSS1          DES1
+      0         -1.051777993713     +1.000000     +0.000000     +0.000000
+      1         -0.761979709496     +0.000000     -1.000000     +0.000000
+      2         -0.668810161392     -0.000000     -0.000000     -1.000000
+    ------------------------------------------
+
+    [tag11] Table B: per-state FONs and natural orbitals
+    --------------------------------------------
+      columns = natural orbitals alpha with occupation n_alpha
+      rows = coefficient on each active SCF MO by energy-rank label
+      active SCF MO rows:  a=1A b=2A
+
+      SSR state 0:
+        n_alpha:        1.767371    0.232629
+        MO 1A            +1.0000     +0.0000
+        MO 2A            +0.0000     +1.0000
+
+      SSR state 1:
+        n_alpha:        1.000000    1.000000
+        MO 1A            -0.7071     -0.7071
+        MO 2A            +0.7071     -0.7071
+
+      SSR state 2:
+        n_alpha:        0.232629    1.767371
+        MO 1A            -1.0000     +0.0000
+        MO 2A            +0.0000     +1.0000
+    --------------------------------------------
+
+    [tag12] Integrity check
+    ---------------
+      state  0: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.2326, +1.7674]
+      state  1: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
+      state  2: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.2326, +1.7674]
+    ---------------
+  =========================================================================
+  End of 3SI-2SA-REKS(2,2) SSR output.
+  =========================================================================
+
+
+Computation Completed
+
+*** tstop() called on constlike at Tue Dec  8 01:41:46 2026
+Module time:
+	user time   =       0.18 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.18 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+    wPBE REKS(2,2) E_sa...................................................................PASSED
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Tue Dec  8 01:41:46 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-2 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                             REKS Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H            0.000000000000     0.000000000000     0.000000000000     1.007825032230
+         H            0.000000000000     0.000000000000     1.600000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =      6.53388  C =      6.53388 [cm^-1]
+  Rotational constants: A = ************  B = 195880.90097  C = 195880.90097 [MHz]
+  Nuclear repulsion =    0.330735756668750
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 2
+  Nalpha       = 1
+  Nbeta        = 1
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS disabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-08
+  Density threshold  = 1.00e-06
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G
+    Blend: 6-31G
+    Number of shells: 4
+    Number of basis functions: 4
+    Number of Cartesian functions: 4
+    Spherical Harmonics?: false
+    Max angular momentum: 0
+
+
+  REKS: Initialized microstate XC on the RV grid, functional WPBE
+  REKS: Initialized RV potential for closed-shell XC on Da_
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: WPBE <= 
+
+    PBE SR-XC Functional (HJS Model)
+
+    Henderson et. al., J. Chem. Phys., 128, 194105, 2008
+    Weintraub, Henderson, and Scuseria, J. Chem. Theory. Comput., 5, 754, 2009
+
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =          FALSE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    1.0000   XC_GGA_X_HJS_PBE [omega = 0.4000]
+
+   => Exact (HF) Exchange <=
+
+    1.0000            HF,LR [omega = 0.4000]
+
+   => Correlation Functionals <=
+
+    1.0000     XC_GGA_C_PBE
+
+   => LibXC Density Thresholds  <==
+
+    XC_GGA_C_PBE:  1.00E-12 
+    XC_GGA_X_HJS_PBE:  5.00E-12 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =           5662
+    Total Blocks           =             72
+    Max Points             =            183
+    Max Functions          =              4
+    Weights Tolerance      =       1.00E-15
+
+  GVB-DIIS: pure mode (no TRAH warmup).
+  GVB-DIIS formulation: ORBITAL (Ionova & Carter 1995; Sethio et al. 2024) with limit-cycle re-anchored restart
+  [POOL] SA pool: 2 configs -> FON dependency union
+  [POOL]   K=0  PPS1         reads n={0}
+  [POOL]   K=1  OSS1         reads n={}
+  [POOL]   => n-FON (1) active = {g0(a,b)}
+  [REKS_INIT] N=2 M=2 S=0 | sa_Ks.size=2 si_cassettes=1 G=2
+
+  ==> REKS Memory Footprint (after reel allocation) <==
+
+    Dimensions: nso=4  Ncore=0  n_active=2  n_sa=4  n_micro=4  n_base=4
+    Pool                     Count                   Dim         [GiB]
+    ---------------------------------------------------------------------
+    reel_.F_alpha_AO_buffer       1                 4 x 4         0.000
+    F_MO_arows_a (MO)            4                 0 x 0         0.000
+    F_MO_arows_b (MO)            4                 0 x 0         0.000
+    reel_.F_acc_MO               0                 0 x 0         0.000
+    Vxc_arows_a (MO)             4                 0 x 0         0.000
+    Vxc_arows_b (MO)             4                 0 x 0         0.000
+    reel_.D_core                 1                 4 x 4         0.000
+    reel_.J_act                  0                 0 x 0         0.000
+    reel_.K_act                  0                 0 x 0         0.000
+    reel_.wK_act                 0                 0 x 0         0.000
+    reel_.J_core                 0                 0 x 0         0.000
+    reel_.K_core                 0                 0 x 0         0.000
+    reel_.wK_core                0                 0 x 0         0.000
+    reel_.F_reks                 1                 4 x 4         0.000
+    reel_.temp_buffer            1                 4 x 4         0.000
+    Ca_                          1                 4 x 4         0.000
+    Cb_                          1                 4 x 4         0.000
+    Da_                          1                 4 x 4         0.000
+    Db_                          1                 4 x 4         0.000
+    H_                           1                 4 x 4         0.000
+    S_                           1                 4 x 4         0.000
+    ---------------------------------------------------------------------
+    TOTAL                                                        0.000
+
+   =========================================================================
+
+                                REKS Studio
+
+           Spin-Restricted Ensemble-referenced Kohn-Sham DFT
+             State-Averaged (SA) and State-Interaction (SI)
+
+            Konstantin Komarov, Michael Filatov, Seung Kyu Min
+
+    Ulsan National Institute of Science and Technology (UNIST), South Korea
+   =========================================================================
+
+    REKS Studio Setup
+    -----------------
+      Variant            REKS(2,2)  scheme 0  spin 0  (singlet)
+      Active space       2 electrons in 2 orbitals,  core 0
+      Active MO indices  1A 2A 
+
+    Pairing schemes (GVB(2,2) geminal pairs)
+
+      scheme 0 : (a,b)
+
+        GVB(2,2) wavefunctions for pair (p,q)
+          Singlet closed-shell
+            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|
+                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|
+            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|
+                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|
+          Singlet open-shell
+            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|
+                         +1/sqrt(2.0) * |q,p_|
+          FON constraint: n_p + n_q = 2.0
+
+    SA-REKS ensemble
+    ----------------
+
+      K    config weight      definition
+      0    PPS1   0.500000    A[(core) Psi_0(a,b) ]
+      1    OSS1   0.500000    A[(core) Psi_1(a,b) ]
+                  ------------
+                  sum = 1.000000
+
+      E[SA-REKS] = 0.500000 * E(PPS1)
+                 + 0.500000 * E(OSS1)
+
+    SSR pools
+    ---------
+
+      pool  dim  label
+      0     3    3SI-2SA-REKS(2,2)
+
+      K    config definition
+      0    PPS1   A[(core) Psi_0(a,b) ]
+      1    OSS1   A[(core) Psi_1(a,b) ]
+      2    DES1   A[(core) Psi_2(a,b) ]
+
+    Run diagnostics
+    ---------------
+      FON solver:          GVB-DIIS (no TRAH warmup)
+      Interpolation delta: 0.4000
+      Initial FONs:         unit 0: (1.000000, 1.000000)
+      Report level:        4
+      f_interp sanity:     f(0)=0.0000 f(0.25)=0.3449 f(0.5)=0.6248 f(1)=1.0000
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   2
+      Number of AO shells:               4
+      Number of primitives:              8
+      Number of atomic orbitals:         4
+      Number of basis functions:         4
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 165 doubles for integral storage.
+  We computed 55 shell quartets total.
+  Whereas there are 55 unique shell quartets.
+
+  Computing range-separated integrals for PK
+  We computed 55 wK shell quartets total.
+  Whereas there are 55 wK unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                   No
+    wK tasked:                 Yes
+    Omega:               4.000E-01
+    Memory [MiB]:              374
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Cached 100.0% of DFT collocation blocks in 0.001 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 2.3181403645E-01.
+  Reciprocal condition number of the overlap matrix is 1.0819557609E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A          4       4 
+   -------------------------
+    Total       4       4
+   -------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.
+
+                        Total Energy        Delta E       |g|_F/nmo
+
+
+  form_F: SAD iteration
+  [FORM_C] iter=0 cold path: blind-diag of Fa_
+  [LEVEL_SHIFT] iter=0 GUESS eps: act[0]=-0.370100 act[1]=-0.098366 virt[2]=+0.888314 virt[3]=+0.921625
+   @REKS iter SAD:    -0.81163569195571   -8.11636e-01   0.00000e+00 
+  [E_MICRO] iter=1 E[|a,a_|]=-1.0365030352 E[|b,b_|]=-0.6834097099 E[|a,b_|]=-0.8673783768 E[|a,b|]=-0.9722938903
+  [C_MICRO] iter=1 C[|a,a_|]=0.2500000000 C[|b,b_|]=0.2500000000 C[|a,b_|]=0.5000000000 C[|a,b|]=0.0000000000
+  [FON] iter=1 n-FON0=(1.00000000, 1.00000000)
+  [GVB-FON] iter=1 multi-start 0: start=(1.0000) -> FON=(1.770414) E=-0.9068504415
+  [GVB-FON] iter=1 multi-start 1: start=(1.8597) -> FON=(1.770414) E=-0.9068504415
+  [GVB-FON] iter=1 multi-start picked branch 0 (E=-0.9068504415, interior preferred)
+  [GVB-FON] iter=1 init: FON=(1.770414)
+  [GVB-FON] iter=1 FON=(1.77041398) grad=(+4.603760e-10) hess_diag=(+2.306236e-01)
+  [REKS] iter=1 E_SA=-0.90685044146096 dE=+0.000000e+00 f0=1.77041398 df0=+0.0000e+00 fgap0=+0.271734
+  [E_MICRO] iter=1 E[|a,a_|]=-1.0365030352 E[|b,b_|]=-0.6834097099 E[|a,b_|]=-0.8673783768 E[|a,b|]=-0.9722938903
+  [C_MICRO] iter=1 C[|a,a_|]=0.4426034947 C[|b,b_|]=0.0573965053 C[|a,b_|]=0.7366088750 C[|a,b|]=-0.2366088750
+  [FON] iter=1 n-FON0=(1.77041398, 0.22958602)
+
+  form_F: REKS iteration 1
+  [TRAH] iter=1 grad_check ||g_orb||=4.38327e-16 g_fon0=+4.60376e-10 g_orb: (0,1)=-4.38327e-16
+  [F_REKS] iter=1               0               1        
+  [F_REKS] iter=1    0     -0.427604        0.000000  
+  [F_REKS] iter=1    1      0.000000       -0.239420  
+  [F_REKS] iter=1 GVB(0,1)[0,1]=-0.188184 maxoff=0.000000 max_ca=0.000000 max_av=0.004705
+  [LEVEL_SHIFT] iter=1 before_shift F_diag: act[0]=-0.427604 act[1]=-0.239420 virt[2]=+0.906813 virt[3]=+0.938234
+  [LEVEL_SHIFT] iter=1 after_shift  F_diag: act[0]=+0.172396 act[1]=+0.960580 virt[2]=+2.706813 virt[3]=+2.738234
+  [LEVEL_SHIFT] iter=1 after_diag (shifted) eps: act[0]=+0.172392 act[1]=+0.960568 virt[2]=+2.706826 virt[3]=+2.738238
+  [LEVEL_SHIFT] iter=1 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   +1.0000   -0.0000   -0.0000   -0.0013
+           act [   1]   -0.0000   -1.0000   -0.0027   +0.0000
+           virt[   2]   +0.0000   -0.0027   +1.0000   -0.0000
+           virt[   3]   +0.0013   +0.0000   +0.0000   +1.0000
+  [LEVEL_SHIFT] iter=1 shift_undo  eps: act[0]=-0.427610 act[1]=-0.239437 virt[2]=+0.906830 virt[3]=+0.938240
+  [LEVEL_SHIFT] iter=1 after_reorder eps: act[0]=-0.427610 act[1]=-0.239437 virt[2]=+0.906830 virt[3]=+0.938240
+  [LEVEL_SHIFT] iter=1 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0013
+           act [   1]   -0.0000   +1.0000   -0.0027   +0.0000
+           virt[   2]   +0.0000   +0.0027   +1.0000   -0.0000
+           virt[   3]   +0.0013   -0.0000   +0.0000   +1.0000
+  [FORM_C] iter=1 post_diag: eps= -0.427610 -0.239437 max_mix=0.0027 mix_target=2 swaps=0
+  [FORM_C] iter=1 U_diag: U(0,0)=0.999999 U(1,1)=0.999996 | offdiag: U(0,1)=0.000000
+   @REKS iter   1:    -0.90685044146096   -9.52147e-02   2.66932e-03 SHIFT
+  [E_MICRO] iter=2 E[|a,a_|]=-1.0365596191 E[|b,b_|]=-0.6836988180 E[|a,b_|]=-0.8674945476 E[|a,b|]=-0.9727457803
+  [C_MICRO] iter=2 C[|a,a_|]=0.4426034947 C[|b,b_|]=0.0573965053 C[|a,b_|]=0.7366088750 C[|a,b|]=-0.2366088750
+  [FON] iter=2 n-FON0=(1.77041398, 0.22958602)
+  [GVB-FON] iter=2 n-NR_iters=4 n-FON=(1.76894024) n-prev=(1.77041398)
+  [GVB-FON] iter=2 FON=(1.76894024) grad=(-2.795884e-17) hess_diag=(+2.308619e-01)
+  [REKS] iter=2 E_SA=-0.90687098161184 dE=-4.320336e-02 f0=1.76894024 df0=-1.4737e-03 fgap0=+0.188173
+  [E_MICRO] iter=2 E[|a,a_|]=-1.0365596191 E[|b,b_|]=-0.6836988180 E[|a,b_|]=-0.8674945476 E[|a,b|]=-0.9727457803
+  [C_MICRO] iter=2 C[|a,a_|]=0.4422350612 C[|b,b_|]=0.0577649388 C[|a,b_|]=0.7353712970 C[|a,b|]=-0.2353712970
+  [FON] iter=2 n-FON0=(1.76894024, 0.23105976)
+
+  form_F: REKS iteration 2
+  [TRAH] iter=2 grad_check ||g_orb||=1.74554e-16 g_fon0=-2.79588e-17 g_orb: (0,1)=-1.74554e-16
+  [F_REKS] iter=2               0               1        
+  [F_REKS] iter=2    0     -0.427247        0.000000  
+  [F_REKS] iter=2    1      0.000000       -0.239201  
+  [F_REKS] iter=2 GVB(0,1)[0,1]=-0.188046 maxoff=0.000000 max_ca=0.000000 max_av=0.002417
+  [LEVEL_SHIFT] iter=2 before_shift F_diag: act[0]=-0.427247 act[1]=-0.239201 virt[2]=+0.906993 virt[3]=+0.938494
+  [LEVEL_SHIFT] iter=2 after_shift  F_diag: act[0]=+0.172753 act[1]=+0.960799 virt[2]=+2.706993 virt[3]=+2.738494
+  [LEVEL_SHIFT] iter=2 after_diag (shifted) eps: act[0]=+0.172752 act[1]=+0.960795 virt[2]=+2.706996 virt[3]=+2.738495
+  [LEVEL_SHIFT] iter=2 U overlap (rows=old MO, cols=new MO):
+                                0         1         2         3
+           act [   0]   -1.0000   -0.0000   +0.0000   +0.0007
+           act [   1]   +0.0000   -1.0000   +0.0014   -0.0000
+           virt[   2]   -0.0000   -0.0014   -1.0000   +0.0000
+           virt[   3]   -0.0007   +0.0000   -0.0000   -1.0000
+  [LEVEL_SHIFT] iter=2 shift_undo  eps: act[0]=-0.427249 act[1]=-0.239206 virt[2]=+0.906998 virt[3]=+0.938496
+  [LEVEL_SHIFT] iter=2 after_reorder eps: act[0]=-0.427249 act[1]=-0.239206 virt[2]=+0.906998 virt[3]=+0.938496
+  [LEVEL_SHIFT] iter=2 U overlap final (after phase+MOM):
+                                0         1         2         3
+           act [   0]   +1.0000   +0.0000   -0.0000   -0.0007
+           act [   1]   -0.0000   +1.0000   -0.0014   +0.0000
+           virt[   2]   +0.0000   +0.0014   +1.0000   -0.0000
+           virt[   3]   +0.0007   -0.0000   +0.0000   +1.0000
+  [FORM_C] iter=2 post_diag: eps= -0.427249 -0.239206 max_mix=0.0014 mix_target=2 swaps=0
+  [FORM_C] iter=2 U_diag: U(0,0)=1.000000 U(1,1)=0.999999 | offdiag: U(0,1)=0.000000
+   @REKS iter   2:    -0.90687098161184   -2.05402e-05   1.42581e-03 SHIFT
+  [E_MICRO] iter=3 E[|a,a_|]=-1.0365873308 E[|b,b_|]=-0.6838363289 E[|a,b_|]=-0.8675482973 E[|a,b|]=-0.9729756547
+  [C_MICRO] iter=3 C[|a,a_|]=0.4422350612 C[|b,b_|]=0.0577649388 C[|a,b_|]=0.7353712970 C[|a,b|]=-0.2353712970
+  [FON] iter=3 n-FON0=(1.76894024, 0.23105976)
+  [GVB-FON] iter=3 n-NR_iters=3 n-FON=(1.76818277) n-prev=(1.76894024)
+  [GVB-FON] iter=3 FON=(1.76818277) grad=(+3.031259e-14) hess_diag=(+2.309903e-01)
+  [REKS] iter=3 E_SA=-0.90687666647436 dE=-5.869455e-06 f0=1.76818277 df0=-7.5747e-04 fgap0=+0.188043
+
+  form_F: REKS iteration 3
+  [TRAH] iter=3 grad_check ||g_orb||=2.35063e-16 g_fon0=+3.03126e-14 g_orb: (0,1)=-2.35063e-16
+  [GVB-DIIS] iter=3 SWITCH: burn-in -> ORBITAL-DIIS (n_kappa=5)
+  [ORB-DIIS] iter=3 kappa-newton block norms: ca=0.000e+00 cv=0.000e+00 av=1.291e-03 aa=8.344e-17
+  [ORB-DIIS] iter=3 count=1 err_max=1.087e-03 gorb=3.055e-03 extrap=no |c|^2=0.000e+00
+  [F_REKS] iter=3               0               1        
+  [F_REKS] iter=3    0     -0.427056        0.000000  
+  [F_REKS] iter=3    1      0.000000       -0.239077  
+  [F_REKS] iter=3 GVB(0,1)[0,1]=-0.187979 maxoff=0.000000 max_ca=0.000000 max_av=0.001235
+  [ORB-DIIS] iter=3 form_C: applied expm(K), max|kappa_cum|=0.0011
+   @REKS iter   3:    -0.90687666647436   -5.68486e-06   7.63702e-04 ORB-GVB-DIIS/SHIFT
+  [E_MICRO] iter=4 E[|a,a_|]=-1.0366133908 E[|b,b_|]=-0.6839390861 E[|a,b_|]=-0.8675897668 E[|a,b|]=-0.9731711736
+  [C_MICRO] iter=4 C[|a,a_|]=0.4420456928 C[|b,b_|]=0.0579543072 C[|a,b_|]=0.7347370574 C[|a,b|]=-0.2347370574
+  [FON] iter=4 n-FON0=(1.76818277, 0.23181723)
+  [GVB-FON] iter=4 n-NR_iters=3 n-FON=(1.76754254) n-prev=(1.76818277)
+  [GVB-FON] iter=4 FON=(1.76754254) grad=(+1.555755e-14) hess_diag=(+2.311091e-01)
+  [REKS] iter=4 E_SA=-0.90687876241472 dE=-2.114852e-06 f0=1.76754254 df0=-6.4023e-04 fgap0=+0.187978
+
+  form_F: REKS iteration 4
+  [TRAH] iter=4 grad_check ||g_orb||=8.49290e-17 g_fon0=+1.55576e-14 g_orb: (0,1)=+8.49290e-17
+  [ORB-DIIS] iter=4 kappa-newton block norms: ca=0.000e+00 cv=0.000e+00 av=2.772e-04 aa=3.013e-17
+  [ORB-DIIS] iter=4 count=2 err_max=2.517e-04 gorb=5.649e-04 extrap=yes |c|^2=1.681e+00
+  [ORB-DIIS] iter=4 coeffs: -0.2683 1.2683
+  [F_REKS] iter=4               0               1        
+  [F_REKS] iter=4    0     -0.426881       -0.000000  
+  [F_REKS] iter=4    1     -0.000000       -0.238956  
+  [F_REKS] iter=4 GVB(0,1)[0,1]=-0.187924 maxoff=0.000000 max_ca=0.000000 max_av=0.000286
+  [ORB-DIIS] iter=4 form_C: applied expm(K), max|kappa_cum|=0.0014
+   @REKS iter   4:    -0.90687876241472   -2.09594e-06   1.41222e-04 ORB-GVB-DIIS/SHIFT
+  [E_MICRO] iter=5 E[|a,a_|]=-1.0366186210 E[|b,b_|]=-0.6839683951 E[|a,b_|]=-0.8676004722 E[|a,b|]=-0.9732215102
+  [C_MICRO] iter=5 C[|a,a_|]=0.4418856348 C[|b,b_|]=0.0581143652 C[|a,b_|]=0.7342019660 C[|a,b|]=-0.2342019660
+  [FON] iter=5 n-FON0=(1.76754254, 0.23245746)
+  [GVB-FON] iter=5 n-NR_iters=3 n-FON=(1.76737335) n-prev=(1.76754254)
+  [GVB-FON] iter=5 FON=(1.76737335) grad=(+4.854530e-09) hess_diag=(+2.311380e-01)
+  [REKS] iter=5 E_SA=-0.90687885115280 dE=-1.328094e-07 f0=1.76737335 df0=-1.6918e-04 fgap0=+0.187924
+
+  form_F: REKS iteration 5
+  [TRAH] iter=5 grad_check ||g_orb||=2.01423e-16 g_fon0=+4.85453e-09 g_orb: (0,1)=-2.01423e-16
+  [ORB-DIIS] iter=5 kappa-newton block norms: ca=0.000e+00 cv=0.000e+00 av=1.616e-05 aa=7.145e-17
+  [ORB-DIIS] iter=5 count=3 err_max=1.251e-05 gorb=4.259e-05 extrap=yes |c|^2=1.048e+00
+  [ORB-DIIS] iter=5 coeffs: 0.0000 -0.0232 1.0232
+  [F_REKS] iter=5               0               1        
+  [F_REKS] iter=5    0     -0.426838        0.000000  
+  [F_REKS] iter=5    1      0.000000       -0.238927  
+  [F_REKS] iter=5 GVB(0,1)[0,1]=-0.187910 maxoff=0.000000 max_ca=0.000000 max_av=0.000014
+  [ORB-DIIS] iter=5 form_C: applied expm(K), max|kappa_cum|=0.0014
+   @REKS iter   5:    -0.90687885115280   -8.87381e-08   1.06466e-05 ORB-GVB-DIIS/SHIFT
+  [E_MICRO] iter=6 E[|a,a_|]=-1.0366182787 E[|b,b_|]=-0.6839697051 E[|a,b_|]=-0.8676007053 E[|a,b|]=-0.9732219188
+  [C_MICRO] iter=6 C[|a,a_|]=0.4418433386 C[|b,b_|]=0.0581566614 C[|a,b_|]=0.7340607149 C[|a,b|]=-0.2340607149
+  [FON] iter=6 n-FON0=(1.76737335, 0.23262665)
+  [GVB-FON] iter=6 n-NR_iters=2 n-FON=(1.76737091) n-prev=(1.76737335)
+  [GVB-FON] iter=6 FON=(1.76737091) grad=(+1.019895e-12) hess_diag=(+2.311375e-01)
+  [REKS] iter=6 E_SA=-0.90687885156385 dE=-3.719454e-09 f0=1.76737091 df0=-2.4419e-06 fgap0=+0.187910
+
+  form_F: REKS iteration 6
+  [TRAH] iter=6 grad_check ||g_orb||=4.24693e-17 g_fon0=+1.01989e-12 g_orb: (0,1)=+4.24693e-17
+  [ORB-DIIS] iter=6 kappa-newton block norms: ca=0.000e+00 cv=0.000e+00 av=4.819e-06 aa=1.506e-17
+  [ORB-DIIS] iter=6 count=4 err_max=3.521e-06 gorb=1.343e-05 extrap=yes |c|^2=1.013e+00
+  [ORB-DIIS] iter=6 coeffs: 0.0000 -0.0063 0.0000 1.0063
+  [F_REKS] iter=6               0               1        
+  [F_REKS] iter=6    0     -0.426838        0.000000  
+  [F_REKS] iter=6    1      0.000000       -0.238928  
+  [F_REKS] iter=6 GVB(0,1)[0,1]=-0.187910 maxoff=0.000000 max_ca=0.000000 max_av=0.000005
+  [ORB-DIIS] iter=6 form_C: applied expm(K), max|kappa_cum|=0.0014
+   @REKS iter   6:    -0.90687885156385   -4.11052e-10   3.35746e-06 ORB-GVB-DIIS/SHIFT
+  [E_MICRO] iter=7 E[|a,a_|]=-1.0366181670 E[|b,b_|]=-0.6839700754 E[|a,b_|]=-0.8676007648 E[|a,b|]=-0.9732219864
+  [C_MICRO] iter=7 C[|a,a_|]=0.4418427281 C[|b,b_|]=0.0581572719 C[|a,b_|]=0.7340586766 C[|a,b|]=-0.2340586766
+  [FON] iter=7 n-FON0=(1.76737091, 0.23262909)
+  [GVB-FON] iter=7 n-NR_iters=2 n-FON=(1.76737036) n-prev=(1.76737091)
+  [GVB-FON] iter=7 FON=(1.76737036) grad=(+5.176107e-14) hess_diag=(+2.311374e-01)
+  [REKS] iter=7 E_SA=-0.90687885160267 dE=-3.946754e-11 f0=1.76737036 df0=-5.5046e-07 fgap0=+0.187910
+
+  form_F: REKS iteration 7
+  [TRAH] iter=7 grad_check ||g_orb||=9.26286e-19 g_fon0=+5.17611e-14 g_orb: (0,1)=-9.26286e-19
+  [ORB-DIIS] iter=7 kappa-newton block norms: ca=0.000e+00 cv=0.000e+00 av=1.435e-06 aa=3.286e-19
+  [ORB-DIIS] iter=7 count=5 err_max=1.025e-06 gorb=4.075e-06 extrap=no |c|^2=1.013e+00
+  [F_REKS] iter=7               0               1        
+  [F_REKS] iter=7    0     -0.426838        0.000000  
+  [F_REKS] iter=7    1      0.000000       -0.238928  
+  [F_REKS] iter=7 GVB(0,1)[0,1]=-0.187910 maxoff=0.000000 max_ca=0.000000 max_av=0.000001
+  [ORB-DIIS] iter=7 form_C: applied expm(K), max|kappa_cum|=0.0014
+   @REKS iter   7:    -0.90687885160267   -3.88134e-11   1.01868e-06 ORB-GVB-DIIS/SHIFT
+  [E_MICRO] iter=8 E[|a,a_|]=-1.0366181316 E[|b,b_|]=-0.6839701688 E[|a,b_|]=-0.8676007768 E[|a,b|]=-0.9732219805
+  [C_MICRO] iter=8 C[|a,a_|]=0.4418425905 C[|b,b_|]=0.0581574095 C[|a,b_|]=0.7340582172 C[|a,b|]=-0.2340582172
+  [FON] iter=8 n-FON0=(1.76737036, 0.23262964)
+  [GVB-FON] iter=8 n-NR_iters=2 n-FON=(1.76737029) n-prev=(1.76737036)
+  [GVB-FON] iter=8 FON=(1.76737029) grad=(-2.442499e-17) hess_diag=(+2.311373e-01)
+  [REKS] iter=8 E_SA=-0.90687885160614 dE=-3.501310e-12 f0=1.76737029 df0=-7.4588e-08 fgap0=+0.187910
+
+  form_F: REKS iteration 8
+  [TRAH] iter=8 grad_check ||g_orb||=3.42198e-17 g_fon0=-2.44250e-17 g_orb: (0,1)=+3.42198e-17
+  [ORB-DIIS] iter=8 kappa-newton block norms: ca=0.000e+00 cv=0.000e+00 av=4.976e-07 aa=1.214e-17
+  [ORB-DIIS] iter=8 count=6 err_max=4.174e-07 gorb=1.183e-06 extrap=yes |c|^2=2.494e+00
+  [ORB-DIIS] iter=8 coeffs: 0.0000 0.0000 0.0000 0.0000 -0.4986 1.4986
+  [F_REKS] iter=8               0               1        
+  [F_REKS] iter=8    0     -0.426838       -0.000000  
+  [F_REKS] iter=8    1     -0.000000       -0.238928  
+  [F_REKS] iter=8 GVB(0,1)[0,1]=-0.187910 maxoff=0.000000 max_ca=0.000000 max_av=0.000000
+  [ORB-DIIS] iter=8 form_C: applied expm(K), max|kappa_cum|=0.0014
+   @REKS iter   8:    -0.90687885160614   -3.46700e-12   2.95758e-07 ORB-GVB-DIIS/SHIFT
+  [E_MICRO] iter=9 E[|a,a_|]=-1.0366181173 E[|b,b_|]=-0.6839702258 E[|a,b_|]=-0.8676007872 E[|a,b|]=-0.9732220003
+  [C_MICRO] iter=9 C[|a,a_|]=0.4418425719 C[|b,b_|]=0.0581574281 C[|a,b_|]=0.7340581549 C[|a,b|]=-0.2340581549
+  [FON] iter=9 n-FON0=(1.76737029, 0.23262971)
+  [GVB-FON] iter=9 n-NR_iters=2 n-FON=(1.76737018) n-prev=(1.76737029)
+  [GVB-FON] iter=9 FON=(1.76737018) grad=(+2.136308e-15) hess_diag=(+2.311373e-01)
+  [REKS] iter=9 E_SA=-0.90687885160652 dE=-3.881340e-13 f0=1.76737018 df0=-1.1097e-07 fgap0=+0.187910
+
+  form_F: REKS iteration 9
+  [TRAH] iter=9 grad_check ||g_orb||=1.96712e-17 g_fon0=+2.13631e-15 g_orb: (0,1)=-1.96712e-17
+  [ORB-DIIS] iter=9 kappa-newton block norms: ca=0.000e+00 cv=0.000e+00 av=2.955e-08 aa=6.978e-18
+  [ORB-DIIS] iter=9 count=7 err_max=2.409e-08 gorb=7.321e-08 extrap=yes |c|^2=1.039e+00
+  [ORB-DIIS] iter=9 coeffs: 0.0000 0.0000 0.0000 0.0000 0.0000 -0.0191 1.0191
+  [F_REKS] iter=9               0               1        
+  [F_REKS] iter=9    0     -0.426838        0.000000  
+  [F_REKS] iter=9    1      0.000000       -0.238928  
+  [F_REKS] iter=9 GVB(0,1)[0,1]=-0.187910 maxoff=0.000000 max_ca=0.000000 max_av=0.000000
+  [ORB-DIIS] iter=9 form_C: applied expm(K), max|kappa_cum|=0.0014
+   @REKS iter   9:    -0.90687885160652   -3.88911e-13   1.83018e-08 ORB-GVB-DIIS/SHIFT
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =    2.0000020209 ; deviation = 2.021e-06 
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Core Doubly Occupied (0):                                             
+
+    
+
+    Active Fractionally Occupied (2):                                     
+
+       1A   (a) -0.426838    n_a =  1.767370
+       2A   (b) -0.238928    n_b =  0.232630
+
+    Virtual (2):                                                          
+
+       3A      0.907209     4A      0.938803  
+
+  @REKS Final Energy:    -0.90687885160652
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              0.3307357566687500
+    One-Electron Energy =                  -1.6545154245202398
+    Two-Electron Energy =                   0.6132518294229956
+    DFT Exchange-Correlation Energy =      -0.1963510131780293
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                         -0.9068788516065234
+
+   => SA-REKS Energy Decomposition <=
+
+    config      weight       E(config) [Eh]        w * E(config)
+    ------------------------------------------------------------
+    PPS1      0.500000      -1.051778129083      -0.525889064542
+    OSS1      0.500000      -0.761979574130      -0.380989787065
+    ------------------------------------------------------------
+    E[SA-REKS]                                   -0.906878851607
+
+  [QUALITY] iter=9 gorb_fro=7.321e-08 gorb_rms=1.830e-08 landings=0 trips=0 rung=ARMED basin_fires=0 crossing=CLEAN
+  REKS SAVE: persisted FON vectors and active-space metadata (n=1)
+
+  SI Eigenproblem: standard (S = I), dimension 3
+  SI eigenvalues and composition (|w_j| > 5%, w_j = c_j*(Sc)_j):
+    E[ 0] =      -1.051778129083   PPS1(+100%)
+    E[ 1] =      -0.761979574130   OSS1(+100%)
+    E[ 2] =      -0.668810214004   DES1(+100%)
+
+  ==> 3SI-2SA-REKS(2,2) State Properties (pool 0) <==
+
+    [tag1] Microstate Energies (sorted by energy)
+    --------------------------------------
+      E[|a,a_|] =      -1.036618117330 Ha
+      E[|a,b| ] =      -0.973222000296 Ha
+      E[|a,b_|] =      -0.867600787213 Ha
+      E[|b,b_|] =      -0.683970225758 Ha
+    --------------------------------------
+
+
+    [tag2] Fractional Occupation Numbers (active orbitals)
+    --------------------------------------------------
+      Geminal Pairs  Scheme 0: (a,b)
+    --------------------------------------------------
+      Orbital                 1A          2A 
+      Energy (Ha)      -0.426838   -0.238928 
+      REKS label               a           b 
+      n-FON (Scheme0)   1.767370    0.232630 
+    --------------------------------------------------
+
+    [tag3] Lagrangian eps_pq and ERI (pq|st) for building SSR(2,2) Hamiltonian matrix
+    -------------------------------------------------------------------------------------
+      pq      eps_pq    st:         ab
+    -------------------------------------------------------------------------------------
+      ab    0.000000           --    
+    -------------------------------------------------------------------------------------
+
+    [tag4] Pre-diagonalization SI Hamiltonian (3x3)
+    -----------------------------------------
+                            PPS1          OSS1          DES1
+      PPS1             -1.051778     +0.000000     +0.000000
+      OSS1             +0.000000     -0.761980     +0.000000
+      DES1             +0.000000     +0.000000     -0.668810
+    -----------------------------------------
+
+    [tag5] SI Overlap S (3x3)
+    -----------------------------------------
+                            PPS1          OSS1          DES1
+      PPS1             +1.000000     +0.000000     +0.000000
+      OSS1             +0.000000     +1.000000     +0.000000
+      DES1             +0.000000     +0.000000     +1.000000
+    -----------------------------------------
+
+    [tag6] Adiabatic State Energies
+    ------------------------
+      SSR State S0        -1.051778129083 Ha
+      SSR State S1        -0.761979574130 Ha
+      SSR State S2        -0.668810214004 Ha
+    ------------------------
+
+    [tag7] Excitation Energies (from S0)
+    -----------------------------
+      S0 -> S1 : Delta E =     0.289799 Ha =     7.885820 eV
+      S0 -> S2 : Delta E =     0.382968 Ha =    10.421088 eV
+    -----------------------------
+
+    [tag8] Transition Dipole Moments (a.u.)
+    --------------------------------
+      Pair                 mu_x         mu_y         mu_z         |mu|
+      S0 -> S1          0.000000     0.000000    -1.384389     1.384389
+      S0 -> S2          0.000000     0.000000    -0.000000     0.000000
+      S1 -> S2          0.000000     0.000000    -2.960846     2.960846
+    --------------------------------
+
+    [tag9] Oscillator Strengths
+    --------------------
+      Pair                    f      dE (eV)
+      S0 -> S1           0.37027       7.8858
+      S0 -> S2           0.00000      10.4211
+      S1 -> S2           0.54452       2.5353
+    --------------------
+
+
+  =========================================================================
+    SSR Natural Occupations / Orbitals (unrelaxed)  pool 0  3SI-2SA-REKS(2,2)
+  -------------------------------------------------------------------------
+
+    [tag10] Table A: SI eigenvector composition (full)
+    ------------------------------------------
+      k    E_k (Ha)                      PPS1          OSS1          DES1
+      0         -1.051778129083     +1.000000     -0.000000     +0.000000
+      1         -0.761979574130     +0.000000     +1.000000     -0.000000
+      2         -0.668810214004     +0.000000     +0.000000     +1.000000
+    ------------------------------------------
+
+    [tag11] Table B: per-state FONs and natural orbitals
+    --------------------------------------------
+      columns = natural orbitals alpha with occupation n_alpha
+      rows = coefficient on each active SCF MO by energy-rank label
+      active SCF MO rows:  a=1A b=2A
+
+      SSR state 0:
+        n_alpha:        1.767370    0.232630
+        MO 1A            -1.0000     -0.0000
+        MO 2A            +0.0000     -1.0000
+
+      SSR state 1:
+        n_alpha:        1.000000    1.000000
+        MO 1A            -0.7071     -0.7071
+        MO 2A            +0.7071     -0.7071
+
+      SSR state 2:
+        n_alpha:        0.232630    1.767370
+        MO 1A            -1.0000     +0.0000
+        MO 2A            +0.0000     +1.0000
+    --------------------------------------------
+
+    [tag12] Integrity check
+    ---------------
+      state  0: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.2326, +1.7674]
+      state  1: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+1.0000, +1.0000]
+      state  2: trace=2.0000000000 (expect 2.0)  asym=0.00e+00  n in [+0.2326, +1.7674]
+    ---------------
+  =========================================================================
+  End of 3SI-2SA-REKS(2,2) SSR output.
+  =========================================================================
+
+
+Computation Completed
+
+*** tstop() called on constlike at Tue Dec  8 01:41:47 2026
+Module time:
+	user time   =       0.18 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       0.38 seconds =       0.01 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+    wPBE REKS(2,2) E_sa, GVB-DIIS.........................................................PASSED
+
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:00.42
+
+*** Psi4 exiting successfully. Buy a developer a beer!

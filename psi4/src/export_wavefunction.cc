@@ -26,6 +26,7 @@
  * @END LICENSE
  */
 
+#include <optional>
 #include <string>
 
 #include "psi4/pybind11.h"
@@ -58,6 +59,7 @@
 #include "psi4/libscf_solver/uhf.h"
 #include "psi4/libscf_solver/rohf.h"
 #include "psi4/libscf_solver/cuhf.h"
+#include "psi4/libscf_solver/reks.h"
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libfock/v.h"
 
@@ -79,6 +81,18 @@ namespace py = pybind11;
 using namespace pybind11::literals;
 
 #include <pybind11/functional.h>
+
+namespace {
+
+// Run sector of spin 2S = two_s of a REKS wavefunction (its lowest sector for None); throws when the
+// run has no sector of that 2S.
+int reks_sector_of_2s(const scf::REKS& wfn, std::optional<int> two_s) {
+    const int s = wfn.run_sector_of_2s(two_s);
+    if (s < 0) throw PSIEXCEPTION("REKS: this run has no spin sector 2S=" + std::to_string(*two_s) + ".");
+    return s;
+}
+
+}  // namespace
 
 void export_wavefunction(py::module& m) {
     typedef void (Wavefunction::*take_sharedwfn)(SharedWavefunction);
@@ -445,7 +459,11 @@ void export_wavefunction(py::module& m) {
              "The message of the C++ exception a callback into Psi4 raised during the last "
              "OpenTrustRegion run, or empty if none did.")
         .def("opentrustregion_iteration_energies", &scf::HF::otr_iteration_energies,
-             "Total energy at each OpenTrustRegion macro-iteration");
+             "Total energy at each OpenTrustRegion macro-iteration")
+        .def("iteration_labels", &scf::HF::iteration_labels,
+             "Labels appended to the status column of the current SCF iteration")
+        .def("convergence_held", &scf::HF::convergence_held,
+             "True while convergence is held back although the energy and density criteria are met");
 
     /// HF Functions
     py::class_<scf::RHF, std::shared_ptr<scf::RHF>, scf::HF>(m, "RHF", "docstring")
@@ -487,6 +505,71 @@ void export_wavefunction(py::module& m) {
              "Returns a new wavefunction with internal data converted to C_1 symmetry, using pre-c1-constructed "
              "BasisSet *basis*",
              "basis"_a)
+        .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
+
+    py::class_<scf::REKS, std::shared_ptr<scf::REKS>, scf::HF>(m, "REKS",
+             "Spin-restricted ensemble-referenced Kohn-Sham (REKS) wavefunction")
+        .def(py::init<std::shared_ptr<Wavefunction>, std::shared_ptr<SuperFunctional>>())
+        .def(
+            "guess_fon",
+            [](scf::REKS& wfn, SharedMatrix fon, std::optional<int> two_s) {
+                const int s = wfn.run_sector_of_2s(two_s);
+                if (s >= 0) wfn.guess_fon(fon, s);
+                return s >= 0;
+            },
+            "Seed the generation-0 FONs of the spin sector two_s = 2S of the run (default: its lowest "
+            "spin sector) for GUESS READ: one entry per active generation-0 geminal, Matrix of shape "
+            "(1, n) or (n, 1). Values are clamped into [REKS_FON_MIN, 2 - REKS_FON_MIN]; a Matrix of "
+            "any other shape leaves every FON of the generation at 1.0 (warning at "
+            "REKS_REPORT_LEVEL >= 2). Returns False and seeds nothing when the run holds no spin "
+            "sector of that 2S.",
+            "fon"_a, "two_s"_a = py::none())
+        .def(
+            "guess_fon_upper",
+            [](scf::REKS& wfn, int gen, SharedMatrix fon, std::optional<int> two_s) {
+                const int s = wfn.run_sector_of_2s(two_s);
+                if (s >= 0) wfn.guess_fon_upper(gen, fon, s);
+                return s >= 0;
+            },
+            "Seed the FONs of generation gen >= 1 (m, u, v, w, x, y, z) of the spin sector two_s = 2S "
+            "of the run (default: its lowest spin sector), one entry per active geminal of that "
+            "generation; as guess_fon.",
+            "gen"_a, "fon"_a, "two_s"_a = py::none())
+        .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
+             "Returns the microstate energy for index L", "L"_a)
+        .def("get_microstate_label", &scf::REKS::get_microstate_label,
+             "Returns the occupation label of microstate L, e.g. ``|a,b,c,a_,b_,d_|``", "L"_a)
+        .def(
+            "get_config_energy",
+            [](const scf::REKS& wfn, int K, std::optional<int> two_s) {
+                return wfn.get_config_energy(K, reks_sector_of_2s(wfn, two_s));
+            },
+            "Returns the energy of configuration K evaluated in the spin sector two_s = 2S of the run "
+            "(default: its lowest spin sector)",
+            "K"_a, "two_s"_a = py::none())
+        .def("n_configs", &scf::REKS::n_configs,
+             "Returns the number of configurations of the catalogue over all spin sectors")
+        .def("n_microstates", &scf::REKS::n_microstates,
+             "Returns the number of microstates of the catalogue over all spin sectors "
+             "(SA_REKS_EXTRA determinants not included)")
+        .def("get_Ncore", &scf::REKS::get_Ncore,
+             "Returns number of doubly-occupied core orbitals (MOs below the active space)")
+        .def("n_active_orbitals", &scf::REKS::n_active_orbitals,
+             "Returns number of active orbitals")
+        .def("get_active_mo_indices", &scf::REKS::get_active_mo_indices,
+             "Returns MO indices of active orbitals (length n_active_orbitals)")
+        // SI accessors
+        .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian,
+             "Returns the SSR Hamiltonian of SSR pool 0 as Matrix (n x n, n configurations)")
+        .def("SI_energies", &scf::REKS::SI_energies,
+             "Returns the SSR state energies of SSR pool 0 as Vector (linearly dependent "
+             "combinations removed), limited by SI_REKS_REPORT_STATES for pool 0")
+        .def("SI_coefficients", &scf::REKS::SI_coefficients,
+             "Returns the SSR expansion coefficients of SSR pool 0 as Matrix (rows = states, "
+             "columns = n configurations, n x n by default; rows of removed combinations are "
+             "zero); the row count follows SI_REKS_REPORT_STATES for pool 0")
+        .def("SI_overlap", &scf::REKS::SI_overlap,
+             "Returns the overlap matrix of the configurations of SSR pool 0 as Matrix (n x n)")
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
     /// EP2 functions

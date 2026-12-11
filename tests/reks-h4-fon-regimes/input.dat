@@ -1,0 +1,110 @@
+#! REKS(4,4)/6-31G BHHLYP for linear H4 at three spacings with TRAH and GVB-DIIS; SSR energies of 2S = 0, 2, 4, SI problem, state dipoles.
+
+import json
+import numpy as np
+
+ref = {                                                                                           #TEST
+    "closed": (-1.8941172271909, [1.9999849889, 1.9308541454],                                       #TEST
+               [-2.118434843, -1.961668014, -1.911239417, -1.824382718, -1.772817535, -1.692737349,  #TEST
+                -1.658544759, -1.56161279, -1.524947844, -1.431116395, -1.429698015, -1.346154241,   #TEST
+                -1.250526856, -1.202441513, -1.153108428, -1.08147956],                             #TEST
+               [-2.050425333, -1.989073009, -1.81803699, -1.759900942, -1.643122371, -1.632935219,  #TEST
+                -1.589509568, -1.546972401, -1.440511441, -1.335227659, -1.295558477],               #TEST
+               [-1.846706865]),                                                                      #TEST
+    "opening": (-1.7699306624889, [1.7616491144, 1.4699591910],                                      #TEST
+                [-2.001122667, -1.994858905, -1.766278716, -1.761589167, -1.756481213, -1.727023183, #TEST
+                 -1.724334075, -1.676494963, -1.674672679, -1.633261383, -1.607393212, -1.517466865, #TEST
+                 -1.513935115, -1.421773698, -1.413764913, -1.310864603],                            #TEST
+                [-1.990663547, -1.989494862, -1.760159939, -1.755598385, -1.739229925, -1.734894688, #TEST
+                 -1.714502045, -1.689173659, -1.659690211, -1.632623919, -1.615993443],              #TEST
+                [-1.97507404]),                                                                      #TEST
+    "open": (-1.6969525570706, [1.1290831026, 1.0618963311],                                         #TEST
+             [-1.987355153, -1.985600672, -1.708929075, -1.70789475, -1.706928047, -1.699970393,    #TEST
+              -1.681156988, -1.672926794, -1.668605627, -1.661054098, -1.658690431, -1.450897372,     #TEST
+              -1.449874749, -1.395960059, -1.39474747, -1.305283531],                                #TEST
+             [-1.990879139, -1.990159939, -1.70778233, -1.707535923, -1.706823672, -1.699514693,     #TEST
+              -1.681505, -1.669913665, -1.667826076, -1.665893354, -1.656279262],                    #TEST
+             [-1.986213601]),                                                                        #TEST
+}                                                                                                   #TEST
+spacing = {"closed": 1.5, "opening": 2.5, "open": 4.0}
+
+solvers = {
+    "TRAH":         {"reks_use_trah": True,  "reks_gvb_diis": False},
+    "GVB-DIIS ORB": {"reks_use_trah": False, "reks_gvb_diis": True, "reks_diis_formulation": "orbital"},
+    "GVB-DIIS CFM": {"reks_use_trah": False, "reks_gvb_diis": True, "reks_diis_formulation": "cfm"},
+}
+
+
+def seed(regime):
+    with open(f"h4_{regime}.json") as f:
+        data = json.load(f)
+    for group in ("matrix", "vector", "matrixarr"):
+        data[group] = {k: (None if v is None else np.array(v)) for k, v in data[group].items()}
+    np.save(f"h4_{regime}.npy", data, allow_pickle=True)
+    return f"h4_{regime}.npy"
+
+
+def h4_chain(z):
+    return geometry("0 1\n" + "\n".join(f"H 0.0 0.0 {zi}" for zi in z) + "\nsymmetry c1\nno_com\nno_reorient\n")
+
+
+def reks(solver, regime, extra=None):
+    core.clean_options()
+    set_num_threads(1)
+    set_options({"basis": "6-31g", "reference": "reks", "reks": [4, 4], "reks_m_fon": 1.99999999,
+                 "scf_type": "pk", "dft_grid_name": "sg1", "e_convergence": 10, "d_convergence": 8,
+                 "guess": "read", "si_reks_2spin": [0, 2, 4],
+                 "si_reks_configs": [[["full"]], [["full"]], [["full"]]], **solvers[solver], **(extra or {})})
+    return energy("bhhlyp", restart_file=seed(regime), return_wfn=True)
+
+
+runs = {"closed": ("GVB-DIIS ORB", "GVB-DIIS CFM"),
+        "opening": ("TRAH", "GVB-DIIS ORB", "GVB-DIIS CFM"),
+        "open": ("GVB-DIIS ORB", "GVB-DIIS CFM")}
+for regime, regime_solvers in runs.items():
+    e_ref, fon_ref, ssr0, ssr2, ssr4 = ref[regime]
+    a = spacing[regime]
+    h4_chain([-1.5 * a, -0.5 * a, 0.5 * a, 1.5 * a])
+    for solver in regime_solvers:
+        level = 5 if (regime, solver) == ("opening", "TRAH") else 2
+        e_sa, wfn = reks(solver, regime, {"reks_report_level": level})
+        if (regime, solver) == ("opening", "GVB-DIIS ORB"):
+            si_wfn = wfn
+        tag = f"{regime} {solver}"
+        compare_values(e_ref, e_sa, 8, f"{tag}: E_SA")  #TEST
+        compare_values(fon_ref, wfn.array_variable("SA-REKS FON").np.ravel(), 6, f"{tag}: bonding FONs")  #TEST
+        compare_values(ssr0, variable("SSR TOTAL ENERGIES").np.ravel(), 5, f"{tag}: SSR energies 2S=0")  #TEST
+        compare_values(ssr2, variable("SSR TOTAL ENERGIES (IN CASSETTE 1)").np.ravel(), 5,  #TEST
+                       f"{tag}: SSR energies 2S=2")  #TEST
+        compare_values(ssr4, variable("SSR TOTAL ENERGIES (IN CASSETTE 2)").np.ravel(), 5,  #TEST
+                       f"{tag}: SSR energies 2S=4")  #TEST
+        niter = int(variable("SCF ITERATIONS"))
+        compare_values(True, niter <= 80, f"{tag}: iterations")  #TEST
+        clean()
+        clean_variables()
+
+H, S = si_wfn.SI_hamiltonian().np, si_wfn.SI_overlap().np
+E = si_wfn.SI_energies().np.ravel()
+X = si_wfn.SI_coefficients().np[:len(E)].T
+compare_integers(16, len(E), "SI 2S=0: states")  #TEST
+compare_values(np.eye(len(E)), X.T @ S @ X, 10, "SI 2S=0: X^T S X = 1")  #TEST
+compare_values(np.diag(E), X.T @ H @ X, 10, "SI 2S=0: X^T H X = E")  #TEST
+compare_values([si_wfn.get_config_energy(k) for k in range(H.shape[0])], np.diag(H), 10,  #TEST
+               "SI 2S=0: diag(H)")  #TEST
+
+mol = h4_chain([0.0, 1.5, 3.1, 4.5])
+e_sa, wfn = reks("GVB-DIIS ORB", "closed", {"reks_report_level": 3})
+n_roots = len(variable("SSR TOTAL ENERGIES").np.ravel())
+mu_ssr = np.array([variable(f"SSR ROOT {n} DIPOLE") for n in range(n_roots)])
+mu_nuc = np.array([mol.nuclear_dipole()[i] for i in range(3)])
+dipole_ints = [m.np for m in core.MintsHelper(wfn.basisset()).ao_dipole()]
+occupations = np.array([variable(f"SSR ROOT {n} NATURAL OCCUPATIONS").np.ravel() for n in range(n_roots)])
+for k in range(mu_ssr.shape[0]):
+    no = variable(f"SSR ROOT {k} (IN CASSETTE 0) NATURAL ORBITALS").np
+    density = (no * occupations[k]) @ no.T
+    mu_k = mu_nuc + np.array([np.vdot(density, d) for d in dipole_ints])
+    compare_values(4.0, occupations[k].sum(), 10, f"uneven chain: state {k} occupations")  #TEST
+    compare_values(mu_k, mu_ssr[k], 8, f"uneven chain: state {k} dipole")  #TEST
+compare_values(True, np.abs(mu_ssr[:, 2]).max() > 1.0e-2, "uneven chain: nonzero dipoles")  #TEST
+compare_values([0.0088968831, 0.0002381081, -0.0657000743], mu_ssr[:3, 2], 5,  #TEST
+               "uneven chain: mu_z of states 0-2 [D]")  #TEST

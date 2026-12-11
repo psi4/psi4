@@ -1,0 +1,366 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.12a1.dev537 
+
+                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Tuesday, 08 December 2026 01:41AM
+
+    Process ID: 29528
+    Host:       constlike
+    PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
+    Memory:     500.0 MiB
+    Threads:    1
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, c̶p̶p̶e̶, d̶d̶x̶,
+                dftd3, d̶f̶t̶d̶4̶, d̶k̶h̶, e̶c̶p̶i̶n̶t̶, e̶i̶n̶s̶u̶m̶s̶, f̶o̶r̶t̶e̶,
+                g̶a̶u̶x̶c̶, g̶c̶p̶, g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶,
+                i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶, i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶,
+                o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, o̶t̶r̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
+                p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶, p̶y̶e̶i̶n̶s̶u̶m̶s̶, qcmanybody, r̶e̶s̶p̶,
+                s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+#! Invariant: RV(D) and UV(D, D) on a closed-shell density produce identical
+#! V_alpha (up to libxc round-off) and identical FUNCTIONAL quadrature
+#! values. This guarantees the REKS RV path on ``Da_`` matches the historical UV
+#! path on (``Da_``, ``Da_``).
+
+import numpy as np
+import psi4
+from psi4 import core
+from psi4.driver.procrouting.dft import build_superfunctional
+
+
+molecule h2o {
+0 1
+O   0.000000000   0.000000000   0.117790000
+H   0.000000000   0.755453000  -0.471161000
+H   0.000000000  -0.755453000  -0.471161000
+symmetry c1
+}
+
+psi4.set_options({
+    "basis": "cc-pVDZ",
+    "scf_type": "df",
+    "reference": "rhf",
+    "dft_spherical_points": 590,
+    "dft_radial_points": 99,
+    "d_convergence": 10,
+    "e_convergence": 10,
+})
+
+# Converged closed-shell density on which to evaluate XC.
+e_ref, wfn = psi4.energy("hf", return_wfn=True)
+basis = wfn.basisset()
+Da = wfn.Da()  # closed-shell density (alpha = beta)
+
+
+def _va_and_quad(name, restricted):
+    sup, _ = build_superfunctional(name, restricted)
+    sup.set_lock(False)
+    sup.set_max_points(core.get_option("SCF", "DFT_BLOCK_MAX_POINTS"))
+    sup.set_deriv(1)
+    sup.allocate()
+
+    pot_type = "RV" if restricted else "UV"
+    pot = core.VBase.build(basis, sup, pot_type)
+    pot.initialize()
+    if restricted:
+        pot.set_D([Da])
+        Va = core.Matrix("Va", basis.nbf(), basis.nbf())
+        pot.compute_V([Va])
+    else:
+        pot.set_D([Da, Da])
+        Va = core.Matrix("Va", basis.nbf(), basis.nbf())
+        Vb = core.Matrix("Vb", basis.nbf(), basis.nbf())
+        pot.compute_V([Va, Vb])
+    quad = dict(pot.quadrature_values())
+    pot.finalize()
+    return Va, quad
+
+
+def _max_abs_delta(A, B):
+    return float(np.max(np.abs(A.np - B.np)))
+
+
+cases = [
+    # (name,       Va_tol,   E_tol)
+    ("svwn",       1.0e-13, 1.0e-13),
+    ("pbe",        1.0e-13, 1.0e-13),
+    ("blyp",       1.0e-13, 1.0e-13),
+    ("b3lyp",      1.0e-13, 1.0e-13),
+    ("m06",        1.0e-12, 1.0e-12),
+]
+
+for name, va_tol, e_tol in cases:
+    Va_rv, q_rv = _va_and_quad(name, restricted=True)
+    Va_uv, q_uv = _va_and_quad(name, restricted=False)
+    dVa  = _max_abs_delta(Va_rv, Va_uv)
+    dE   = abs(q_rv["FUNCTIONAL"] - q_uv["FUNCTIONAL"])
+    psi4.compare_values(0.0, dVa, int(round(-np.log10(va_tol))),  #TEST
+                        f"RV vs UV V_alpha {name}: max|delta| < {va_tol:.0e}")  #TEST
+    psi4.compare_values(0.0, dE, int(round(-np.log10(e_tol))),  #TEST
+                        f"RV vs UV E_xc      {name}: |delta| < {e_tol:.0e}")  #TEST
+--------------------------------------------------------------------------
+
+Scratch directory: /private/tmp/claude-502/psi_scratch/
+   => Libint2 <=
+
+    Version 2.14.1.post2
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  7, 6, 4
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on constlike
+*** at Tue Dec  8 01:41:43 2026
+
+   => Loading Basis Set <=
+
+    Name: CC-PVDZ
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   198 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
+    atoms 2-3 entry H          line    22 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000    -0.000000000000     0.065912376538    15.994914619570
+         H            0.000000000000     0.755453000000    -0.523038623462     1.007825032230
+         H            0.000000000000    -0.755453000000    -0.523038623462     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.14991  B =     14.65435  C =      9.51731 [cm^-1]
+  Rotational constants: A = 813933.90328  B = 439326.25893  C = 285321.87292 [MHz]
+  Nuclear repulsion =    9.189193224968481
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-10
+  Density threshold  = 1.00e-10
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: CC-PVDZ
+    Blend: CC-PVDZ
+    Number of shells: 12
+    Number of basis functions: 24
+    Number of Cartesian functions: 25
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+   => Loading Basis Set <=
+
+    Name: (CC-PVDZ AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1   entry O          line   221 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+    atoms 2-3 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.001 GiB; user supplied 0.366 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               375
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):       0.0000
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (CC-PVDZ AUX)
+    Blend: CC-PVDZ-JKFIT
+    Number of shells: 42
+    Number of basis functions: 116
+    Number of Cartesian functions: 131
+    Spherical Harmonics?: true
+    Max angular momentum: 3
+
+  Minimum eigenvalue in the overlap matrix is 3.4172966107E-02.
+  Reciprocal condition number of the overlap matrix is 9.2079975511E-03.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A         24      24 
+   -------------------------
+    Total      24      24
+   -------------------------
+
+  ==> Iterations <==
+
+  The orbital optimizer module is Internal, second-order off
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-RHF iter SAD:   -75.51106965957361   -7.55111e+01   0.00000e+00 
+   @DF-RHF iter   1:   -75.95393418770895   -4.42865e-01   1.74118e-02 ADIIS/DIIS
+   @DF-RHF iter   2:   -76.00725560806669   -5.33214e-02   9.95258e-03 ADIIS/DIIS
+   @DF-RHF iter   3:   -76.02627520741954   -1.90196e-02   1.06640e-03 ADIIS/DIIS
+   @DF-RHF iter   4:   -76.02672682124074   -4.51614e-04   2.08690e-04 ADIIS/DIIS
+   @DF-RHF iter   5:   -76.02674602213308   -1.92009e-05   3.82633e-05 DIIS
+   @DF-RHF iter   6:   -76.02674693152474   -9.09392e-07   6.02077e-06 DIIS
+   @DF-RHF iter   7:   -76.02674695645887   -2.49341e-08   8.21596e-07 DIIS
+   @DF-RHF iter   8:   -76.02674695693523   -4.76362e-10   1.91695e-07 DIIS
+   @DF-RHF iter   9:   -76.02674695696567   -3.04397e-11   3.34112e-08 DIIS
+   @DF-RHF iter  10:   -76.02674695696648   -8.10019e-13   2.75061e-09 DIIS
+   @DF-RHF iter  11:   -76.02674695696645    2.84217e-14   4.80003e-10 DIIS
+   @DF-RHF iter  12:   -76.02674695696652   -7.10543e-14   2.82983e-11 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:                                                      
+
+       1A    -20.550764     2A     -1.336680     3A     -0.698203  
+       4A     -0.567256     5A     -0.493237  
+
+    Virtual:                                                              
+
+       6A      0.185384     7A      0.256202     8A      0.787536  
+       9A      0.855533    10A      1.164010    11A      1.200348  
+      12A      1.253844    13A      1.441467    14A      1.477807  
+      15A      1.672936    16A      1.866820    17A      1.937136  
+      18A      2.450444    19A      2.489804    20A      3.287819  
+      21A      3.337279    22A      3.512091    23A      3.862702  
+      24A      4.149350  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @DF-RHF Final Energy:   -76.02674695696652
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.1891932249684807
+    One-Electron Energy =                -123.1396017916479906
+    Two-Electron Energy =                  37.9236616097129939
+    Total Energy =                        -76.0267469569665195
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.1685837           -0.9803488           -0.8117650
+ Magnitude           :                                                    0.8117650
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
+Module time:
+	user time   =       0.34 seconds =       0.01 minutes
+	system time =       0.05 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.34 seconds =       0.01 minutes
+	system time =       0.05 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+    RV vs UV V_alpha svwn: max|delta| < 1e-13.............................................PASSED
+    RV vs UV E_xc      svwn: |delta| < 1e-13..............................................PASSED
+    RV vs UV V_alpha pbe: max|delta| < 1e-13..............................................PASSED
+    RV vs UV E_xc      pbe: |delta| < 1e-13...............................................PASSED
+    RV vs UV V_alpha blyp: max|delta| < 1e-13.............................................PASSED
+    RV vs UV E_xc      blyp: |delta| < 1e-13..............................................PASSED
+    RV vs UV V_alpha b3lyp: max|delta| < 1e-13............................................PASSED
+    RV vs UV E_xc      b3lyp: |delta| < 1e-13.............................................PASSED
+    RV vs UV V_alpha m06: max|delta| < 1e-12..............................................PASSED
+    RV vs UV E_xc      m06: |delta| < 1e-12...............................................PASSED
+
+    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
+    Psi4 wall time for execution: 0:00:01.48
+
+*** Psi4 exiting successfully. Buy a developer a beer!
