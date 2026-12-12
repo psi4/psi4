@@ -1,0 +1,1125 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.12a1.dev1 
+
+                         Git: Rev {cabs-singles-extern} a083733 dirty
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Saturday, 12 December 2026 12:44AM
+
+    Process ID: 4122485
+    Host:       5332e2d26f7b
+    PSIDATADIR: /workspace/psi4-cabs-singles-fix/install/fix/share/psi4
+    Memory:     500.0 MiB
+    Threads:    1
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶p̶p̶e̶, d̶d̶x̶,
+                d̶f̶t̶d̶3̶, d̶f̶t̶d̶4̶, d̶k̶h̶, ecpint, einsums, f̶o̶r̶t̶e̶, g̶a̶u̶x̶c̶,
+                g̶c̶p̶, g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶,
+                i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶, i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶,
+                o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
+                p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶, p̶y̶e̶i̶n̶s̶u̶m̶s̶, r̶e̶s̶p̶, s̶i̶m̶i̶n̶t̶,
+                s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+#! MP2-F12/3C(FIX) and DF-MP2-F12/3C(FIX) of water in the field of an external point charge.
+#! The external potential is part of the Fock operator of the reference and has to enter the
+#! Fock matrix in the orbital (OBS) and in the complementary auxiliary (CABS) space alike.
+#! If it is left out of the F12 Fock matrix (Psi4 <= 1.11), the occupied orbitals violate the
+#! Brillouin condition and the CABS singles correction comes out about twice too large here.
+#! Reference values are from Psi4 with the external potential in the F12 Fock matrix; the CABS
+#! singles agree to 1e-12 with an independent NumPy evaluation of the OBS+CABS Fock matrix, and
+#! all values agree with a calculation that replaces the point charge by a bare nucleus.
+
+#                                         conv               df
+# F12 CABS CORRECTION ENERGY
+#   no point charge                -0.003252198378    -0.003252418258
+#   point charge, V_ext in Fock    -0.003511687967    -0.003512608861    (this test)
+#   point charge, V_ext missing    -0.006251369959    -0.006251620322    (Psi4 <= 1.11)
+
+ref = {
+    "conv": {
+        "SCF TOTAL ENERGY":            -76.084859078113,    # TEST
+        "MP2 CORRELATION ENERGY":       -0.240265115509,    # TEST
+        "MP2-F12 CORRECTION ENERGY":    -0.055459725055,    # TEST
+        "F12 CABS CORRECTION ENERGY":   -0.003511687967,    # TEST
+        "MP2-F12 TOTAL ENERGY":        -76.384095606644,    # TEST
+    },
+    "df": {
+        "SCF TOTAL ENERGY":            -76.084871578304,    # TEST
+        "MP2 CORRELATION ENERGY":       -0.240258819584,    # TEST
+        "MP2-F12 CORRECTION ENERGY":    -0.055463930980,    # TEST
+        "F12 CABS CORRECTION ENERGY":   -0.003512608861,    # TEST
+        "MP2-F12 TOTAL ENERGY":        -76.384106937729,    # TEST
+    },
+}
+
+molecule h2o {
+0 1
+O  0.000  0.000  0.000
+H  0.757  0.586  0.000
+H -0.757  0.586  0.000
+symmetry c1
+no_com
+no_reorient
+}
+
+# +1 e point charge 3 Angstrom from O on the C2 axis, on the side away from the H atoms [a0]
+external_potentials = [[1.0, [0.0, -3.0 / psi_bohr2angstroms, 0.0]]]
+
+set {
+  basis          cc-pvdz-f12
+  freeze_core    true
+  e_convergence  1e-10
+  d_convergence  1e-10
+}
+
+for mp2_type, scf_type in [("conv", "pk"), ("df", "df")]:
+    set scf_type $scf_type
+    set mp2_type $mp2_type
+
+    print(f'   Testing {mp2_type.upper()} MP2-F12/3C(FIX) with an external point charge ...')
+    val, wfn = energy('mp2-f12', return_wfn=True, external_potentials=external_potentials)
+
+    for qcvar, ref_val in ref[mp2_type].items():
+        # the DF F12 doubles correction is only reproducible to a few 1e-9 Eh
+        atol = 1.e-7 if (mp2_type == "df" and "F12" in qcvar and "CABS" not in qcvar) else 1.e-8
+        compare_values(ref_val, variable(qcvar), atol, f"{mp2_type} {qcvar}")            #TEST
+        compare_values(ref_val, wfn.variable(qcvar), atol, f"{mp2_type} wfn {qcvar}")    #TEST
+
+    clean()
+--------------------------------------------------------------------------
+
+Scratch directory: /workspace/psi4-cabs-singles-fix/scratch/
+  PE does not make use of molecular symmetry: further calculations in C1 point group.
+  PE geometry must align with POTFILE keyword: resetting coordinates with fixed origin and orientation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on 5332e2d26f7b
+*** at Sat Dec 12 00:44:52 2026
+
+   => Loading Basis Set <=
+
+    Name: CC-PVDZ-F12
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   252 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/cc-pvdz-f12.gbs 
+    atoms 2-3 entry H          line    12 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/cc-pvdz-f12.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000     0.000000000000    15.994914619570
+         H            0.757000000000     0.586000000000     0.000000000000     1.007825032230
+         H           -0.757000000000     0.586000000000     0.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     24.35489  B =     14.59451  C =      9.12588 [cm^-1]
+  Rotational constants: A = 730141.15843  B = 437532.48542  C = 273587.12551 [MHz]
+  Nuclear repulsion =    9.193913156279889
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-10
+  Density threshold  = 1.00e-10
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: CC-PVDZ-F12
+    Blend: CC-PVDZ-F12
+    Number of shells: 22
+    Number of basis functions: 48
+    Number of Cartesian functions: 50
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+   => External Potential Field:  <= 
+
+    > Charges [e] [a0] < 
+
+              Z          x          y          z
+        1.00000    0.00000   -5.66918    0.00000
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:              22
+      Number of primitives:             41
+      Number of atomic orbitals:        50
+      Number of basis functions:        48
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 1384152 doubles for integral storage.
+  We computed 32131 shell quartets total.
+  Whereas there are 32131 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              375
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+   => External Potential Field:  <= 
+
+    > Charges [e] [a0] < 
+
+              Z          x          y          z
+        1.00000    0.00000   -5.66918    0.00000
+
+  Old nuclear repulsion        =    9.193913156279889
+  Additional nuclear repulsion =    1.699910239177914
+  Total nuclear repulsion      =   10.893823395457803
+
+  Minimum eigenvalue in the overlap matrix is 1.6691460303E-03.
+  Reciprocal condition number of the overlap matrix is 2.8870270059E-04.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A         48      48 
+   -------------------------
+    Total      48      48
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -75.50078982883468   -7.55008e+01   0.00000e+00 
+   @RHF iter   1:   -76.00084830200197   -5.00058e-01   9.82450e-03 DIIS/ADIIS
+   @RHF iter   2:   -76.05456546289633   -5.37172e-02   6.53209e-03 DIIS/ADIIS
+   @RHF iter   3:   -76.08444675508397   -2.98813e-02   5.00540e-04 DIIS/ADIIS
+   @RHF iter   4:   -76.08483516668483   -3.88412e-04   1.08038e-04 DIIS/ADIIS
+   @RHF iter   5:   -76.08485754827518   -2.23816e-05   2.21158e-05 DIIS
+   @RHF iter   6:   -76.08485900347516   -1.45520e-06   4.65211e-06 DIIS
+   @RHF iter   7:   -76.08485907625300   -7.27778e-08   8.11596e-07 DIIS
+   @RHF iter   8:   -76.08485907808779   -1.83479e-09   1.09214e-07 DIIS
+   @RHF iter   9:   -76.08485907811149   -2.37037e-11   2.47244e-08 DIIS
+   @RHF iter  10:   -76.08485907811281   -1.32161e-12   4.29608e-09 DIIS
+   @RHF iter  11:   -76.08485907811288   -7.10543e-14   4.18472e-10 DIIS
+   @RHF iter  12:   -76.08485907811286    2.84217e-14   6.92075e-11 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:                                                      
+
+       1A    -20.733020     2A     -1.519455     3A     -0.883680  
+       4A     -0.761824     5A     -0.676942  
+
+    Virtual:                                                              
+
+       6A     -0.082110     7A     -0.019054     8A     -0.014319  
+       9A      0.022481    10A      0.114802    11A      0.148394  
+      12A      0.445750    13A      0.481367    14A      0.529435  
+      15A      0.573951    16A      0.575080    17A      0.582381  
+      18A      0.624921    19A      0.795922    20A      0.800019  
+      21A      1.074162    22A      1.152744    23A      1.166674  
+      24A      1.456694    25A      1.472997    26A      1.551510  
+      27A      1.827690    28A      1.874342    29A      2.641868  
+      30A      2.779916    31A      2.838537    32A      2.887501  
+      33A      2.914087    34A      3.132357    35A      3.416893  
+      36A      3.595243    37A      3.840419    38A      4.402266  
+      39A      4.621159    40A      4.633278    41A      4.659327  
+      42A      4.716535    43A      4.924987    44A      5.544483  
+      45A      9.278268    46A     16.518098    47A     16.797972  
+      48A     17.038351  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -76.08485907811286
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             10.8938233954578028
+    One-Electron Energy =                -124.8075236937324348
+    Two-Electron Energy =                  37.8288412201617703
+    Total Energy =                        -76.0848590781128564
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :         -1.1979727            2.2147590            1.0167863
+ Dipole Z            :          0.0000000            0.0000000            0.0000000
+ Magnitude           :                                                    1.0167863
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on 5332e2d26f7b at Sat Dec 12 00:44:57 2026
+Module time:
+	user time   =       1.52 seconds =       0.03 minutes
+	system time =       0.36 seconds =       0.01 minutes
+	total time  =          5 seconds =       0.08 minutes
+Total time:
+	user time   =       1.52 seconds =       0.03 minutes
+	system time =       0.36 seconds =       0.01 minutes
+	total time  =          5 seconds =       0.08 minutes
+ MINTS: Wrapper to libmints.
+   by Justin Turney
+
+   Calculation information:
+      Number of threads:                 1
+      Number of atoms:                   3
+      Number of AO shells:              22
+      Number of SO shells:              22
+      Number of primitives:             41
+      Number of atomic orbitals:        50
+      Number of basis functions:        48
+
+      Number of irreps:                  1
+      Integral cutoff                 1.00e-12
+      Number of functions per irrep: [  48 ]
+
+ OEINTS: Overlap, kinetic, potential, dipole, and quadrupole integrals
+         stored in file 35.
+
+      Computing two-electron integrals...done
+      Computed 316484 non-zero two-electron integrals.
+        Stored in file 33.
+
+
+*** tstart() called on 5332e2d26f7b
+*** at Sat Dec 12 00:44:58 2026
+
+
+
+  Module OCC Options:
+  ----------------------------------------------------------------------------
+  ACTIVE                        => (empty)          
+  BASIS_RELATIVISTIC            => (empty)          
+  BENCH                         => (empty)          
+  CACHELEVEL                    => (empty)          
+  CCL_ENERGY                    => (empty)          
+  CC_MAXITER                    => (empty)          
+  CC_TYPE                       => (empty)          
+  CEPA_OS_SCALE                 => (empty)          
+  CEPA_SOS_SCALE                => (empty)          
+  CEPA_SS_SCALE                 => (empty)          
+  CEPA_TYPE                     => (empty)          
+  CI_TYPE                       => (empty)          
+  CUBEPROP_BASIS_FUNCTIONS      => (empty)          
+  CUBEPROP_FILEPATH             => (empty)          
+  CUBEPROP_ISOCONTOUR_THRESHOLD => (empty)          
+  CUBEPROP_ORBITALS             => (empty)          
+  CUBEPROP_TASKS                => (empty)          
+  CUBIC_BASIS_TOLERANCE         => (empty)          
+  CUBIC_BLOCK_MAX_POINTS        => (empty)          
+  CUBIC_GRID_OVERAGE            => (empty)          
+  CUBIC_GRID_SPACING            => (empty)          
+  CUTOFF                        => (empty)          
+  DDX                           => (empty)          
+  DEBUG                         => (empty)          
+  DERTYPE                       => (empty)          
+  DF_BASIS_CC                   => (empty)          
+  DIE_IF_NOT_CONVERGED          => (empty)          
+  DIIS_MAX_VECS                 => (empty)          
+  DIIS_MIN_VECS                 => (empty)          
+  DKH_ORDER                     => (empty)          
+  DOCC                          => (empty)          
+  DO_DIIS                       => (empty)          
+  DO_LEVEL_SHIFT                => (empty)          
+  DO_SCS                        => (empty)          
+  DO_SOS                        => (empty)          
+  E3_SCALE                      => (empty)          
+  EA_POLES                      => (empty)          
+  EKT_EA                        => (empty)          
+  EKT_IP                        => (empty)          
+  EP_EA_POLES                   => (empty)          
+  EP_IP_POLES                   => (empty)          
+  EP_MAXITER                    => (empty)          
+  EXTERNAL_POTENTIAL_SYMMETRY   => (empty)          
+  E_CONVERGENCE                 => 1e-10           !
+  FREEZE_CORE                   => TRUE            !
+  FREEZE_CORE_POLICY            => (empty)          
+  FROZEN_DOCC                   => (empty)          
+  FROZEN_UOCC                   => (empty)          
+  INTEGRAL_PACKAGE              => (empty)          
+  IP_POLES                      => (empty)          
+  LEVEL_SHIFT                   => (empty)          
+  LITERAL_CFOUR                 => (empty)          
+  LS_THC_BASIS_TOLERANCE        => (empty)          
+  LS_THC_DF                     => (empty)          
+  LS_THC_PRUNING_SCHEME         => (empty)          
+  LS_THC_RADIAL_POINTS          => (empty)          
+  LS_THC_SPHERICAL_POINTS       => (empty)          
+  LS_THC_S_EPSILON              => (empty)          
+  LS_THC_WEIGHTS_TOLERANCE      => (empty)          
+  MAT_NUM_COLUMN_PRINT          => (empty)          
+  MAX_MOGRAD_CONVERGENCE        => (empty)          
+  MAX_RADIAL_MOMENT             => (empty)          
+  MBIS_D_CONVERGENCE            => (empty)          
+  MBIS_MAXITER                  => (empty)          
+  MBIS_PRUNING_SCHEME           => (empty)          
+  MBIS_RADIAL_POINTS            => (empty)          
+  MBIS_SPHERICAL_POINTS         => (empty)          
+  MOGRAD_DAMPING                => (empty)          
+  MOLDEN_WITH_VIRTUAL           => (empty)          
+  MO_MAXITER                    => (empty)          
+  MO_READ                       => (empty)          
+  MO_STEP_MAX                   => (empty)          
+  MO_WRITE                      => (empty)          
+  MP2_OS_SCALE                  => (empty)          
+  MP2_SOS_SCALE                 => (empty)          
+  MP2_SOS_SCALE2                => (empty)          
+  MP2_SS_SCALE                  => (empty)          
+  MP2_TYPE                      => CONV            !
+  MP_TYPE                       => (empty)          
+  NAT_ORBS                      => (empty)          
+  NUM_FROZEN_DOCC               => (empty)          
+  NUM_FROZEN_UOCC               => (empty)          
+  NUM_GPUS                      => (empty)          
+  OCC_ORBS_PRINT                => (empty)          
+  OEPROP                        => (empty)          
+  OPT_METHOD                    => (empty)          
+  ORBITAL_OPTIMIZER_PACKAGE     => (empty)          
+  ORB_OPT                       => FALSE           !
+  ORB_RESP_SOLVER               => (empty)          
+  ORTH_TYPE                     => (empty)          
+  OS_SCALE                      => (empty)          
+  PARENT_SYMMETRY               => (empty)          
+  PCG_BETA_TYPE                 => (empty)          
+  PCG_CONVERGENCE               => (empty)          
+  PCG_MAXITER                   => (empty)          
+  PCM                           => (empty)          
+  PE                            => (empty)          
+  PRINT                         => (empty)          
+  PRINT_NOONS                   => (empty)          
+  PROPERTIES                    => (empty)          
+  PROPERTIES_ORIGIN             => (empty)          
+  PUREAM                        => (empty)          
+  QC_MODULE                     => (empty)          
+  RAS1                          => (empty)          
+  RAS2                          => (empty)          
+  RAS3                          => (empty)          
+  RAS4                          => (empty)          
+  RELATIVISTIC                  => (empty)          
+  RELAXED                       => (empty)          
+  REMP_A                        => (empty)          
+  RESTRICTED_DOCC               => (empty)          
+  RESTRICTED_UOCC               => (empty)          
+  RMS_MOGRAD_CONVERGENCE        => (empty)          
+  R_CONVERGENCE                 => (empty)          
+  SCF_TYPE                      => PK              !
+  SCREENING                     => (empty)          
+  SCS_TYPE                      => (empty)          
+  SOCC                          => (empty)          
+  SOS_TYPE                      => (empty)          
+  SPIN_SCALE_TYPE               => NONE            !
+  SS_SCALE                      => (empty)          
+  SYMMETRIZE                    => (empty)          
+  TPDM_ABCD_TYPE                => (empty)          
+  WFN                           => (empty)          
+  WFN_TYPE                      => OMP2            !
+  WRITER_FILE_LABEL             => (empty)          
+  ZORA_BASIS_TOLERANCE          => (empty)          
+  ZORA_NR_DEBUG                 => (empty)          
+  ZORA_PRUNING_SCHEME           => (empty)          
+  ZORA_RADIAL_POINTS            => (empty)          
+  ZORA_SPHERICAL_POINTS         => (empty)          
+
+
+ ============================================================================== 
+ ============================================================================== 
+ ============================================================================== 
+
+                             MP2   
+                    Program Written by Ugur Bozkaya,
+              Additional Contributions by J. P. Misiewicz
+
+ ============================================================================== 
+ ============================================================================== 
+ ============================================================================== 
+
+	MO spaces per irreps... 
+
+	IRREP   FC    OCC   VIR  FV 
+	==============================
+	   A     1     4    43    0
+	==============================
+
+	Memory is    524 MB 
+	Cost of iabc is      0 MB 
+	Cost of abcd is     24 MB 
+	Switching to the incore algorithm for iabc..
+	Switching to the incore algorithm for abcd..
+
+	Computing MP2 energy using SCF MOs (Canonical MP2)... 
+	============================================================================== 
+	Nuclear Repulsion Energy (a.u.)    :     9.19391315627989
+	SCF Energy (a.u.)                  :   -76.08485907811286
+	REF Energy (a.u.)                  :   -76.08485907811286
+	Alpha-Alpha Contribution (a.u.)    :    -0.03034034601218
+	Alpha-Beta Contribution (a.u.)     :    -0.17958442348512
+	Beta-Beta Contribution (a.u.)      :    -0.03034034601218
+	Scaled_SS Correlation Energy (a.u.):    -0.02022689734145
+	Scaled_OS Correlation Energy (a.u.):    -0.21550130818214
+	SCS-MP2 Total Energy (a.u.)        :   -76.32058728363644
+	SOS-MP2 Total Energy (a.u.)        :   -76.30036038629500
+	SCSN-MP2 Total Energy (a.u.)       :   -76.19165709607572
+	SCS-MP2-VDW Total Energy (a.u.)    :   -76.34506748618597
+	SOS-PI-MP2 Total Energy (a.u.)     :   -76.33627727099203
+	MP2 Correlation Energy (a.u.)      :    -0.24026511550947
+	MP2 Total Energy (a.u.)            :   -76.32512419362233
+	============================================================================== 
+
+
+*** tstop() called on 5332e2d26f7b at Sat Dec 12 00:44:59 2026
+Module time:
+	user time   =       0.19 seconds =       0.00 minutes
+	system time =       0.10 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       2.27 seconds =       0.04 minutes
+	system time =       0.49 seconds =       0.01 minutes
+	total time  =          7 seconds =       0.12 minutes
+
+*** tstart() called on 5332e2d26f7b
+*** at Sat Dec 12 00:44:59 2026
+
+
+  //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
+  //              MP2-F12              //
+  //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
+
+
+ -----------------------------------------------------------
+                        MP2-F12/3C(FIX)                     
+                     Explicitly Correlated                  
+               2nd Order Moeller-Plesset Theory             
+                RMP2 Wavefunction,  1 Threads              
+
+                        Erica Mitchell                      
+ -----------------------------------------------------------
+
+ Using CONV INCORE algorithm 
+
+ ===> Forming the OBS and CABS <===
+
+  Orbital Basis Set (OBS)
+  Basis Set: CC-PVDZ-F12
+    Blend: CC-PVDZ-F12
+    Number of shells: 22
+    Number of basis functions: 48
+    Number of Cartesian functions: 50
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+  Complementary Auxiliary Basis Set (CABS)
+    Orthogonalizing basis for space RIBS.
+    0 linear dependencies will be 'removed'.
+    Projecting out 'ALL' from 'RIBS' to obtain space 'CABS'
+    0 linear dependencies will be 'removed'.
+        Orbital space before projecting out:    (n = 1): 158  
+        Orbital space after projecting out:     (n = 1): 110  
+
+  Basis Set: CABS
+    Blend: CC-PVDZ-F12 + CC-PVDZ-F12-OPTRI
+    Number of shells: 54
+    Number of basis functions: 158
+    Number of Cartesian functions: 183
+    Spherical Harmonics?: true
+    Max angular momentum: 4
+
+  Frozen Core Orbitals:   1 
+
+  ----------------------------------------
+      NOCC   NOBS   NCABS    NRI   NAUX   
+  ----------------------------------------
+         5     48     110    158      0   
+  ----------------------------------------
+
+ ===> Forming the Integrals <===
+ No screening will be used to compute integrals
+   Fock Matrix
+   One-Electron Integrals
+     Forming J
+     Forming K
+
+ ===> Forming the F12 Intermediate Tensors <===
+   V Intermediate
+   X Intermediate
+   C Intermediate
+   B Intermediate
+
+ ===> Computing F12/3C(FIX) Energy Correction <===
+  
+  i   j  |     E_F12(Singlet)     E_F12(Triplet)            E_F12 
+ ----------------------------------------------------------------------
+  2   2  |    -0.002713933152     0.000000000000      -0.002713933152 
+  2   3  |    -0.006387304284    -0.000885162662      -0.007272466946 
+  2   4  |    -0.005669701728    -0.001055100977      -0.006724802705 
+  2   5  |    -0.006526905544    -0.001475800610      -0.008002706154 
+  3   3  |    -0.003981125250     0.000000000000      -0.003981125250 
+  3   4  |    -0.002941072105    -0.001960326623      -0.004901398728 
+  3   5  |    -0.003211049425    -0.002312237762      -0.005523287187 
+  4   4  |    -0.004744473891     0.000000000000      -0.004744473891 
+  4   5  |    -0.003886466729    -0.002417846308      -0.006304313037 
+  5   5  |    -0.005291218004     0.000000000000      -0.005291218004 
+
+ ===> MP2-F12/3C(FIX) Energies <===
+
+     RHF Reference Energy:              -76.084859078113 
+     CABS Singles Correction:            -0.003511687967 
+     CABS-corrected Reference Energy:   -76.088370766080 
+     MP2 Correlation Energy:             -0.240265115509 
+     F12/3C(FIX) Correction Energy:      -0.055459725055 
+     MP2-F12/3C(FIX) Correlation Energy: -0.295724840565 
+  Total MP2-F12/3C(FIX) Energy:         -76.384095606644 
+
+*** tstop() called on 5332e2d26f7b at Sat Dec 12 00:46:17 2026
+Module time:
+	user time   =      73.97 seconds =       1.23 minutes
+	system time =       3.46 seconds =       0.06 minutes
+	total time  =         78 seconds =       1.30 minutes
+Total time:
+	user time   =      76.25 seconds =       1.27 minutes
+	system time =       3.95 seconds =       0.07 minutes
+	total time  =         85 seconds =       1.42 minutes
+    conv SCF TOTAL ENERGY.................................................................PASSED
+    conv wfn SCF TOTAL ENERGY.............................................................PASSED
+    conv MP2 CORRELATION ENERGY...........................................................PASSED
+    conv wfn MP2 CORRELATION ENERGY.......................................................PASSED
+    conv MP2-F12 CORRECTION ENERGY........................................................PASSED
+    conv wfn MP2-F12 CORRECTION ENERGY....................................................PASSED
+    conv F12 CABS CORRECTION ENERGY.......................................................PASSED
+    conv wfn F12 CABS CORRECTION ENERGY...................................................PASSED
+    conv MP2-F12 TOTAL ENERGY.............................................................PASSED
+    conv wfn MP2-F12 TOTAL ENERGY.........................................................PASSED
+
+Scratch directory: /workspace/psi4-cabs-singles-fix/scratch/
+  PE does not make use of molecular symmetry: further calculations in C1 point group.
+  PE geometry must align with POTFILE keyword: resetting coordinates with fixed origin and orientation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on 5332e2d26f7b
+*** at Sat Dec 12 00:46:17 2026
+
+   => Loading Basis Set <=
+
+    Name: CC-PVDZ-F12
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   252 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/cc-pvdz-f12.gbs 
+    atoms 2-3 entry H          line    12 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/cc-pvdz-f12.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000     0.000000000000    15.994914619570
+         H            0.757000000000     0.586000000000     0.000000000000     1.007825032230
+         H           -0.757000000000     0.586000000000     0.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     24.35489  B =     14.59451  C =      9.12588 [cm^-1]
+  Rotational constants: A = 730141.15843  B = 437532.48542  C = 273587.12551 [MHz]
+  Nuclear repulsion =    9.193913156279889
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-10
+  Density threshold  = 1.00e-10
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: CC-PVDZ-F12
+    Blend: CC-PVDZ-F12
+    Number of shells: 22
+    Number of basis functions: 48
+    Number of Cartesian functions: 50
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+   => Loading Basis Set <=
+
+    Name: (CC-PVDZ-F12 AUX)
+    Role: RIFIT
+    Keyword: DF_BASIS_F12
+    atoms 1   entry O          line   406 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/def2-qzvpp-ri.gbs 
+    atoms 2-3 entry H          line    24 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/def2-qzvpp-ri.gbs 
+
+   => External Potential Field:  <= 
+
+    > Charges [e] [a0] < 
+
+              Z          x          y          z
+        1.00000    0.00000   -5.66918    0.00000
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.005 GiB; user supplied 0.366 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               375
+    Algorithm:                 Core
+    Schwarz Cutoff:           0E+00
+    Mask sparsity (%):       0.0000
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (CC-PVDZ-F12 AUX)
+    Blend: DEF2-QZVPP-RI
+    Number of shells: 65
+    Number of basis functions: 253
+    Number of Cartesian functions: 333
+    Spherical Harmonics?: true
+    Max angular momentum: 5
+
+   => External Potential Field:  <= 
+
+    > Charges [e] [a0] < 
+
+              Z          x          y          z
+        1.00000    0.00000   -5.66918    0.00000
+
+  Old nuclear repulsion        =    9.193913156279889
+  Additional nuclear repulsion =    1.699910239177914
+  Total nuclear repulsion      =   10.893823395457803
+
+  Minimum eigenvalue in the overlap matrix is 1.6691460303E-03.
+  Reciprocal condition number of the overlap matrix is 2.8870270059E-04.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A         48      48 
+   -------------------------
+    Total      48      48
+   -------------------------
+
+  ==> Iterations <==
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-RHF iter SAD:   -75.50080073987699   -7.55008e+01   0.00000e+00 
+   @DF-RHF iter   1:   -76.00086019646045   -5.00059e-01   9.82454e-03 DIIS/ADIIS
+   @DF-RHF iter   2:   -76.05457819569730   -5.37180e-02   6.53212e-03 DIIS/ADIIS
+   @DF-RHF iter   3:   -76.08445926487721   -2.98811e-02   5.00535e-04 DIIS/ADIIS
+   @DF-RHF iter   4:   -76.08484766860849   -3.88404e-04   1.08036e-04 DIIS/ADIIS
+   @DF-RHF iter   5:   -76.08487004868401   -2.23801e-05   2.21141e-05 DIIS
+   @DF-RHF iter   6:   -76.08487150365907   -1.45498e-06   4.65205e-06 DIIS
+   @DF-RHF iter   7:   -76.08487157644288   -7.27838e-08   8.11707e-07 DIIS
+   @DF-RHF iter   8:   -76.08487157827851   -1.83563e-09   1.09240e-07 DIIS
+   @DF-RHF iter   9:   -76.08487157830234   -2.38316e-11   2.47212e-08 DIIS
+   @DF-RHF iter  10:   -76.08487157830390   -1.56319e-12   4.29633e-09 DIIS
+   @DF-RHF iter  11:   -76.08487157830380    9.94760e-14   4.18303e-10 DIIS
+   @DF-RHF iter  12:   -76.08487157830392   -1.13687e-13   6.91804e-11 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:                                                      
+
+       1A    -20.733039     2A     -1.519453     3A     -0.883681  
+       4A     -0.761824     5A     -0.676942  
+
+    Virtual:                                                              
+
+       6A     -0.082069     7A     -0.019037     8A     -0.014304  
+       9A      0.022510    10A      0.114819    11A      0.148512  
+      12A      0.445764    13A      0.481388    14A      0.529436  
+      15A      0.574003    16A      0.575084    17A      0.582413  
+      18A      0.625028    19A      0.796018    20A      0.800037  
+      21A      1.074174    22A      1.152758    23A      1.166700  
+      24A      1.456697    25A      1.472993    26A      1.551510  
+      27A      1.827692    28A      1.874385    29A      2.641893  
+      30A      2.779924    31A      2.838616    32A      2.887577  
+      33A      2.914149    34A      3.132423    35A      3.416922  
+      36A      3.595272    37A      3.840457    38A      4.402300  
+      39A      4.621184    40A      4.633300    41A      4.659369  
+      42A      4.716567    43A      4.925024    44A      5.544510  
+      45A      9.278287    46A     16.518210    47A     16.798075  
+      48A     17.038444  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @DF-RHF Final Energy:   -76.08487157830392
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             10.8938233954578028
+    One-Electron Energy =                -124.8075104805433284
+    Two-Electron Energy =                  37.8288155067816092
+    Total Energy =                        -76.0848715783039182
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :         -1.1979706            2.2147590            1.0167884
+ Dipole Z            :          0.0000000            0.0000000            0.0000000
+ Magnitude           :                                                    1.0167884
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on 5332e2d26f7b at Sat Dec 12 00:46:18 2026
+Module time:
+	user time   =       0.81 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =      77.24 seconds =       1.29 minutes
+	system time =       3.97 seconds =       0.07 minutes
+	total time  =         86 seconds =       1.43 minutes
+
+*** tstart() called on 5332e2d26f7b
+*** at Sat Dec 12 00:46:18 2026
+
+
+  //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
+  //               DFMP2               //
+  //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
+
+   => Loading Basis Set <=
+
+    Name: (CC-PVDZ-F12 AUX)
+    Role: RIFIT
+    Keyword: DF_BASIS_F12
+    atoms 1   entry O          line   406 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/def2-qzvpp-ri.gbs 
+    atoms 2-3 entry H          line    24 file /workspace/psi4-cabs-singles-fix/install/fix/share/psi4/basis/def2-qzvpp-ri.gbs 
+
+	 --------------------------------------------------------
+	                          DF-MP2                         
+	      2nd-Order Density-Fitted Moller-Plesset Theory     
+	              RMP2 Wavefunction,   1 Threads             
+	                                                         
+	        Rob Parrish, Justin Turney, Andy Simmonett,      
+	           Ed Hohenstein, and C. David Sherrill          
+	 --------------------------------------------------------
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (CC-PVDZ-F12 AUX)
+    Blend: DEF2-QZVPP-RI
+    Number of shells: 65
+    Number of basis functions: 253
+    Number of Cartesian functions: 333
+    Spherical Harmonics?: true
+    Max angular momentum: 5
+
+	 --------------------------------------------------------
+	                 NBF =    48, NAUX =   253
+	 --------------------------------------------------------
+	   CLASS    FOCC     OCC    AOCC    AVIR     VIR    FVIR
+	   PAIRS       1       5       4      43      43       0
+	 --------------------------------------------------------
+
+	-----------------------------------------------------------
+	 ==================> DF-MP2 Energies <==================== 
+	-----------------------------------------------------------
+	 Reference Energy          =     -76.0848715783039182 [Eh]
+	 Singles Energy            =      -0.0000000000000000 [Eh]
+	 Same-Spin Energy          =      -0.0606826919675440 [Eh]
+	 Opposite-Spin Energy      =      -0.1795761276162682 [Eh]
+	 Correlation Energy        =      -0.2402588195838122 [Eh]
+	 Total Energy              =     -76.3251303978877331 [Eh]
+	-----------------------------------------------------------
+	 ================> DF-SCS-MP2 Energies <================== 
+	-----------------------------------------------------------
+	 SCS Same-Spin Scale       =       0.3333333333333333 [-]
+	 SCS Opposite-Spin Scale   =       1.2000000000000000 [-]
+	 SCS Same-Spin Energy      =      -0.0202275639891813 [Eh]
+	 SCS Opposite-Spin Energy  =      -0.2154913531395219 [Eh]
+	 SCS Correlation Energy    =      -0.2357189171287032 [Eh]
+	 SCS Total Energy          =     -76.3205904954326257 [Eh]
+	-----------------------------------------------------------
+
+
+*** tstop() called on 5332e2d26f7b at Sat Dec 12 00:46:18 2026
+Module time:
+	user time   =       0.17 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =      77.41 seconds =       1.29 minutes
+	system time =       3.98 seconds =       0.07 minutes
+	total time  =         86 seconds =       1.43 minutes
+
+*** tstart() called on 5332e2d26f7b
+*** at Sat Dec 12 00:46:18 2026
+
+
+  //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
+  //              MP2-F12              //
+  //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
+
+
+ -----------------------------------------------------------
+                      DF-MP2-F12/3C(FIX)                    
+             Density-Fitted Explicitly Correlated           
+               2nd Order Moeller-Plesset Theory             
+                RMP2 Wavefunction,  1 Threads              
+
+                        Erica Mitchell                      
+ -----------------------------------------------------------
+
+ Using DF INCORE algorithm 
+
+ ===> Forming the OBS and CABS <===
+
+  Orbital Basis Set (OBS)
+  Basis Set: CC-PVDZ-F12
+    Blend: CC-PVDZ-F12
+    Number of shells: 22
+    Number of basis functions: 48
+    Number of Cartesian functions: 50
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+  Complementary Auxiliary Basis Set (CABS)
+    Orthogonalizing basis for space RIBS.
+    0 linear dependencies will be 'removed'.
+    Projecting out 'ALL' from 'RIBS' to obtain space 'CABS'
+    0 linear dependencies will be 'removed'.
+        Orbital space before projecting out:    (n = 1): 158  
+        Orbital space after projecting out:     (n = 1): 110  
+
+  Basis Set: CABS
+    Blend: CC-PVDZ-F12 + CC-PVDZ-F12-OPTRI
+    Number of shells: 54
+    Number of basis functions: 158
+    Number of Cartesian functions: 183
+    Spherical Harmonics?: true
+    Max angular momentum: 4
+
+  Auxiliary Basis Set
+  Basis Set: (CC-PVDZ-F12 AUX)
+    Blend: DEF2-QZVPP-RI
+    Number of shells: 65
+    Number of basis functions: 253
+    Number of Cartesian functions: 333
+    Spherical Harmonics?: true
+    Max angular momentum: 5
+
+  Frozen Core Orbitals:   1 
+
+  ----------------------------------------
+      NOCC   NOBS   NCABS    NRI   NAUX   
+  ----------------------------------------
+         5     48     110    158    253   
+  ----------------------------------------
+
+ ===> Forming the Integrals <===
+ No screening will be used to compute integrals
+   Fock Matrix
+   One-Electron Integrals
+     Forming J
+     Forming K
+
+ ===> Forming the F12 Intermediate Tensors <===
+   [J_AB]^(-1)
+   V Intermediate
+   X Intermediate
+   C Intermediate
+   B Intermediate
+
+ ===> Computing F12/3C(FIX) Energy Correction <===
+  
+  i   j  |     E_F12(Singlet)     E_F12(Triplet)            E_F12 
+ ----------------------------------------------------------------------
+  2   2  |    -0.002713802551     0.000000000000      -0.002713802551 
+  2   3  |    -0.006388007631    -0.000885022904      -0.007273030535 
+  2   4  |    -0.005669745204    -0.001054962847      -0.006724708051 
+  2   5  |    -0.006526721383    -0.001475765237      -0.008002486620 
+  3   3  |    -0.003982465628     0.000000000000      -0.003982465628 
+  3   4  |    -0.002941406444    -0.001960106051      -0.004901512495 
+  3   5  |    -0.003211238578    -0.002311964857      -0.005523203435 
+  4   4  |    -0.004745287634     0.000000000000      -0.004745287634 
+  4   5  |    -0.003886866772    -0.002417565173      -0.006304431944 
+  5   5  |    -0.005293002089     0.000000000000      -0.005293002089 
+
+ ===> DF-MP2-F12/3C(FIX) Energies <===
+
+     RHF Reference Energy:              -76.084871578304 
+     CABS Singles Correction:            -0.003512608861 
+     CABS-corrected Reference Energy:   -76.088384187164 
+     MP2 Correlation Energy:             -0.240258819584 
+     F12/3C(FIX) Correction Energy:      -0.055463930980 
+     MP2-F12/3C(FIX) Correlation Energy: -0.295722750564 
+  Total DF-MP2-F12/3C(FIX) Energy:      -76.384106937729 
+
+*** tstop() called on 5332e2d26f7b at Sat Dec 12 00:46:28 2026
+Module time:
+	user time   =       9.72 seconds =       0.16 minutes
+	system time =       0.19 seconds =       0.00 minutes
+	total time  =         10 seconds =       0.17 minutes
+Total time:
+	user time   =      87.13 seconds =       1.45 minutes
+	system time =       4.17 seconds =       0.07 minutes
+	total time  =         96 seconds =       1.60 minutes
+    df SCF TOTAL ENERGY...................................................................PASSED
+    df wfn SCF TOTAL ENERGY...............................................................PASSED
+    df MP2 CORRELATION ENERGY.............................................................PASSED
+    df wfn MP2 CORRELATION ENERGY.........................................................PASSED
+    df MP2-F12 CORRECTION ENERGY..........................................................PASSED
+    df wfn MP2-F12 CORRECTION ENERGY......................................................PASSED
+    df F12 CABS CORRECTION ENERGY.........................................................PASSED
+    df wfn F12 CABS CORRECTION ENERGY.....................................................PASSED
+    df MP2-F12 TOTAL ENERGY...............................................................PASSED
+    df wfn MP2-F12 TOTAL ENERGY...........................................................PASSED
+
+    Psi4 stopped on: Saturday, 12 December 2026 12:46AM
+    Psi4 wall time for execution: 0:01:36.61
+
+*** Psi4 exiting successfully. Buy a developer a beer!

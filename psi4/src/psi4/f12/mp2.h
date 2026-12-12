@@ -141,6 +141,14 @@ class MP2F12 : public Wavefunction {
                                  einsums::Tensor<double, 2> *f, einsums::Tensor<double, 4> *G,
                                  einsums::Tensor<double, 4> *D);
 
+    /* Form the AO potential integrals <bs1|V|bs2>: nuclear attraction plus the external potential
+       (e.g., point charges) of the reference wavefunction, if any */
+    SharedMatrix form_ao_potential(std::shared_ptr<BasisSet> bs1, std::shared_ptr<BasisSet> bs2);
+
+    /* Check that T + V in the orbital basis reproduces the core Hamiltonian of the reference wavefunction,
+       i.e., that the reference contains no one-electron term unknown to the F12 Fock matrix */
+    void check_reference_oeints(const SharedMatrix &t_ao, const SharedMatrix &v_ao);
+
     /* Form the one-electron integrals H = T + V */
     virtual void form_oeints(einsums::Tensor<double, 2> *h);
 
