@@ -1690,8 +1690,14 @@ void export_mints(py::module& m) {
         .def("gradients_on_gaussians", &ExternalPotential::gradients_on_gaussians,
              "Get the gradients on the embedded diffuse charge densities")
         .def("clear", &ExternalPotential::clear, "Reset the field to zero (eliminates all entries)")
-        .def("computePotentialMatrix", &ExternalPotential::computePotentialMatrix,
+        .def("computePotentialMatrix",
+             py::overload_cast<std::shared_ptr<BasisSet>>(&ExternalPotential::computePotentialMatrix),
              "Compute the external potential matrix in the given basis set", "basis"_a)
+        .def("computePotentialMatrix",
+             py::overload_cast<std::shared_ptr<BasisSet>, std::shared_ptr<BasisSet>>(
+                 &ExternalPotential::computePotentialMatrix),
+             "Compute the external potential matrix between two (possibly different) basis sets", "basis1"_a,
+             "basis2"_a)
         .def("computePotentialGradients", &ExternalPotential::computePotentialGradients,
              "Compute the gradients due to the external potential in the given basis set for the given density matrix", "basis"_a, "D"_a)
         .def("computeNuclearEnergy", &ExternalPotential::computeNuclearEnergy,
