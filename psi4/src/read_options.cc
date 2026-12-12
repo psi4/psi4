@@ -3474,10 +3474,15 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("QCHF", false);
         /*- Do solve lambda amplitude equations?  -*/
         options.add_bool("CC_LAMBDA", false);
-        /*- Do write a MOLDEN output file?  If so, the filename will end in
-        .molden, and the prefix is determined by |globals__writer_file_label|
-        (if set), or else by the name of the output file plus the name of
-        the current molecule. -*/
+        /*- Do write a MOLDEN file of natural orbitals? Deprecated: call ``wfn.write_molden(do_virtual=True,
+        use_natural=True)`` on the returned wavefunction instead; setting this keyword may start raising an error as
+        soon as v1.12.
+        The global option |globals__molden_with_virtual| is ignored: the resulting file holds all orbitals. Its name ends in
+        ``_dfocc.molden``, and the prefix is determined by global option |globals__writer_file_label| (if set), or else by the name
+        of the output file plus the name of the current molecule. Energy computations of methods that are not
+        orbital-optimized (e.g., DF-MP2, DF-CCSD) store no correlated density by default. In these cases the file
+        holds natural orbitals of the SCF density, which span the SCF occupied and virtual spaces but are not the
+        canonical SCF orbitals. -*/
         options.add_bool("MOLDEN_WRITE", false);
         /*- Do Cholesky decomposition of the ERI tensor -*/
         options.add_bool("CHOLESKY", false);
