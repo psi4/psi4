@@ -185,7 +185,13 @@ SharedMatrix ExternalPotential::computePotentialMatrix(std::shared_ptr<BasisSet>
             V_diffuse[t]->zero();
         }
         // Get the ERI shell pairs and the number of shell pairs.
-        const auto& shell_pairs = eri[0]->shell_pairs();
+        auto shell_pairs = eri[0]->shell_pairs();
+        if (shell_pairs.empty()) {
+            // No sieve was built (SCREENING = NONE): loop over all unique shell pairs
+            for (int M = 0; M < basis->nshell(); M++) {
+                for (int N = 0; N <= M; N++) shell_pairs.emplace_back(M, N);
+            }
+        }
         auto npairs = shell_pairs.size();
         auto dp = d->pointer();
 
@@ -241,6 +247,125 @@ SharedMatrix ExternalPotential::computePotentialMatrix(std::shared_ptr<BasisSet>
         if (V->coldim() != matrix_->coldim())
             throw PSIEXCEPTION("ExternalPotential: user-provided 1e potential matrix must be nbf x nbf.");
         V->add(matrix_);
+    }
+
+    return V;
+}
+
+SharedMatrix ExternalPotential::computePotentialMatrix(std::shared_ptr<BasisSet> basis1,
+                                                      std::shared_ptr<BasisSet> basis2) {
+    // Same basis on both sides: use the symmetric single-basis code path
+    if (basis1 == basis2) return computePotentialMatrix(basis1);
+
+    // A user-provided potential matrix is only known in the basis it was given in
+    if (matrix_)
+        throw PSIEXCEPTION(
+            "ExternalPotential: a user-provided 1e potential matrix cannot be evaluated between two different basis "
+            "sets.");
+
+    auto nbf1 = basis1->nbf();
+    auto nbf2 = basis2->nbf();
+    auto V = std::make_shared<Matrix>("External Potential", nbf1, nbf2);
+    V->zero();
+    auto Vp = V->pointer();
+
+    // Thread count
+    int nthreads = 1;
+#ifdef _OPENMP
+    nthreads = Process::environment.get_n_threads();
+#endif
+
+    // Monopoles
+    if (charges_.size()) {
+        auto fact = std::make_shared<IntegralFactory>(basis1, basis2, basis1, basis2);
+
+        // Make a vector of charge-coordinate pairs for the point charges.
+        std::vector<std::pair<double, std::array<double, 3>>> Qxyz;
+        for (const auto& [Q, x, y, z] : charges_) {
+            Qxyz.emplace_back(Q, std::array{x, y, z});
+        }
+
+        std::vector<std::shared_ptr<PotentialInt>> pot;
+        for (size_t t = 0; t < nthreads; ++t) {
+            pot.push_back(std::shared_ptr<PotentialInt>(static_cast<PotentialInt*>(fact->ao_potential().release())));
+            pot[t]->set_charge_field(Qxyz);
+        }
+
+        // No bra-ket symmetry between different basis sets. Each (i, j) block is written by one thread only.
+#pragma omp parallel for collapse(2) schedule(guided) num_threads(nthreads)
+        for (int i = 0; i < basis1->nshell(); ++i) {
+            for (int j = 0; j < basis2->nshell(); ++j) {
+                auto ni = basis1->shell(i).nfunction();
+                auto nj = basis2->shell(j).nfunction();
+                auto index_i = basis1->shell(i).function_index();
+                auto index_j = basis2->shell(j).function_index();
+
+                size_t rank = 0;
+#ifdef _OPENMP
+                rank = omp_get_thread_num();
+#endif
+
+                pot[rank]->compute_shell(i, j);
+                const auto* buffer = pot[rank]->buffers()[0];
+
+                size_t index = 0;
+                for (size_t ii = index_i; ii < (index_i + ni); ++ii) {
+                    for (size_t jj = index_j; jj < (index_j + nj); ++jj) {
+                        Vp[ii][jj] = buffer[index++];
+                    }
+                }
+            }
+        }
+    }
+
+    // Diffuse Bases
+    // The integral sieve needs the same basis set on both ket indices, so (aux|basis1 basis2) integrals
+    // are only available without integral screening (as set by, e.g., the F12 module)
+    if (gaussians_.size() && Process::environment.options.get_str("SCREENING") != "NONE")
+        throw PSIEXCEPTION(
+            "ExternalPotential: diffuse charges between two different basis sets require SCREENING = NONE.");
+
+    auto zero = BasisSet::zero_ao_basis_set();
+    for (int i = 0; i < gaussians_.size(); i++) {
+        const auto& aux = gaussians_[i].first;
+        const auto& d = gaussians_[i].second;
+
+        auto fact2 = std::make_shared<IntegralFactory>(aux, zero, basis1, basis2);
+        std::vector<std::shared_ptr<TwoBodyAOInt>> eri(nthreads);
+        eri[0] = std::shared_ptr<TwoBodyAOInt>(fact2->eri());
+        for (int t = 1; t < nthreads; t++) eri[t] = std::shared_ptr<TwoBodyAOInt>(eri.front()->clone());
+        auto dp = d->pointer();
+
+        // No screening and no bra-ket symmetry. Each (M, N) block is written by one thread only.
+#pragma omp parallel for collapse(2) schedule(dynamic) num_threads(nthreads)
+        for (int M = 0; M < basis1->nshell(); M++) {
+            for (int N = 0; N < basis2->nshell(); N++) {
+                int rank = 0;
+#ifdef _OPENMP
+                rank = omp_get_thread_num();
+#endif
+                auto nM = basis1->shell(M).nfunction();
+                auto oM = basis1->shell(M).function_index();
+                auto nN = basis2->shell(N).nfunction();
+                auto oN = basis2->shell(N).function_index();
+
+                for (int P = 0; P < aux->nshell(); P++) {
+                    auto nP = aux->shell(P).nfunction();
+                    auto oP = aux->shell(P).function_index();
+
+                    eri[rank]->compute_shell(P, 0, M, N);
+                    const auto* buffer = eri[rank]->buffers()[0];
+
+                    for (int p = 0, index = 0; p < nP; p++) {
+                        for (int m = 0; m < nM; m++) {
+                            for (int n = 0; n < nN; n++, ++index) {
+                                Vp[m + oM][n + oN] += dp[p + oP] * buffer[index];
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     return V;
@@ -448,7 +573,13 @@ SharedMatrix ExternalPotential::computePotentialGradients(std::shared_ptr<BasisS
             Gd_temps[t]->zero();
         }
         // Get the ERI shell pairs and the number of shell pairs.
-        const auto& shell_pairs = eri[0]->shell_pairs();
+        auto shell_pairs = eri[0]->shell_pairs();
+        if (shell_pairs.empty()) {
+            // No sieve was built (SCREENING = NONE): loop over all unique shell pairs
+            for (int M = 0; M < basis->nshell(); M++) {
+                for (int N = 0; N <= M; N++) shell_pairs.emplace_back(M, N);
+            }
+        }
         auto npairs = shell_pairs.size();
 
         // Now the interaction between diffuse charges and electrons.
