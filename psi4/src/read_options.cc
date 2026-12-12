@@ -1958,8 +1958,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("DFT_BS_RADIUS_ALPHA", 1.0);
         /*- DFT basis cutoff. -*/
         options.add_double("DFT_BASIS_TOLERANCE", 1.0E-12);
-        /*- grid weight cutoff. Disable with -1.0. !expert -*/
-        options.add_double("DFT_WEIGHTS_TOLERANCE", 1.0E-15);
+        /*- Grid points whose nuclear partition (Becke-type) weight is smaller
+        than this are discarded. The partition weight is a dimensionless number
+        between 0 and 1 that does not depend on the grid size. The default,
+        machine epsilon, discards only points that contribute nothing to the
+        integrals. Disable with 0.0. !expert -*/
+        options.add_double("DFT_WEIGHTS_TOLERANCE", 2.220446049250313E-16);
         /*- density cutoff for LibXC. A negative value turns the feature off and LibXC defaults are used. !expert -*/
         options.add_double("DFT_DENSITY_TOLERANCE", -1.0);
         /*- The DFT grid specification, such as SG1.!expert -*/
@@ -1994,6 +1998,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("DFT_VV10_SPHERICAL_POINTS", 146);
         /*- Number of radial points for VV10 NL integration. -*/
         options.add_int("DFT_VV10_RADIAL_POINTS", 50);
+        /*- Named grid (SG0 or SG1) for VV10 NL integration. If set, it replaces |scf__dft_vv10_radial_points| and
+        |scf__dft_vv10_spherical_points|. The VV10 grid does not inherit |scf__dft_grid_name|. !expert -*/
+        options.add_str("DFT_VV10_GRID_NAME", "", "SG0 SG1");
         /*- Rho cutoff for VV10 NL integration. !expert -*/
         options.add_double("DFT_VV10_RHO_CUTOFF", 1.e-8);
         /*- Define VV10 parameter b -*/
@@ -3163,6 +3170,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("POINTS", 3);  // Can we error check integers?
         /*- Displacement size in au for finite-differences. -*/
         options.add_double("DISP_SIZE", 0.005);
+        /*- Do take |findif__disp_size| steps in mass-weighted coordinates? When true (default),
+        an atom of mass :math:`m` is displaced by |findif__disp_size| :math:`/\sqrt{m}`, so heavy atoms
+        take small Cartesian steps and noise in the energies is amplified by :math:`\sqrt{m}` in their
+        gradient components. When false, all atoms take Cartesian steps of |findif__disp_size|.
+        Presently only affects gradients by finite differences of energies. -*/
+        options.add_bool("DISP_MASS_WEIGHT", true);
         /*- Do write a gradient output file?  If so, the filename will end in
         .grad, and the prefix is determined by |globals__writer_file_label|
         (if set), or else by the name of the output file plus the name of
