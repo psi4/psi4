@@ -440,3 +440,77 @@ def test_ddx_tdscf_gaussian():
     for i in range(5):
         e_calc.append(psi4.variable(f'TD-HF ROOT 0 -> ROOT {i+1} EXCITATION ENERGY - A TRANSITION'))
     assert compare_values(exc_energies[:5], e_calc, 'PCM EXCITATION ENERGY ', atol=0.0001)
+
+
+@pytest.mark.quick
+@uusing("ddx")
+def test_ddx_exterior_kernel():
+    """
+    Grid points outside their parent sphere must use the decaying exterior kernel
+    (R/d)^(l+1) of the Laplace expansion rather than the interior kernel (d/R)^l.
+    """
+    from psi4.driver.procrouting.solvent import ddx
+
+    psi4.set_options({"ddx_model": "pcm", "ddx_solvent": "water", "ddx_lmax": 6})
+    mol = psi4.geometry(__geoms["h2o"])
+    basis = psi4.core.BasisSet.build(mol, "BASIS", "sto-3g")
+    ddx_iface = ddx.DdxInterface(mol, ddx.get_ddx_options(mol), basis)
+    model = ddx_iface.model
+
+    lmax = model.lmax
+    ls = np.repeat(np.arange(lmax + 1), 2 * np.arange(lmax + 1) + 1)
+    centres = model.sphere_centres.T
+    radii = model.sphere_radii
+
+    n_outside = 0
+    for block, cached in zip(ddx_iface.dftgrid.blocks(), ddx_iface.scaled_ylms):
+        a = block.parent_atom()
+        xyz = np.column_stack([block.x().np, block.y().np, block.z().np])
+        t = np.linalg.norm(xyz - centres[a], axis=1) / radii[a]
+        for i in range(block.npoints()):
+            interior = np.zeros(model.n_basis)
+            model.scaled_ylm(list(xyz[i]), a, out=interior)
+            expected = interior if t[i] <= 1.0 else interior * t[i]**(-(2 * ls + 1))
+            assert np.allclose(cached.np[:, i], expected, rtol=1e-12, atol=1e-14)
+        n_outside += np.count_nonzero(t > 1.0)
+
+    # The test is only meaningful if some points lie outside the spheres
+    assert n_outside > 0
+
+
+@pytest.mark.long
+@uusing("ddx")
+def test_ddx_diffuse_basis_bounded():
+    """
+    With a diffuse basis, integrating the density with the interior kernel (d/R)^l outside the
+    spheres made the solvation energy unbounded below and SCF collapsed to |E_s| ~ 1e5 kcal/mol.
+    With the exterior kernel the result must be close to the non-diffuse basis.
+    """
+    psi4.geometry("""
+    0 1
+    C      0.050193     0.236316    -1.527747
+    C     -0.006495    -0.451458    -0.180307
+    N      1.228331    -0.146559     0.634348
+    S     -1.310266     0.137826     0.937487
+    O     -1.013355    -0.664877     2.110613
+    O     -2.542813    -0.128787     0.259257
+    O     -0.922483     1.530101     1.079102
+    H     -0.868751     0.023020    -2.057014
+    H      0.126293     1.310172    -1.409617
+    H      0.882043    -0.124700    -2.126324
+    H     -0.071027    -1.526086    -0.260783
+    H      2.090787    -0.423125     0.193594
+    H      1.232727     0.850401     0.821944
+    H      1.123515    -0.605888     1.533303
+    symmetry c1
+    """)
+    psi4.set_options({"ddx": True, "ddx_model": "pcm", "ddx_solvent": "water"})
+
+    es = {}
+    for basis in ("def2-tzvpp", "def2-tzvppd"):
+        psi4.set_options({"basis": basis})
+        _, wfn = psi4.energy("pbe0", return_wfn=True)
+        es[basis] = wfn.variable("DD SOLVATION ENERGY") * psi4.constants.hartree2kcalmol
+
+    assert abs(es["def2-tzvppd"]) < 50.0
+    assert compare_values(es["def2-tzvpp"], es["def2-tzvppd"], "diffuse vs non-diffuse E_s", atol=1.0)
