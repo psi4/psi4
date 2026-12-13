@@ -2847,7 +2847,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("T_CUT_DO_TRIPLES", 1e-2);
         /*- Fock matrix threshold for treating amplitudes as coupled during local (T) iterations !expert -*/
         options.add_double("F_CUT_T", 1e-3);
-        /*- Energy-change threshold for removing converged triplets from iterative (T) updates !expert -*/
+        /*- Relative energy-change threshold for skipping triplets during iterative (T).
+            Convergence requires a final iteration with all triplets active. !expert -*/
         options.add_double("T_CUT_ITER", 1e-5);
         /*- Minimum number of TNOs required in each triplet !expert -*/
         options.add_int("MIN_TNOS", 9);
@@ -2891,7 +2892,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("T_CUT_DO_QUADS", 1.0e-2);
         /*- Fock matrix threshold for treating amplitudes as coupled during local (Q) iterations !expert -*/
         options.add_double("F_CUT_Q", 1.0e-3);
-        /*- Energy-change threshold for removing converged quadruplets from iterative (Q) updates !expert -*/
+        /*- Relative energy-change threshold for skipping quadruplets during iterative (Q).
+            Convergence requires a final iteration with all quadruplets active. !expert -*/
         options.add_double("T_CUT_ITER_Q", 1.0e-4);
         /*- Minimum number of QNOs required in each quadruplet !expert -*/
         options.add_int("MIN_QNOS", 4);
@@ -2927,8 +2929,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("WRITE_TRIPLES_INTERMEDIATES", false);
         /*- Write triples amplitudes to disk for standalone DLPNO-CCSD(T)? DLPNO-CCSDT and higher require in-core triples and ignore this option. !expert -*/
         options.add_bool("WRITE_TRIPLES_AMPLITUDES", false);
-        /*- Write iterative DLPNO-(Q) amplitudes, source terms, and reusable energy
-            intermediates to disk? !expert -*/
+        /*- Write iterative DLPNO-(Q) source terms and reusable energy intermediates to disk?
+            This also writes T4 amplitudes for standalone DLPNO-CCSDT(Q). DLPNO-CCSDTQ
+            always keeps T4 amplitudes in memory. !expert -*/
         options.add_bool("WRITE_QUADRUPLES_INTERMEDIATES", false);
         /*- Write expensive DLPNO-CCSDT TNO integrals to disk? !expert -*/
         options.add_bool("DLPNO_CCSDT_DISK_INTS", true);

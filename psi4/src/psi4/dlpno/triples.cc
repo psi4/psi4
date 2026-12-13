@@ -1234,12 +1234,16 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
     }
 
     while (!(e_converged && r_converged)) {
-        // RMS of residual per single LMO, for assesing convergence
+        // Require a full residual before accepting convergence, including on the last allowed iteration.
+        if (iteration == max_iteration) T_CUT_ITER = 0.0;
+        int skipped = 0;
+
+        // RMS residual for each LMO triplet
         std::vector<double> R_iajbkc_rms(n_lmo_triplets, 0.0);
 
         std::time_t time_start = std::time(nullptr);
 
-#pragma omp parallel for schedule(dynamic, 1)
+#pragma omp parallel for schedule(dynamic, 1) reduction(+ : skipped)
         for (int ijk_idx = 0; ijk_idx < n_lmo_triplets; ++ijk_idx) {
             // Triplets assigned to threads dynamically, sorted in descending order of cost
             // This maximizes parallel efficiency
@@ -1250,7 +1254,10 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
             int ntno_ijk = n_tno_[ijk];
 
-            if (std::fabs(e_ijk_[ijk] - e_ijk_old[ijk]) < std::fabs(e_ijk_old[ijk] * T_CUT_ITER)) continue;
+            if (std::fabs(e_ijk_[ijk] - e_ijk_old[ijk]) < std::fabs(e_ijk_old[ijk] * T_CUT_ITER)) {
+                ++skipped;
+                continue;
+            }
 
             // S integrals
             std::vector<int> triplet_ext_domain;
@@ -1438,9 +1445,15 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
         outfile->Printf("  @LCCSD(T) iter %3d: %16.12f %10.3e %10.3e %8d\n", iteration, e_curr, e_curr - e_prev, r_curr, (int)time_stop - (int)time_start);
 
-        iteration++;
+        if (skipped && e_converged && r_converged) {
+            outfile->Printf("    Checking convergence with all triplets active.\n");
+            T_CUT_ITER = 0.0;
+            r_converged = false;
+        }
 
-        if (iteration > max_iteration + 1) {
+        ++iteration;
+
+        if (!(e_converged && r_converged) && iteration > max_iteration) {
             throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
         }
     }

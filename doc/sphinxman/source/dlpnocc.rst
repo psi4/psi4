@@ -193,6 +193,12 @@ method is the final requested method: DLPNO-CCSDT and higher always form the
 iterative :math:`(T)` amplitudes, and DLPNO-CCSDTQ always forms the iterative
 :math:`(Q)` amplitudes, before proceeding to full amplitudes of the next rank.
 
+During iterative :math:`(T)` and :math:`(Q)`, ``T_CUT_ITER`` and ``T_CUT_ITER_Q``
+allow updates to be skipped when the relative change in a tuple's energy is small.
+If a screened iteration meets both convergence criteria, |PSIfour| resumes updates
+for all surviving tuples until the energy and residual criteria are satisfied.
+Setting the corresponding threshold to zero disables this screening.
+
 .. warning::
 
    User-specified ``T_CUT_TNO_STRONG`` or ``T_CUT_TNO_WEAK`` values are ignored
@@ -578,10 +584,11 @@ monomer.
 
    These calculations used ``T_CUT_TNO_STRONG = T_CUT_TNO_WEAK = 1.0e-7``,
    ``T_CUT_QNO_STRONG = T_CUT_QNO_WEAK = T_CUT_QNO_FULL = 3.33e-6``, and
-   ``T_CUT_XPNO = 9.99e-6``. Because natural-orbital cutoffs control both the
-   retained local spaces and the computational cost, timings and memory
-   requirements should be interpreted as order-of-magnitude planning data for
-   these settings and this hardware, not as universal performance guarantees.
+   ``T_CUT_XPNO = 9.99e-6``. To reproduce these occupation cutoffs in the current
+   DLPNO-CCSDTQ implementation, set ``T_CUT_TNO_FULL = 1.0e-7``,
+   ``T_CUT_QNO_FULL = 3.33e-6``, and ``T_CUT_XPNO = 9.99e-6``.
+   The tables retain the original benchmark units. Current memory estimates
+   are reported in GiB (one GiB is :math:`2^{30}` bytes).
 
 PNO Convergence Settings
 ------------------------
@@ -637,13 +644,18 @@ Practical Advice
   before iterative (T). Both streamed (Q0) passes check the thread-local workspace
   and retained data before constructing the quadruples source.
 
-* Memory capacity and available disk space often determine the largest feasible higher-order
-  calculation. Resource requirements depend strongly on molecular sparsity, basis set, natural-orbital
-  thresholds, and whether expensive intermediates are retained in memory or written to disk. For an
-  iterative DLPNO-CCSDT(Q) calculation, |PSIfour| automatically moves the :math:`\Gamma_{ijkl}` source,
-  :math:`T_{ijkl}` amplitudes, and reusable energy intermediates to disk when its memory estimate exceeds
-  the available allocation. Expert users can force this behavior with
-  |dlpno__write_quadruples_intermediates|.
+* For iterative :math:`(Q)`, |dlpno__write_quadruples_intermediates| stores the
+  :math:`\Gamma_{ijkl}` source and reusable energy intermediates on disk. For
+  standalone DLPNO-CCSDT(Q), this also stores both generations of :math:`T_4`
+  on disk. Automatic memory management can enable this option when the estimated
+  peak exceeds 90% of the memory allocation.
+
+* DLPNO-CCSDTQ requires both :math:`T_4` generations in memory during iterative
+  :math:`(Q)`. |PSIfour| checks this requirement before allocating the amplitudes.
+  During full quadruples iterations, the memory estimate includes the dense
+  XPNO cache and its tensor data. If necessary, automatic memory management
+  recomputes projected blocks on demand and can exclude :math:`T_4` from DIIS.
+  The calculation stops if the required in-core data and workspace exceed the budget.
 
 * DLPNO-CCSDT, DLPNO-CCSDT(Q), and DLPNO-CCSDTQ require a |PSIfour| build with the optional
   Einsums tensor library enabled (``ENABLE_Einsums=ON``). DLPNO-MP2, DLPNO-CCSD,
