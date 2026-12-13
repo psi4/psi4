@@ -640,16 +640,20 @@ void HF::form_H() {
                 r_points_ = options_.get_int("R_POINTS");
                 theta_points_ = options_.get_int("THETA_POINTS");
                 phi_points_ = options_.get_int("PHI_POINTS");
-                outfile->Printf("  Hard spherical potential radius         = %3.2f bohr\n", radius_);
-                outfile->Printf("  Spherical potential thickness           = %3.2f bohr\n", thickness_);
+                // Constant potential inside the shell radius_ <= r < radius_ + thickness_, zero elsewhere:
+                // a finite square well, not a hard (infinite) wall
+                const double shell_potential = -1.0e6;  // hartree
+                outfile->Printf("  Spherical-shell potential value         = %.2e hartree\n", shell_potential);
+                outfile->Printf("  Spherical-shell inner radius            = %3.2f bohr\n", radius_);
+                outfile->Printf("  Spherical-shell thickness               = %3.2f bohr\n", thickness_);
                 outfile->Printf("  Number of radial integration points     = %d\n", r_points_);
-                outfile->Printf("  Number of colatitude integration points = %d\n", theta_points_);
+                outfile->Printf("  Colatitude step                         = 2 pi / %d\n", theta_points_);
                 outfile->Printf("  Number of azimuthal integration points  = %d\n", phi_points_);
 
                 std::vector<double> phi_so(nso, 0);
                 double r_step = thickness_ / r_points_;         // bohr
-                double theta_step = 2 * pc_pi / theta_points_;  // 1 degree in radians
-                double phi_step = 2 * pc_pi / phi_points_;      // 1 degree in radians
+                double theta_step = 2 * pc_pi / theta_points_;  // radians; theta covers [0, pi)
+                double phi_step = 2 * pc_pi / phi_points_;      // radians; phi covers [0, 2 pi)
                 double weight = r_step * theta_step * phi_step;
                 for (double r = radius_; r < radius_ + thickness_; r += r_step) {
                     for (double theta = 0.0; theta < pc_pi; theta += theta_step) { /* colatitude */
@@ -665,11 +669,11 @@ void HF::form_H() {
 
                             for (int i = 0; i < nso; i++)
                                 for (int j = 0; j < nso; j++)
-                                    V_eff.add(i, j, jacobian * (-1.0e6) * phi_so[i] * phi_so[j]);
+                                    V_eff.add(i, j, jacobian * shell_potential * phi_so[i] * phi_so[j]);
                         }
                     }
                 }
-            }  // sphere
+            }  // spherical shell
 
             outfile->Printf("  Perturbing H by %f %f %f V_eff.\n", dipole_field_strength_[0], dipole_field_strength_[1],
                             dipole_field_strength_[2]);
@@ -681,7 +685,7 @@ void HF::form_H() {
                 V_->add(V_eff);
             }
 
-        }  // embpot or sphere
+        }  // embpot, dx, or spherical shell
     }      // end perturb_h_
 
     // If an external field exists, add it to the one-electron Hamiltonian
