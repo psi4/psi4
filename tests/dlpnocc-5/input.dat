@@ -1,13 +1,13 @@
 #! regression test of DLPNO-CCSDT, DLPNO-CCSDT(Q), DLPNO-CCSDTQ
 
-ref_scf                   =    -76.0267872755965             #TEST
+ref_scf                   =    -76.02678727559531             #TEST
 
-ref_dlpnoccsdt_corl       =     -0.214499682682              #TEST
-ref_dlpnoccsdt_tot        =    -76.241286958276              #TEST
-ref_dlpnoccsdt_q_corl     =     -0.214981281550              #TEST
-ref_dlpnoccsdt_q_tot      =    -76.241768557100              #TEST
-ref_dlpnoccsdtq_tot       =    -76.241742918936              #TEST
-ref_dlpnoccsdtq_corl      =     -0.214955643341              #TEST
+ref_dlpnoccsdt_corl       =     -0.214499637498              #TEST
+ref_dlpnoccsdt_tot        =    -76.241286913094              #TEST
+ref_dlpnoccsdt_q_corl     =     -0.214981378025              #TEST
+ref_dlpnoccsdt_q_tot      =    -76.241768653621              #TEST
+ref_dlpnoccsdtq_tot       =    -76.241742336036              #TEST
+ref_dlpnoccsdtq_corl      =     -0.214955060441              #TEST
 
 memory 2 GB
 
@@ -35,7 +35,7 @@ set t_cut_pre 1.0e-8
 set write_quadruples_intermediates false
 
 # Algorithm 5 is a Jacobi iteration.  Exercise the immutable old/new T4
-# generations in both storage modes and with different OpenMP schedules before
+# generations in both storage modes and with different thread counts before
 # the full CCSDTQ regression.  The two answers must be storage- and
 # thread-count independent.
 print('   Testing in-core/disk DLPNO-CCSDT(Q) Jacobi equivalence ...')

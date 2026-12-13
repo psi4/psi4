@@ -671,8 +671,10 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     std::vector<double> e_ijkl_; ///< energy of quadruplet ijkl (used for pre-screening and convergence purposes)
     std::vector<double> qno_cutoff_; ///< absolute QNO cutoff for each energy-ranked quadruplet in iterative (Q)
 
-    /// Store iterative-(Q) source, amplitudes, and reusable energy intermediates on disk.
+    /// Store the iterative-(Q) source and reusable energy intermediates on disk.
     bool write_quadruples_intermediates_ = false;
+    /// Full quadruples require in-core T4 amplitudes throughout.
+    bool write_t4_to_disk() const { return write_quadruples_intermediates_ && algorithm_ == DLPNOMethod::CCSDT_Q; }
 
     /// final energies
     double de_lccsdt_q_screened_; ///< energy contribution from screened quadruples
@@ -698,7 +700,7 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     /// Apply the occupied/QNO permutation maps of Eqs. (51)-(55).
     einsums::Tensor<double, 4> quadruples_permuter(const einsums::Tensor<double, 4>& X, int i, int j, int k, int l);
 
-    // Prefix sums in doubles for the three rank-four records and the packed energy record.
+    // Prefix sums in doubles for the rank-four records and the packed energy record.
     std::vector<size_t> tensor_offsets_, energy_offsets_;
     void initialize_quadruples_records();
     /// Save/load rank-four tensors and the reusable Algorithm 1 energy bundle through PSIO.
