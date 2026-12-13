@@ -107,6 +107,29 @@ foreach(test_name aediis-1
                   dft-pruning freq-masses sapt9 sapt10 sapt11 scf-uhf-grad-nobeta
                   linK-1 linK-2 linK-3
                   cbs-xtpl-energy-conv ddd-deriv dfmp2f12-1
+                  reks-h2-blyp
+                  reks-h2-m06l
+                  reks-rv-uv-equivalence
+                  reks-guess-reorder
+                  reks-inputval
+                  reks-lindep-nmo
+                  reks-diis-gate-units
+                  reks-si-frame
+                  reks-read-geom
+                  reks-read-basis
+                  reks-read-geom-basis
+                  reks-lrc-wpbe
+                  reks-pbe-gvbdiis
+                  reks-h2-fon-regimes
+                  reks-h4-fon-regimes
+                  reks-c2h4-si-properties
+                  reks-scf-types
+                  reks-dft
+                  reks-guess
+                  reks-config-pools
+                  reks-solver-paths
+                  reks-degenerate-pairs
+                  reks-pairing-scheme
                   )
     add_subdirectory(${test_name})
 endforeach()
@@ -181,6 +204,7 @@ if(DFTD3_EXECUTABLE)
     add_subdirectory(sapt0-d)
     add_subdirectory(fsapt-d)
     add_subdirectory(fsaptd-terms)
+    add_subdirectory(reks-dft-d3)
     message(STATUS "${Cyan}Found DFTD3${ColourReset}: ${DFTD3_EXECUTABLE}")
     message(STATUS "Adding test cases: Psi4 + DFTD3")
 endif()

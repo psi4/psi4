@@ -1,0 +1,118 @@
+#! REKS GVB pairs inside degenerate pi_u / pi_g blocks are co-axial (pi_x with pi_x*) for any seed rotation of the
+#! blocks: N2/cc-pVDZ BHHLYP REKS(2,2)/(4,4)/(6,6), GVB-DIIS, TRAH, PPS2 SA pool; C2H2 REKS(2,2) PBE, REKS(4,4) BHHLYP from SAD.
+
+import numpy as np
+
+molecule n2 {
+  0 1
+  N  0.0  0.0  0.0
+  N  0.0  0.0  1.25
+  symmetry c1
+  no_com
+  no_reorient
+}
+
+set basis cc-pvdz
+set scf_type df
+set df_scf_guess false
+set dft_radial_points 50
+set dft_spherical_points 194
+set e_convergence 8
+set d_convergence 6
+set maxiter 200
+set fail_on_maxiter false
+
+# SSR off: the checks below are on the SCF pairs, E_SA and FONs only.
+set_options({"si_reks_configs": [[]]})
+
+solvers = {
+    "GVB-DIIS": {"reks_use_trah": False, "reks_gvb_diis": True},
+    "TRAH": {"reks_use_trah": True, "reks_gvb_diis": False},
+}
+seeds = [(0.0, 0.0), (0.3, 1.1)]
+
+
+def rotate(C, i, j, theta):
+    a, b = C[:, i].copy(), C[:, j].copy()
+    C[:, i] = np.cos(theta) * a + np.sin(theta) * b
+    C[:, j] = -np.sin(theta) * a + np.cos(theta) * b
+
+
+def reks(nact, solver, seed, functional="bhhlyp"):
+    set_options(solvers[solver])
+    if seed is None:
+        set_options({"reference": "reks", "reks": [nact, nact], "guess": "sad"})
+        e_sa, wfn = energy(functional, return_wfn=True)
+    else:
+        set_options({"reference": "rks", "guess": "sad"})
+        _, rks = energy(functional, return_wfn=True)
+        nocc = rks.nalpha()
+        data = rks.to_file()
+        C = np.array(data["matrix"]["Ca"])
+        rotate(C, nocc - 2, nocc - 1, seed[0])
+        rotate(C, nocc, nocc + 1, seed[1])
+        data["matrix"]["Ca"] = C
+        data["matrix"]["Cb"] = C.copy()
+        np.save("seed.npy", data, allow_pickle=True)
+        set_options({"reference": "reks", "reks": [nact, nact], "guess": "read"})
+        e_sa, wfn = energy(functional, restart_file="seed.npy", return_wfn=True)
+    fon = np.array(wfn.array_variable("SA-REKS FON").np)
+    pi_pairs = coaxial_pi_pairs(wfn, nact)
+    clean()
+    return e_sa, fon, pi_pairs
+
+
+def coaxial_pi_pairs(wfn, nact):
+    """cos 2(phi_p - phi_q) for every geminal (p, q) of two pi orbitals; phi = in-plane quadrupole axis."""
+    quad = [np.asarray(m) for m in core.MintsHelper(wfn.basisset()).ao_quadrupole()]
+    C = wfn.Ca().np
+    ncore = wfn.nalpha() - nact // 2
+
+    def axis(c):
+        xx, xy, yy = c @ quad[0] @ c, c @ quad[1] @ c, c @ quad[3] @ c
+        return np.arctan2(2.0 * xy, xx - yy), np.hypot(xx - yy, 2.0 * xy) / abs(xx + yy)
+
+    cosines = []
+    for i in range(nact // 2):
+        (phi_p, ani_p), (phi_q, ani_q) = axis(C[:, ncore + i]), axis(C[:, ncore + nact - 1 - i])
+        if min(ani_p, ani_q) > 0.1:
+            cosines.append(np.cos(phi_p - phi_q))
+    return cosines
+
+
+n_pi_pairs = {2: 1, 4: 2, 6: 2}
+
+
+def check_seeds(mol, nact, solver, functional):
+    tag = f"{mol} REKS({nact},{nact}) {solver} {functional}"
+    runs = [reks(nact, solver, s, functional) for s in seeds]
+    for (e_sa, fon, pi_pairs), s in zip(runs, seeds):
+        compare_values(n_pi_pairs[nact], len(pi_pairs), f"{tag} seed {s}: pi-pi geminals")  #TEST
+        compare_values(np.ones(len(pi_pairs)), np.array(pi_pairs), 4, f"{tag} seed {s}: pi pairs co-axial")  #TEST
+    compare_values(runs[0][0], runs[1][0], 5, f"{tag}: E_SA independent of the seed rotation")  #TEST
+    compare_values(runs[0][1], runs[1][1], 5, f"{tag}: FONs independent of the seed rotation")  #TEST
+
+
+for nact, solver in ((2, "GVB-DIIS"), (4, "GVB-DIIS"), (6, "GVB-DIIS"), (4, "TRAH"), (6, "TRAH")):
+    check_seeds("N2", nact, solver, "bhhlyp")
+
+molecule c2h2 {
+  0 1
+  H  0.0  0.0 -1.6645
+  C  0.0  0.0 -0.6015
+  C  0.0  0.0  0.6015
+  H  0.0  0.0  1.6645
+  symmetry c1
+  no_com
+  no_reorient
+}
+
+activate(c2h2)
+check_seeds("C2H2", 2, "GVB-DIIS", "pbe")
+_, _, pi_pairs = reks(4, "GVB-DIIS", None)
+compare_values(np.ones(2), np.array(pi_pairs), 4, "C2H2 REKS(4,4) SAD start: pi pairs co-axial")  #TEST
+
+# SA pool with a second pairing scheme (PPS2): pair partners are taken from the SCF pairs (scheme 0).
+activate(n2)
+set_options({"sa_reks_configs": ["PPS1", "OSS1", "OSS2", "PPS2"]})
+check_seeds("N2 PPS2 pool", 4, "GVB-DIIS", "bhhlyp")
