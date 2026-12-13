@@ -518,6 +518,8 @@ class PSI_API DLPNOCCSD_T : public DLPNOCCSD {
     double compute_lccsd_t0(bool save_memory=false);
     /// A function to estimate (T) memory costs
     void estimate_memory();
+    /// Validate full triples once the final TNO dimensions are known.
+    virtual void preflight_ccsdt() {}
     /// L_CCSD(T) iterations (Jiang Eq. 111-112)
     double lccsd_t_iterations();
 
@@ -607,7 +609,7 @@ class DLPNOCCSDT : public DLPNOCCSD_T {
     void compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc);
 
     void print_header();
-    void estimate_memory();
+    void preflight_ccsdt() override;
     void compute_integrals();
     void lccsdt_iterations();
     void print_results();
@@ -655,7 +657,6 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     SparseMap lmoquadruplet_to_paos_; ///< which PAOs span the virtual space of a quadruplet of LMOs?
     std::unordered_map<size_t, int> i_j_k_l_to_ijkl_; ///< LMO indices (i, j, k, l) to significant LMO quadruplet index (ijkl), -1 if not found
     std::vector<std::tuple<int, int, int, int>> ijkl_to_i_j_k_l_; ///< LMO quadruplet index (ijkl) to LMO index tuple (i, j, k, l)
-    std::vector<std::tuple<int, int, int, int>> ijkl_to_i_j_k_l_full_; ///< LMO quadruplet indices with no i <= j <= k <= l restriction
     std::vector<int> sorted_quadruplets_; ///< quadruplets sorted by number of QNOs
 
     /// Quadruples natural orbitals (QNOs), formed from the six-pair density of Eq. (41).
@@ -668,9 +669,7 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     std::vector<SharedVector> e_qno_; ///< QNO orbital energies
     std::vector<int> n_qno_; ///< number of qnos per quadruplet domain
     std::vector<double> e_ijkl_; ///< energy of quadruplet ijkl (used for pre-screening and convergence purposes)
-    std::vector<double> ijkl_scale_; ///< Scaling factor applied to quadruplet energy ijkl based on MP2 scaling
     std::vector<double> qno_cutoff_; ///< absolute QNO cutoff for each energy-ranked quadruplet in iterative (Q)
-    std::vector<bool> is_strong_quadruplet_; ///< whether or not quadruplet is strong
 
     /// Store iterative-(Q) source, amplitudes, and reusable energy intermediates on disk.
     bool write_quadruples_intermediates_ = false;
@@ -699,6 +698,9 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     /// Apply the occupied/QNO permutation maps of Eqs. (51)-(55).
     einsums::Tensor<double, 4> quadruples_permuter(const einsums::Tensor<double, 4>& X, int i, int j, int k, int l);
 
+    // Prefix sums in doubles for the three rank-four records and the packed energy record.
+    std::vector<size_t> tensor_offsets_, energy_offsets_;
+    void initialize_quadruples_records();
     /// Save/load rank-four tensors and the reusable Algorithm 1 energy bundle through PSIO.
     void save_quadruples_tensor(const einsums::Tensor<double, 4>& tensor, const std::string& label, int ijkl);
     einsums::Tensor<double, 4> load_quadruples_tensor(const std::string& label, int ijkl);
@@ -711,8 +713,8 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     /// Evaluate the [Q] and (Q) energy contractions (canonical Eqs. (25)-(26), Algorithms 3-4).
     double compute_quadruplet_energy(int ijkl, const einsums::Tensor<double, 4>& T4,
                                      const QuadrupletEnergyIntermediates& intermediates);
-    /// Estimate iterative-(Q) resident and thread-workspace peaks and select disk backing.
-    void estimate_memory();
+    /// Check the streamed (Q0) build or the full iterative (Q) calculation.
+    void estimate_memory(bool store_amplitudes);
     /// Iterate the non-semicanonical T4 equations (canonical Eqs. (23)-(24), DLPNO Algorithm 5).
     double lccsdt_q_iterations();
 

@@ -2925,7 +2925,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("WRITE_QAB_PNO", false);
         /*- Write triples (W and V intermediates) to disk? !expert -*/
         options.add_bool("WRITE_TRIPLES_INTERMEDIATES", false);
-        /*- Write triples amplitudes to disk? !expert -*/
+        /*- Write triples amplitudes to disk for standalone DLPNO-CCSD(T)? DLPNO-CCSDT and higher require in-core triples and ignore this option. !expert -*/
         options.add_bool("WRITE_TRIPLES_AMPLITUDES", false);
         /*- Write iterative DLPNO-(Q) amplitudes, source terms, and reusable energy
             intermediates to disk? !expert -*/

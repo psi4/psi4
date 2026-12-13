@@ -632,6 +632,11 @@ Practical Advice
   considerably more demanding than DLPNO-CCSD(T), and the linear-scaling regime may not be reached
   at system sizes practical on a typical laboratory workstation.
 
+* DLPNO-CCSDT and higher methods require in-memory triples amplitudes. They ignore
+  |dlpno__write_triples_amplitudes| and check the CCSDT memory and DIIS requirements
+  before iterative (T). Both streamed (Q0) passes check the thread-local workspace
+  and retained data before constructing the quadruples source.
+
 * Memory capacity and available disk space often determine the largest feasible higher-order
   calculation. Resource requirements depend strongly on molecular sparsity, basis set, natural-orbital
   thresholds, and whether expensive intermediates are retained in memory or written to disk. For an
