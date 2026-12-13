@@ -89,6 +89,9 @@ void IntegralFactory::set_basis(std::shared_ptr<BasisSet> bs1, std::shared_ptr<B
     bs2_ = bs2;
     bs3_ = bs3;
     bs4_ = bs4;
+    eri_shell_pairs_.clear();
+    eri_shell_pairs_computed_ = false;
+    eri_shell_pairs_screened_ = false;
 
     // Use the max am that the integral libraries will produce, but >14 won't fit in the type
     init_spherical_harmonics(14);
@@ -114,8 +117,36 @@ std::unique_ptr<OneBodySOInt> IntegralFactory::so_kinetic(int deriv) {
     return std::make_unique<OneBodySOInt>(ao_int, this);
 }
 
+const std::vector<std::pair<int, int>>& IntegralFactory::eri_shell_pairs(bool& screened) {
+    if (bs1_ != bs2_ || bs1_ != bs3_ || bs1_ != bs4_)
+        throw PSIEXCEPTION("IntegralFactory::eri_shell_pairs: all four centers must share one basis set.");
+#pragma omp critical(IntegralFactory_eri_shell_pairs)
+    {
+        const auto tolerance = Process::environment.options.get_double("INTS_TOLERANCE");
+        const auto screening = Process::environment.options.get_str("SCREENING");
+        if (!eri_shell_pairs_computed_ || tolerance != eri_shell_pairs_tolerance_ ||
+            screening != eri_shell_pairs_screening_) {
+            auto eri_int = eri();
+            eri_shell_pairs_tolerance_ = tolerance;
+            eri_shell_pairs_screening_ = screening;
+            eri_shell_pairs_ = eri_int->shell_pairs();
+            // With SCREENING NONE the sieve is never set up and the pair list stays empty
+            eri_shell_pairs_screened_ = !eri_shell_pairs_.empty();
+            eri_shell_pairs_computed_ = true;
+        }
+    }
+    screened = eri_shell_pairs_screened_;
+    return eri_shell_pairs_;
+}
+
 std::unique_ptr<OneBodyAOInt> IntegralFactory::ao_potential(int deriv) {
-    return std::make_unique<PotentialInt>(spherical_transforms_, bs1_, bs2_, deriv);
+    auto pot = std::make_unique<PotentialInt>(spherical_transforms_, bs1_, bs2_, deriv);
+    if (bs1_ == bs2_ && bs1_ == bs3_ && bs1_ == bs4_) {
+        bool screened;
+        const auto& pairs = eri_shell_pairs(screened);
+        if (screened) pot->restrict_shellpairs(pairs);
+    }
+    return pot;
 }
 
 std::unique_ptr<OneBodySOInt> IntegralFactory::so_potential(int deriv) {
