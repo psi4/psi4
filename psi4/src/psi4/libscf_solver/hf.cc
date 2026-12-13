@@ -637,17 +637,17 @@ void HF::form_H() {
             else if (dipole_field_type_ == sphere) {
                 radius_ = options_.get_double("RADIUS");
                 thickness_ = options_.get_double("THICKNESS");
+                // Constant potential inside the shell radius_ <= r < radius_ + thickness_, zero elsewhere:
+                // a finite square well (or barrier, if positive), not a hard (infinite) wall
+                shell_potential_ = options_.get_double("SHELL_POTENTIAL");
                 r_points_ = options_.get_int("R_POINTS");
                 theta_points_ = options_.get_int("THETA_POINTS");
                 phi_points_ = options_.get_int("PHI_POINTS");
-                // Constant potential inside the shell radius_ <= r < radius_ + thickness_, zero elsewhere:
-                // a finite square well, not a hard (infinite) wall
-                const double shell_potential = -1.0e6;  // hartree
-                outfile->Printf("  Spherical-shell potential value         = %.2e hartree\n", shell_potential);
+                outfile->Printf("  Spherical-shell potential value         = %.6e hartree\n", shell_potential_);
                 outfile->Printf("  Spherical-shell inner radius            = %3.2f bohr\n", radius_);
                 outfile->Printf("  Spherical-shell thickness               = %3.2f bohr\n", thickness_);
                 outfile->Printf("  Number of radial integration points     = %d\n", r_points_);
-                outfile->Printf("  Colatitude step                         = 2 pi / %d\n", theta_points_);
+                outfile->Printf("  Number of colatitude integration points = %d\n", theta_points_);
                 outfile->Printf("  Number of azimuthal integration points  = %d\n", phi_points_);
 
                 std::vector<double> phi_so(nso, 0);
@@ -669,7 +669,7 @@ void HF::form_H() {
 
                             for (int i = 0; i < nso; i++)
                                 for (int j = 0; j < nso; j++)
-                                    V_eff.add(i, j, jacobian * shell_potential * phi_so[i] * phi_so[j]);
+                                    V_eff.add(i, j, jacobian * shell_potential_ * phi_so[i] * phi_so[j]);
                         }
                     }
                 }

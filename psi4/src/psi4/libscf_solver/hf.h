@@ -162,9 +162,10 @@ class HF : public Wavefunction {
     /// Are we even using DIIS?
     int diis_enabled_;
 
-    // parameters for the spherical-shell potential (finite square well, not a hard wall)
+    // parameters for the spherical-shell potential (finite square well or barrier, not a hard wall)
     double radius_;     // inner radius of the shell
     double thickness_;  // radial thickness of the shell
+    double shell_potential_;  // constant potential (hartree) inside the shell
     int r_points_;      // number of radial integration points
     int theta_points_;  // colatitude step is 2 pi / theta_points_ over [0, pi)
     int phi_points_;    // number of azimuthal integration points
