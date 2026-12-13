@@ -74,7 +74,7 @@ void C_DGEAM_CUBLAS(
     CHECK_CUBLAS(cublasDgeam(handle,
                 (transa ? CUBLAS_OP_T : CUBLAS_OP_N),
                 (transb ? CUBLAS_OP_T : CUBLAS_OP_N), 
-                n, m,
+                m, n,
                 &alpha_arg, A, lda,
                 &beta_arg, B, ldb,
                 C, ldc));
@@ -91,24 +91,6 @@ void C_DDOT_CUBLAS(
                 (x + offx), incx,
                 (y + offy), incy,
                 result));
-}
-
-void C_DSYRK_CUBLAS(
-    cublasHandle_t handle, 
-    bool upper, bool trans, 
-    int n, int k, 
-    double alpha, const double *A, int lda, 
-    double beta, double *C, int ldc
-) {
-    double alpha_arg = alpha;
-    double beta_arg = beta;
-    
-    CHECK_CUBLAS(cublasDsyrk(handle,
-                 (upper ? CUBLAS_FILL_MODE_LOWER : CUBLAS_FILL_MODE_UPPER), 
-                 (trans ? CUBLAS_OP_N : CUBLAS_OP_T),
-                 n, k, 
-                 &alpha_arg, A, lda, 
-                 &beta_arg, C, ldc));
 }
 
 } // namespace psi
