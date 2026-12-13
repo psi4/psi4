@@ -163,7 +163,9 @@ and the magnitude of a pair energy estimate is at most |dlpno__t_cut_pre|:
 
 Here, :math:`\mathbf{d}_{ia_i}=\langle i|\mathbf{r}|a_i\rangle`, small
 domains of virtual orbitals :math:`[i]` and :math:`[j]` are used for each
-local MO, and :math:`R_{ij}` is the distance between the orbital centroids.
+local MO, and :math:`R_{ij}` is the distance between the orbital centers.
+For a normalized localized occupied orbital :math:`i`, the orbital center
+is :math:`\mathbf{R}_i = \langle i | \mathbf{r} | i \rangle`.
 Diagonal pairs are always retained. As a result, an asymptotically linear
 number of ``ij`` pairs enter the local MP2 equations.
 
@@ -181,7 +183,7 @@ dipole interaction, rather than the screening estimate above:
    {\epsilon_{a_i} + \epsilon_{b_j} - f_{ii} - f_{jj}},
 
 where :math:`\widehat{\mathbf{R}}_{ij}` is the unit vector joining the orbital
-centroids. Both quantities with a tilde use the **unique-pair** convention
+centers. Both quantities with a tilde use the **unique-pair** convention
 for :math:`i\ne j`: the prefactor :math:`-4` includes the contributions of
 both ordered pairs :math:`(i,j)` and :math:`(j,i)`. In contrast,
 :math:`e_{ij}` in Eq. :eq:`Energy` contributes to an ordered sum over all

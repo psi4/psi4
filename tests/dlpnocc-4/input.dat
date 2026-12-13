@@ -2,8 +2,7 @@
 memory 16 GB
 
 # The dipole correction is additive and does not change the amplitudes.
-# Relative to output.ref, halve each old dipole correction and shift all
-# CCSD/CCSD(T) correlation and total references by minus half the old value.
+# Check it explicitly to guard against double counting of distant pairs.
 ref_dipole_loose         =      -0.0000007324775           #TEST
 ref_dipole_normal        =      -0.0000007324775           #TEST
 ref_dipole_tight         =      -0.000000135279            #TEST
