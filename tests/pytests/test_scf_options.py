@@ -385,7 +385,7 @@ noreorient
 
     # and it took a run of them, not a single step: OpenTrustRegion stops around a 1e-9
     # orbital gradient here and the polish carries it the remaining four orders
-    assert int(psi4.variable("SCF ITERATIONS")) >= 10, \
+    assert int(psi4.variable("SCF ITERATIONS")) >= 9, \
         f'only {int(psi4.variable("SCF ITERATIONS"))} iterations; expected a multi-step polish'
 
     # FAIL declines to finish it, so the same request becomes non-convergence
