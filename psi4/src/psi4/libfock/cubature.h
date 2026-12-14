@@ -585,6 +585,11 @@ class StandardGridMgr {
     static constexpr PruneSpec SG1specs[] = {
         {row1spec, 50, 3752, 0}, {row2spec, 50, 3816, 0}, {row3spec, 50, 3760, 0}, {row4spec, 50, 7828, 0}};
 
+    static void Initialize();
+    static int WhichGrid(const char *name);
+    static const std::vector<MassPoint>& GetSG0grid(int Z);
+    static const std::vector<MassPoint>& GetSG1grid(int Z);
+
    private:
     static inline std::array<std::vector<MassPoint>, 18> SG0_grids_;
 
@@ -593,12 +598,6 @@ class StandardGridMgr {
     static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, std::vector<MassPoint>& grid_out);
     static void Initialize_SG0();
     static void Initialize_SG1();
-
-   public:
-    static void Initialize();
-    static int WhichGrid(const char *name);
-    static const std::vector<MassPoint>& GetSG0grid(int Z);
-    static const std::vector<MassPoint>& GetSG1grid(int Z);
 };
 
 class OrientationMgr {
