@@ -639,6 +639,11 @@ Practical Advice
   considerably more demanding than DLPNO-CCSD(T), and the linear-scaling regime may not be reached
   at system sizes practical on a typical laboratory workstation.
 
+* Setting |dlpno__dlpno_toggle_memory| to ``false`` disables automatic changes to
+  storage and DIIS settings. DLPNO-CCSDT and higher methods still check memory
+  requirements. A stage stops if its estimated peak exceeds 90% of the
+  allocated memory. These estimates are conservative and can exceed actual usage.
+
 * DLPNO-CCSDT and higher methods require in-memory triples amplitudes. They ignore
   |dlpno__write_triples_amplitudes| and check the CCSDT memory and DIIS requirements
   before iterative (T). Both streamed (Q0) passes check the thread-local workspace

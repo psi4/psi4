@@ -2753,7 +2753,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_str("DLPNO_LOCAL_ORBITALS", "BOYS", "BOYS PIPEK_MEZEY");
         /*- Maximum number of iterations for solving DLPNO amplitude equations -*/
         options.add_int("DLPNO_MAXITER", 50);
-        /*- Automatically select in-core or disk-backed intermediates from the available memory -*/
+        /*- Automatically adjust storage and DIIS settings to fit the available memory.
+            DLPNO-CCSDT and higher methods enforce their memory checks even when
+            this option is disabled. A stage stops if its estimated peak exceeds
+            90% of the allocated memory. -*/
         options.add_bool("DLPNO_TOGGLE_MEMORY", true);
 
         /*- SUBSECTION Expert Options -*/
