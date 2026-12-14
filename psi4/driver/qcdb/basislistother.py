@@ -713,6 +713,8 @@ def load_basfam_other():
 
 
     # F12 basis sets
+    for zeta, cardinal in enumerate("dtq5", start=2):
+        basisfamily_list.append(BasisFamily(f"aug-cc-pv{cardinal}z-f12", zeta=zeta))
     basis_cc_pvdz_f12 = BasisFamily('cc-pvdz-f12',zeta=2)
     basis_cc_pvtz_f12 = BasisFamily('cc-pvtz-f12',zeta=3)
     basis_cc_pvqz_f12 = BasisFamily('cc-pvqz-f12',zeta=4)
