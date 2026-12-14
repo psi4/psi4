@@ -35,8 +35,21 @@ import re
 from psi4 import core
 
 from ...p4util.exceptions import ValidationError
-from ..xdm_params import is_xdm_dispersion
+from ..xdm_params import has_xdm_suffix, is_xdm_dispersion
 from . import dft_builder
+
+
+def functional_uses_xdm(functional):
+    """Recognize XDM in named, dictionary, or callable functional specifications."""
+    if isinstance(functional, str):
+        return has_xdm_suffix(functional)
+    if isinstance(functional, dict):
+        return is_xdm_dispersion(functional.get("dispersion"))
+    if callable(functional):
+        restricted = core.get_option("SCF", "REFERENCE").upper() in ("RHF", "RKS")
+        _, dispersion = build_superfunctional(functional, restricted)
+        return is_xdm_dispersion(dispersion)
+    return False
 
 
 def build_superfunctional(name, restricted, npoints=None, deriv=1):

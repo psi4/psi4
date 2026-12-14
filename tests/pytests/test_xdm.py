@@ -154,7 +154,7 @@ units angstrom
     with pytest.raises(InputError, match=re.escape("No fitted BJ parameters for b3lyp/6-31+g* with model kb49 (counterpoise)")):
         psi4.energy("b3lyp-xdm/6-31+g*", molecule=dimer, bsse_type="cp")
     psi4.set_options({"basis": "cc-pvdz"})  # the slash basis above persists
-    with pytest.raises(NotImplementedError, match="through composite \\(CBS\\) methods are not implemented"):
+    with pytest.raises(psi4.ValidationError, match="XDM is not supported in CBS composites"):
         planner.task_planner("energy", "b3lyp-xdm/cc-pv[d,t]z", dimer, bsse_type="cp")
 
     # Match the input-frame grids used for these reference energies and the KB49 no-CP fit.
@@ -312,41 +312,14 @@ units angstrom
     assert planned["b3lyp-xdm"] == {planner.FiniteDifferenceComputer}
     assert planned["b3lyp"] == {planner.AtomicComputer}
 
-    cbs_plan = planner.task_planner("gradient",
-                            "b3lyp",
-                            dimer,
-                            bsse_type="nocp",
-                            levels={
-                                1: "b3lyp-xdm/cc-pv[d,t]z",
-                                2: "b3lyp"
-                            },
-                            **findif_kwargs)
-    assert isinstance(cbs_plan, planner.ManyBodyComputer)
-    assert {type(task) for task in cbs_plan.task_list.values()} == {planner.CompositeComputer, planner.AtomicComputer}
-    assert all(task.basis == "sto-3g" for task in cbs_plan.task_list.values() if isinstance(task, planner.AtomicComputer))
-    for task in cbs_plan.task_list.values():
-        if isinstance(task, planner.CompositeComputer):
-            component_types = {}
-            for component in task.task_list:
-                component_types.setdefault(component.method.lower(), set()).add(type(component))
-            assert component_types["b3lyp-xdm"] == {planner.FiniteDifferenceComputer}
-            assert component_types["hf"] == {planner.AtomicComputer}
+    with pytest.raises(psi4.ValidationError, match="XDM is not supported in CBS composites"):
+        planner.task_planner("gradient", "b3lyp", dimer, bsse_type="nocp",
+                             levels={1: "b3lyp-xdm/cc-pv[d,t]z", 2: "b3lyp"})
 
-    mixed_cbs_plan = planner.task_planner(
-        "gradient",
-        "cbs",
-        dimer,
-        scf_wfn="b3lyp-xdm",
-        scf_basis="sto-3g",
-        corl_wfn="mp2",
-        corl_basis="sto-3g",
-        **findif_kwargs,
-    )
-    mixed_tasks = {}
-    for task in mixed_cbs_plan.task_list:
-        mixed_tasks.setdefault(task.method.lower(), set()).add(type(task))
-    assert mixed_tasks["b3lyp-xdm"] == {planner.FiniteDifferenceComputer}
-    assert mixed_tasks["mp2"] == {planner.AtomicComputer}
+    # Separate fixed-basis XDM and non-XDM CBS levels are not an XDM composite.
+    plan = planner.task_planner("energy", "hf", dimer, bsse_type="nocp",
+                                levels={1: "hf/cc-pv[d,t]z", 2: "b3lyp-xdm/sto-3g"})
+    assert {type(task) for task in plan.task_list.values()} == {planner.CompositeComputer, planner.AtomicComputer}
 
     # A user-requested analytic gradient is still refused because one level needs XDM.
     with pytest.raises(NotImplementedError, match="Analytic XDM gradients are not implemented"):
@@ -360,6 +333,20 @@ units angstrom
                          2: "b3lyp"
                      },
                      **findif_kwargs)
+
+
+@pytest.mark.xdm
+@pytest.mark.parametrize("driver,method,spec", [
+    ("energy", "b3lyp-xdm/cc-pv[d,t]z", {}),
+    ("gradient", "cbs", {"scf_wfn": "b3lyp-xdm", "scf_basis": "sto-3g"}),
+    ("energy", "cbs", {"cbs_metadata": [{"wfn": "hf", "basis": "sto-3g"},
+                                        {"wfn": "mp2", "wfn_lo": "pbe0-xdm(los-ii)", "basis": "sto-3g"}]}),
+    ("energy", "scf/cc-pv[d,t]z", {"dft_functional": {"dispersion": {"type": "xdm"}}}),
+])
+def test_xdm_rejects_cbs(driver, method, spec):
+    mol = psi4.geometry("He")
+    with pytest.raises(psi4.ValidationError, match="XDM is not supported in CBS composites"):
+        planner.task_planner(driver, method, mol, **spec)
 
 
 @pytest.mark.xdm

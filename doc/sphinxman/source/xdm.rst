@@ -313,10 +313,12 @@ For unlisted combinations, supply :math:`(a_1, a_2)` through
 Counterpoise-corrected XDM energies are supported with ``bsse_type='cp'``
 and ``'vmfc'``; see **Ghost Atoms** for how ghost centres are treated::
 
-   energy('b3lyp-xdm', bsse_type=['cp', 'nocp'])
+   energy('b3lyp-xdm', bsse_type='cp')
 
-Counterpoise-corrected XDM gradients, and counterpoise XDM energies through a
-CBS specification, raise ``NotImplementedError``.
+Counterpoise-corrected XDM gradients raise ``NotImplementedError``.
+XDM is not supported in CBS composites: its damping parameters are specific
+to a functional and basis, and no CBS extrapolation is defined for them.
+Use a single basis, e.g., ``energy('b3lyp-xdm/aug-cc-pvdz')``.
 
 Counterpoise and no-CP interaction energies use different damping
 parameters. For ``bsse_type='cp'`` or ``'vmfc'`` the many-body driver sets
@@ -518,8 +520,8 @@ complete XDM-corrected energy::
 
    grad = psi4.gradient("b3lyp-xdm")
 
-In mixed many-body ``levels`` and CBS specifications, only XDM levels or CBS
-components use finite differences; non-XDM components retain analytic
+In mixed many-body ``levels``, only XDM levels require finite
+differences; non-XDM levels retain analytic
 gradients when available. A structured or callable ``dft_functional`` whose
 dispersion metadata has ``type: "xdm"`` follows the same routing. Explicitly
 requesting an analytic derivative with ``dertype=1`` (or ``'gradient'``) is
@@ -528,10 +530,7 @@ rejected; omit ``dertype`` or use ``dertype=0`` (or ``'energy'``).
 Finite-difference XDM gradients use Psi4's standard ``(1, 0)`` SCF
 convergence criteria, exactly as any other finite-difference gradient: the
 tighter defaults apply only when the user has not set ``e_convergence`` or
-``d_convergence``, either globally or for the SCF module. Each XDM CBS
-component receives the same criteria before its finite-difference tasks are
-constructed, and a CBS stage option such as ``scf__e_convergence`` takes
-precedence.
+``d_convergence``, either globally or for the SCF module.
 
 Analytic XDM gradients are *not* implemented.  Because every XDM ingredient
 --- the exchange-hole multipole moments, the Hirshfeld atomic volumes, the

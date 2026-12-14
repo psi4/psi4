@@ -35,52 +35,26 @@ __all__ = [
 import copy
 import logging
 import os
-from typing import Any, Dict, Tuple, Union
+from typing import Dict, Tuple, Union
 
 from qcelemental.models.v2 import DriverEnum
 
 from psi4 import core
 
 from . import p4util
-from .p4util.exceptions import ValidationError
 from .constants import pp
 from .driver_findif import FiniteDifferenceComputer
 from .driver_nbody import ManyBodyComputer
 from .driver_cbs import CompositeComputer, composite_procedures, cbs_text_parser
 from .driver_util import negotiate_convergence_criterion, negotiate_derivative_type
 from .p4util.exceptions import ValidationError
-from .procrouting.xdm_params import has_xdm_suffix, is_xdm_dispersion
+from .procrouting.dft.superfunctionals import functional_uses_xdm
+from .procrouting.xdm_params import has_xdm_suffix
 from .task_base import AtomicComputer
 
 logger = logging.getLogger(__name__)
 
 TaskComputers = Union[AtomicComputer, CompositeComputer, FiniteDifferenceComputer, ManyBodyComputer]
-
-
-def _functional_uses_xdm(value: Any) -> bool:
-    if isinstance(value, str):
-        return has_xdm_suffix(value)
-    if isinstance(value, dict):
-        return is_xdm_dispersion(value.get("dispersion"))
-    return False
-
-
-def _container_uses_xdm(value: Any) -> bool:
-    if isinstance(value, str):
-        return _functional_uses_xdm(value)
-    if isinstance(value, dict):
-        return any(_container_uses_xdm(item) for item in value.values())
-    if isinstance(value, (list, tuple, set)):
-        return any(_container_uses_xdm(item) for item in value)
-    return False
-
-
-def _callable_dispersion(functional):
-    from .procrouting.dft import build_superfunctional
-
-    reference = core.get_option("SCF", "REFERENCE").upper()
-    _, dispersion = build_superfunctional(functional, reference in ("RHF", "RKS"))
-    return dispersion
 
 
 # Documented string spellings of the dertype kwarg
@@ -200,15 +174,9 @@ def task_planner(driver: DriverEnum, method: str, molecule: core.Molecule, **kwa
 
     dft_functional = kwargs.get("dft_functional")
     needs_dispersion_metadata = driver != "energy" or current_manybody_kwargs.get("bsse_type") is not None
-    if callable(dft_functional) and needs_dispersion_metadata:
-        dft_uses_xdm = is_xdm_dispersion(_callable_dispersion(dft_functional))
-    else:
-        dft_uses_xdm = _functional_uses_xdm(dft_functional)
-    cbs_kwargs_uses_xdm = any(
-        _container_uses_xdm(value) for key, value in kwargs.items() if key.endswith("_wfn") or key == "cbs_metadata"
-    )
-    task_uses_xdm = dft_uses_xdm or cbs_kwargs_uses_xdm or _container_uses_xdm((method, cbsmeta))
-    uses_xdm = task_uses_xdm or _container_uses_xdm(kwargs.get("levels", {}))
+    dft_uses_xdm = (needs_dispersion_metadata or not callable(dft_functional)) and functional_uses_xdm(dft_functional)
+    task_uses_xdm = dft_uses_xdm or has_xdm_suffix(method)
+    uses_xdm = task_uses_xdm or any(has_xdm_suffix(m) for m in (kwargs.get("levels") or {}).values())
     xdm_counterpoise = False
     if current_manybody_kwargs.get("bsse_type") is not None:
         bsse_type = current_manybody_kwargs["bsse_type"]
@@ -252,38 +220,21 @@ def task_planner(driver: DriverEnum, method: str, molecule: core.Molecule, **kwa
             mtdin = mtdkey if mtd == "(auto)" else mtd
             method, basis, cbsmeta = expand_cbs_methods(mtdin, basis, driver, cbsmeta=cbsmeta, **kwargs)  # NEW mtd->mtdkey
             packet.update({'method': method, 'basis': basis})
-            # cbsmeta carries over between levels; only a "cbs" level actually uses it
-            level_uses_xdm = dft_uses_xdm or _container_uses_xdm((method, cbsmeta if method == "cbs" else None))
-            if xdm_counterpoise and level_uses_xdm and method == "cbs":
-                # Composite results do not carry the per-atom XDM moments the
-                # counterpoise superposition needs.
-                raise NotImplementedError("Counterpoise-based XDM energies through composite (CBS) methods are "
-                                          "not implemented.")
 
             # Tell the task builder which level to add a task list for
             # * see https://github.com/psi4/psi4/pull/1351#issuecomment-549948276 for discussion of where build_tasks logic should live
             if method == "cbs":
                 # This CompositeComputer is discarded after being used for dermode.
                 simplekwargs = copy.deepcopy(kwargs)
-                if level_uses_xdm and driver == "gradient":
-                    simplekwargs["component_findif_kwargs"] = current_findif_kwargs
                 simplecbsmeta = copy.deepcopy(cbsmeta)
                 simplecbsmeta['verbose'] = 0
                 dummyplan = CompositeComputer(**packet, **simplecbsmeta, molecule=original_molecule, **simplekwargs)
 
                 methods = [sr.method for sr in dummyplan.task_list]
                 # TODO: pass more info, so fn can use for managed_methods -- ref, qc_module, fc/ae, conv/df
-                dermode = _negotiate_derivative_type(driver, methods, dertype, level_uses_xdm)
+                dermode = negotiate_derivative_type(driver, methods, dertype, verbose=1)
 
-                if level_uses_xdm and driver == "gradient":
-                    logger.info("PLANNING MB(CBS(XDM COMPONENTS)):  {mc_level_idx=} {packet=} {cbsmeta=} kw={kwargs}")
-                    plan.build_tasks(CompositeComputer,
-                                     **packet,
-                                     mc_level_idx=mc_level_idx,
-                                     component_findif_kwargs=current_findif_kwargs,
-                                     **cbsmeta,
-                                     **kwargs)
-                elif dermode[0] == dermode[1]:  # analytic
+                if dermode[0] == dermode[1]:  # analytic
                     logger.info("PLANNING MB(CBS):  {mc_level_idx=} {packet=} {cbsmeta=} {dertype=} kw={kwargs}")
                     plan.build_tasks(CompositeComputer, **packet, mc_level_idx=mc_level_idx, **cbsmeta, **kwargs)  # TODO dertype expected in kwargs?
 
@@ -303,6 +254,7 @@ def task_planner(driver: DriverEnum, method: str, molecule: core.Molecule, **kwa
                                      # TODO dertype expected in kwargs?
 
             else:
+                level_uses_xdm = dft_uses_xdm or has_xdm_suffix(method)
                 dermode = _negotiate_derivative_type(driver, method, dertype, level_uses_xdm)
                 if dermode[0] == dermode[1]:  # analytic
                     logger.info(f"PLANNING MB:  {mc_level_idx=} {packet=} {kwargs=}")
@@ -327,21 +279,14 @@ def task_planner(driver: DriverEnum, method: str, molecule: core.Molecule, **kwa
         kwargs.update(cbsmeta)
         # This CompositeComputer is discarded after being used for dermode. Could have used directly for analytic except for excess printing with FD
         simplekwargs = copy.deepcopy(kwargs)
-        if task_uses_xdm and driver == "gradient":
-            simplekwargs["component_findif_kwargs"] = current_findif_kwargs
         simplekwargs['verbose'] = 0
         dummyplan = CompositeComputer(**packet, **simplekwargs)
 
         methods = [sr.method for sr in dummyplan.task_list]
         # TODO: pass more info, so fn can use for managed_methods -- ref, qc_module, fc/ae, conv/df
-        dermode = _negotiate_derivative_type(driver, methods, kwargs.pop('dertype', None), task_uses_xdm)
+        dermode = negotiate_derivative_type(driver, methods, kwargs.pop('dertype', None), verbose=1)
 
-        if task_uses_xdm and driver == "gradient":
-            logger.info(f'PLANNING CBS(XDM COMPONENTS):  packet={packet} kw={kwargs}')
-            return CompositeComputer(**packet,
-                                     component_findif_kwargs=current_findif_kwargs,
-                                     **kwargs)
-        elif dermode[0] == dermode[1]:  # analytic
+        if dermode[0] == dermode[1]:  # analytic
             logger.info('PLANNING CBS:  packet={packet} kw={kwargs}')
             plan = CompositeComputer(**packet, **kwargs)
             return plan
