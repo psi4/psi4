@@ -202,6 +202,11 @@ def task_planner(driver: DriverEnum, method: str, molecule: core.Molecule, **kwa
     # full XDM energy (see proc_table, where XDM registers for energy only).
     if uses_xdm and driver in ("hessian", "properties"):
         raise NotImplementedError(f"XDM {driver} is not implemented.")
+    if driver == "gradient" and dft_uses_xdm and callable(dft_functional) and method != "cbs":
+        raise ValidationError(
+            "XDM gradients cannot use a callable dft_functional: QCSchema cannot pass a Python function "
+            "to displaced energy calculations. Use a named functional such as 'b3lyp-xdm' or a "
+            "dft_functional dictionary with XDM dispersion.")
 
     # Build a packet
     packet = {"molecule": molecule, "driver": driver, "method": method, "basis": basis, "keywords": keywords}

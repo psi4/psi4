@@ -520,12 +520,16 @@ complete XDM-corrected energy::
 
    grad = psi4.gradient("b3lyp-xdm")
 
-In mixed many-body ``levels``, only XDM levels require finite
-differences; non-XDM levels retain analytic
-gradients when available. A structured or callable ``dft_functional`` whose
-dispersion metadata has ``type: "xdm"`` follows the same routing. Explicitly
-requesting an analytic derivative with ``dertype=1`` (or ``'gradient'``) is
-rejected; omit ``dertype`` or use ``dertype=0`` (or ``'energy'``).
+In mixed many-body ``levels``, only XDM levels require finite differences;
+non-XDM levels retain analytic gradients when available. Explicitly requesting
+an analytic XDM derivative with ``dertype=1`` (or ``'gradient'``) is rejected;
+omit ``dertype`` or use ``dertype=0`` (or ``'energy'``).
+
+For XDM gradients, use a named functional as above or pass a
+``dft_functional`` dictionary with dispersion type ``"xdm"`` to
+``psi4.gradient("scf", ...)``. Each displaced energy calculation receives
+its input through QCSchema, which cannot represent a Python callable.
+Callable functionals remain available for direct single-point energies.
 
 Finite-difference XDM gradients use Psi4's standard ``(1, 0)`` SCF
 convergence criteria, exactly as any other finite-difference gradient: the

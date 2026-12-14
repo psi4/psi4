@@ -1393,6 +1393,10 @@ def _strip_xdm_for_castup(name):
     """Return the functional spec *name* (string or dict) without XDM, for the castup
     guess SCF: XDM is a post-SCF correction that a guess density does not need."""
     if isinstance(name, str):
+        # Some aliases exist only with XDM, e.g. b971-xdm has parent B97-1, not B971.
+        definition = dft_builder.functionals.get(name.lower())
+        if definition and is_xdm_dispersion(definition.get("dispersion")):
+            name = definition["name"]
         return strip_xdm_suffix(name)
     if isinstance(name, dict) and is_xdm_dispersion(name.get("dispersion")):
         guess_name = dict(name)

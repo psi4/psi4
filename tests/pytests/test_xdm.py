@@ -60,6 +60,17 @@ units angstrom
 
 
 @pytest.mark.xdm
+@pytest.mark.parametrize("alias,canonical", [("bhahlyp-xdm", "bhandhlyp-xdm"), ("b971-xdm", "b97-1-xdm")])
+def test_xdm_basis_guess_alias(alias, canonical):
+    """The small-basis SCF needs the registered parent functional, without XDM."""
+    mol = psi4.geometry("H 0 0 0\nH 0 0 0.74")
+    psi4.set_options({"basis": "aug-cc-pvdz"})
+    reference = psi4.energy(canonical, molecule=mol)
+    psi4.set_options({"basis_guess": "3-21g"})
+    assert psi4.energy(alias, molecule=mol) == pytest.approx(reference, abs=1.e-8)
+
+
+@pytest.mark.xdm
 def test_h2o_ghosts():
     """Ghost atoms enter the Hirshfeld promolecule but not the pair sum.
 
@@ -443,6 +454,26 @@ def test_xdm_rejects_double_dispersion():
         proc.build_functional_and_disp("wb97m-v-xdm", True)
     with pytest.raises(psi4.ValidationError, match="XDM cannot be combined.*'d3bj(?:2b)?'.*dispersion"):
         proc.build_functional_and_disp("b3lyp-d3bj-xdm", True)
+
+
+@pytest.mark.xdm
+def test_xdm_gradient_functional_inputs():
+    """Displacements can carry a functional definition, but not a Python function."""
+    mol = psi4.geometry("H 0 0 0\nH 0 0 0.74")
+    psi4.set_options({"basis": "aug-cc-pvdz", "dft_radial_points": 50, "dft_spherical_points": 110})
+    definition = dft.dft_builder.functionals["b3lyp-xdm"]
+
+    def factory(name, npoints, deriv, restricted):
+        return dft.build_superfunctional(definition, restricted, npoints, deriv)
+
+    with pytest.raises(psi4.ValidationError, match="callable dft_functional.*named.*dictionary"):
+        psi4.gradient("scf", molecule=mol, dft_functional=factory, return_plan=True)
+
+    direct = psi4.energy("scf", molecule=mol, dft_functional=factory)
+    assert direct == pytest.approx(psi4.energy("b3lyp-xdm", molecule=mol), abs=1.e-8)
+    named = psi4.gradient("b3lyp-xdm", molecule=mol)
+    structured = psi4.gradient("scf", molecule=mol, dft_functional=definition)
+    np.testing.assert_allclose(structured.np, named.np, atol=1.e-8, rtol=0)
 
 
 @pytest.mark.xdm
