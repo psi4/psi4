@@ -2,6 +2,7 @@ import re
 import numpy as np
 import psi4
 import pytest
+from addons import uusing
 from qcengine.exceptions import InputError
 
 from psi4.driver import task_planner as planner
@@ -136,6 +137,7 @@ units angstrom
 
 
 @pytest.mark.xdm
+@uusing("qcmanybody")
 def test_h2o_nh3_xdm_nocp():
     """Validate no-CP energies, CP parameter routing, and unsupported CP/CBS combinations."""
 
@@ -282,6 +284,7 @@ def test_xdm_rejects_unknown_parameter_keys():
 
 
 @pytest.mark.xdm
+@uusing("qcmanybody")
 def test_xdm_mixed_levels_preserve_analytic_gradients():
     """Only the ``levels`` entries that actually use XDM are planned as finite differences."""
 
@@ -541,6 +544,7 @@ def _water_dimer_8a(ghost=None):
 
 
 @pytest.mark.xdm
+@uusing("qcmanybody")
 def test_xdm_counterpoise_ghost_superposition():
     """
     Counterpoise XDM keeps ghosts in the Hirshfeld promolecule and superposes
