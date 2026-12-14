@@ -414,6 +414,7 @@ install(
 install(
   DIRECTORY
     ../tests/pytests/test_fchk_writer
+    ../tests/pytests/test_gauxc_onedft
     ../tests/pytests/test_gauxc_writer
     ../tests/pytests/test_molden_writer
     ../tests/pytests/test_psi4_qcschema
