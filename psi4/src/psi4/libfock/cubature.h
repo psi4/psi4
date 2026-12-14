@@ -40,7 +40,7 @@
 
 #include <array>
 #include <map>
-#include <numbers>
+//#include <numbers> // stdlib invln2. 
 #include <vector>
 
 namespace psi {
@@ -811,6 +811,8 @@ class RadialPruneMgr {
 
 class RadialGridMgr {
    private:
+    static constexpr double kLog2e = 1.44269504088896340736; // std::numbers::log2e
+
     // See P. Gill and S. Chien,  J. Comput. Chem. 24 (2003) 732-740
     static double multiexp_r(double x) { return -log(x); }
     static double multiexp_dr(double x) {
@@ -859,11 +861,11 @@ class RadialGridMgr {
 // See O. Treutler and R. Ahlrichs, J. Chem. Phys. 102 (1995) 346
     static double ahlrichs_r(double x) {
         double alpha = 0.6;
-        return -std::numbers::log2e * pow(1 + x, alpha) * log((1 - x) / 2);
+        return -kLog2e * pow(1 + x, alpha) * log((1 - x) / 2);
     }
     static double ahlrichs_dr(double x) {
         double alpha = 0.6;
-        return std::numbers::log2e * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
+        return kLog2e * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
     }
 
     static void getTrapezoidalRoots(int n, double r[], double w[]);
