@@ -702,16 +702,16 @@ class OrientationMgr {
     static constexpr double NUM_ZERO = 1e-10;
 
 // Floating-point comparisons
-    static inline bool fequ(double a, double b) { return std::fabs(a - b) < NUM_ZERO; }
-    static inline bool fless(double a, double b) {
-        return a < b + NUM_ZERO;
+    static inline bool fequ(double a, double b, double epsilon = NUM_ZERO) { return std::fabs(a - b) < epsilon; }
+    static inline bool fless(double a, double b, double epsilon = NUM_ZERO) {
+        return a < b + epsilon;
     }  // We are assured that fequ(a, b) implies !fless(a, b)
-    static inline bool fequ2(double a, double b) { return std::fabs(a - b) < NUM_ZERO * NUM_ZERO; }
-    static inline bool fvIsZero(LVector v) { return fequ(v.x, 0) && fequ(v.y, 0) && fequ(v.z, 0); }
-    static inline bool fvequ(LVector v, LVector w) {
-        return std::fabs(v.x - w.x) < NUM_ZERO && std::fabs(v.y - w.y) < NUM_ZERO && std::fabs(v.z - w.z) < NUM_ZERO;
+    static inline bool fequ2(double a, double b, double epsilon = NUM_ZERO) { return std::fabs(a - b) < epsilon * epsilon; }
+    static inline bool fvIsZero(LVector v, double epsilon = NUM_ZERO) { return fequ(v.x, 0, epsilon) && fequ(v.y, 0, epsilon) && fequ(v.z, 0, epsilon); }
+    static inline bool fvequ(LVector v, LVector w, double epsilon = NUM_ZERO) {
+        return std::fabs(v.x - w.x) < epsilon && std::fabs(v.y - w.y) < epsilon && std::fabs(v.z - w.z) < epsilon;
     }
-    static inline bool fperp(LVector v, LVector w) { return fequ(vdot(v, w), 0); }
+    static inline bool fperp(LVector v, LVector w, double epsilon = NUM_ZERO) { return fequ(vdot(v, w), 0, epsilon); }
 
     static inline LVector rotate_xy(LVector v, double theta) {
         double s = sin(theta), c = cos(theta);
