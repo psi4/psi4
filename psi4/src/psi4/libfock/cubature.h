@@ -489,6 +489,8 @@ class BasisExtents {
 // StandardGridMgr is used to build the SG-0 and SG-1 grids.
 class StandardGridMgr {
    public:
+    StandardGridMgr() = delete;
+
     struct PruneGroup {
         short npts;
         short nreps;
