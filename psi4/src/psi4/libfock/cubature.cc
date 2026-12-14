@@ -3199,7 +3199,7 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
             assert(opt.namedGrid == 0 || opt.namedGrid == 1);
             const auto& grid = (opt.namedGrid == 0) ? StandardGridMgr::GetSG0grid(Z) : StandardGridMgr::GetSG1grid(Z);
             if (Z >= grid.size()) {
-                throw PsiException("Standard grid doesn't support atomic number " + std::to_string(Z), __FILE__, __LINE__);
+                throw PSIEXCEPTION("Standard grid doesn't support atomic number " + std::to_string(Z));
             }
         }
     }
