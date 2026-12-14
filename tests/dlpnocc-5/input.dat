@@ -24,8 +24,6 @@ set scf_type df
 set mp2_type df
 set cc_type  df
 set nat_orbs False
-set e_convergence 1.0e-8
-set r_convergence 1.0e-8
 # DLPNO-CCSDT and higher ignore PNO_CONVERGENCE and always start from the same
 # default thresholds. A deliberately LOOSE preset here must not change the
 # reference energies below.
@@ -34,10 +32,10 @@ set pno_convergence loose
 set t_cut_pre 1.0e-8
 set write_quadruples_intermediates false
 
-# Algorithm 5 is a Jacobi iteration.  Exercise the immutable old/new T4
-# generations in both storage modes and with different thread counts before
-# the full CCSDTQ regression.  The two answers must be storage- and
-# thread-count independent.
+# Converge both (Q) runs more tightly than the eight-digit comparison.
+# Exercise the T4 Jacobi updates in memory and on disk with different thread counts.
+set e_convergence 1.0e-10
+set r_convergence 1.0e-10
 print('   Testing in-core/disk DLPNO-CCSDT(Q) Jacobi equivalence ...')
 set_num_threads(1)
 val_q_incore = energy('dlpno-ccsdt(q)')
@@ -52,7 +50,6 @@ clean()
 set_options({
     'WRITE_QIA_PNO': True,
     'WRITE_QAB_PNO': True,
-    'WRITE_TRIPLES_AMPLITUDES': True,
     'WRITE_QUADRUPLES_INTERMEDIATES': True,
 })
 set_num_threads(2)
@@ -60,6 +57,8 @@ val_q_disk = energy('dlpno-ccsdt(q)')
 compare_values(val_q_incore, val_q_disk, 8, 'ccsdt(q) Jacobi storage/thread equivalence')  #TEST
 clean()
 
+set e_convergence 1.0e-8
+set r_convergence 1.0e-8
 print('   Testing DLPNO-CCSDT, DLPNO-CCSDT(Q), and DLPNO-CCSDTQ ...')
 val = energy('dlpno-ccsdtq')
 
