@@ -3,7 +3,8 @@ spherical
 ! aug-cc-pVDZ-F12 from Basis Set Exchange, basis version 1.
 ! Sylvetsky et al., J. Chem. Phys. 147, 134106 (2017), Tables I and II.
 ! H uses cc-pVDZ-F12 plus the listed diffuse shells.
-! The extra H s shell is inferred from aug-cc-pVTZ to match the published count.
+! aVDZ-F12.txt adds no diffuse s to H. The resulting 12 functions
+! are one fewer than reported in Table I.
 
 ****
 H     0
@@ -15,8 +16,6 @@ S    1   1.00
       0.3258000              1.0000000
 S    1   1.00
       0.1027000              1.0000000
-S    1   1.00
-      0.0252600              1.0000000
 P    1   1.00
       1.1046000              1.0000000
 P    1   1.00
