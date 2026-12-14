@@ -35,7 +35,21 @@ import re
 from psi4 import core
 
 from ...p4util.exceptions import ValidationError
+from ..xdm_params import has_xdm_suffix, is_xdm_dispersion
 from . import dft_builder
+
+
+def functional_uses_xdm(functional):
+    """Recognize XDM in named, dictionary, or callable functional specifications."""
+    if isinstance(functional, str):
+        return has_xdm_suffix(functional)
+    if isinstance(functional, dict):
+        return is_xdm_dispersion(functional.get("dispersion"))
+    if callable(functional):
+        restricted = core.get_option("SCF", "REFERENCE").upper() in ("RHF", "RKS")
+        _, dispersion = build_superfunctional(functional, restricted)
+        return is_xdm_dispersion(dispersion)
+    return False
 
 
 def build_superfunctional(name, restricted, npoints=None, deriv=1):
@@ -70,6 +84,24 @@ def build_superfunctional(name, restricted, npoints=None, deriv=1):
     elif name.lower() in dft_builder.functionals:
         sup = dft_builder.build_superfunctional_from_dictionary(dft_builder.functionals[name.lower()], npoints, deriv,
                                                                 restricted)
+    # Attach XDM to any known base functional.
+    elif match := re.fullmatch(r'(.+)-xdm(?:\((kb49|los-ii)\))?', name.lower()):
+        base_name, model = match.groups()
+        if base_name in dft_builder.functionals:
+            base_dict = dict(dft_builder.functionals[base_name])
+            xdm_name = base_dict["name"] + ("-XDM" if model is None else f"-XDM({model.upper()})")
+            if xdm_name.lower() in dft_builder.functionals:
+                base_dict = dft_builder.functionals[xdm_name.lower()]
+            elif "dispersion" in base_dict:
+                raise ValidationError(
+                    "SCF: XDM cannot be combined with the '%s' dispersion correction already defined for functional (%s)."
+                    % (base_dict["dispersion"].get("type", "unknown"), base_dict["name"]))
+            else:
+                base_dict["name"] = xdm_name
+                base_dict["dispersion"] = {"type": "xdm", "params": {"xdm_model": model or "kb49"}}
+            sup = dft_builder.build_superfunctional_from_dictionary(base_dict, npoints, deriv, restricted)
+        else:
+            raise ValidationError("SCF: Functional (%s) not found!" % name)
     else:
         raise ValidationError("SCF: Functional (%s) not found!" % name)
 
@@ -128,6 +160,9 @@ def build_superfunctional(name, restricted, npoints=None, deriv=1):
 
     if (core.has_option_changed("SCF", "NL_DISPERSION_PARAMETERS") and core.has_option_changed("SCF", "DFT_VV10_B")):
         raise ValidationError("SCF: Decide between NL_DISPERSION_PARAMETERS and DFT_VV10_B !!")
+
+    if is_xdm_dispersion(sup[1]) and sup[0].vv10_b() > 0.0:
+        raise ValidationError("SCF: XDM cannot be combined with a functional that includes VV10 nonlocal correlation.")
 
     # Check SCF_TYPE
     if sup[0].is_x_lrc() and (core.get_global_option("SCF_TYPE")

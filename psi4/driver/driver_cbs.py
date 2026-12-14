@@ -167,6 +167,8 @@ from .driver_cbs_helper import (  # lgtm[py/unused-import]
 from .driver_util import UpgradeHelper
 from .p4util.exceptions import ValidationError
 from .procrouting.interface_cfour import cfour_psivar_list
+from .procrouting.dft.superfunctionals import functional_uses_xdm
+from .procrouting.xdm_params import has_xdm_suffix
 from .task_base import AtomicComputer, BaseComputer, EnergyGradientHessianWfnReturn
 
 if TYPE_CHECKING:
@@ -702,6 +704,11 @@ def _process_cbs_kwargs(kwargs: Dict) -> CBSMetadata:
             elif sn == "delta":
                 possible_stages.append("delta2")
 
+    if functional_uses_xdm(kwargs.get("dft_functional")) or any(
+        has_xdm_suffix(stage[key]) for stage in cbs_metadata for key in ("wfn", "wfn_lo") if key in stage
+    ):
+        raise ValidationError("XDM is not supported in CBS composites: its damping parameters are "
+                              "functional- and basis-specific. Use a single basis for XDM.")
     return _validate_cbs_inputs(cbs_metadata, molecule)
 
 
