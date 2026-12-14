@@ -372,6 +372,7 @@ noreorient
 """)
     psi4.set_options({"basis": "sto-3g", "scf_type": "pk", "reference": "rhf",
                       "soscf": True, "second_order_orbital_optimizer_package": "otr",
+                      "orbital_optimizer_package": "internal",
                       "e_convergence": 1.0e-13, "d_convergence": 1.0e-13,
                       "otr_max_precision_reached_handling": "diis"})
 
