@@ -936,7 +936,7 @@ data:
       host: gitlab
       account: libxc
       name: libxc
-      commit: 7.0.0
+      commit: 7.2.1
     cmake:
       name: Libxc
       constraint: 7.0.0
@@ -947,7 +947,7 @@ data:
     conda:
       channel: conda-forge
       name: libxc-c
-      constraint: "=7.1.2"
+      constraint: "!=7.2.0"
       cmake:
         Libxc_DIR:
           unix: ${CONDA_PREFIX}/lib/cmake/Libxc
