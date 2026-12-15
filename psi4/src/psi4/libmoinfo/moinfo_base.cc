@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include "psi4/psi4-dec.h"
 #include "psi4/libmints/molecule.h"
 #include "psi4/libmints/wavefunction.h"
@@ -58,7 +59,6 @@ MOInfoBase::MOInfoBase(Wavefunction& ref_wfn_, Options& options_)
 void MOInfoBase::read_data() {
     nirreps = ref_wfn.nirrep();
     nso = ref_wfn.nso();
-    // Read sopi and save as a STL vector
     if (ref_wfn.nirrep() != ref_wfn.nsopi().n()) {
         const std::string msg =
             "MOInfoBase::read_data(): Suspicious condition! The number of irreps in the reference wavefunction is not "
@@ -66,7 +66,9 @@ void MOInfoBase::read_data() {
         outfile->Printf(msg.c_str());
         throw PSIEXCEPTION(msg);
     }
-    sopi = ref_wfn.nsopi().blocks();
+    sopi = ref_wfn.nsopi();
+    if (nso < 0 || sopi.sum() != static_cast<size_t>(nso))
+        throw PSIEXCEPTION("MOInfo: inconsistent total number of symmetry orbitals.");
     irr_labs = ref_wfn.molecule()->irrep_labels();
     nuclear_energy = ref_wfn.molecule()->nuclear_repulsion_energy(ref_wfn.get_dipole_field_strength());
 }
@@ -86,7 +88,7 @@ void MOInfoBase::compute_number_of_electrons() {
     nbel = nel - nael;
 }
 
-void MOInfoBase::read_mo_space(const int nirreps_ref, int& n, intvec& mo, const std::string& labels) {
+void MOInfoBase::read_mo_space(const int nirreps_ref, int& n, Dimension& mo, const std::string& labels) {
     bool read = false;
 
     const std::vector<std::string> label_vec = split(labels);
@@ -96,7 +98,7 @@ void MOInfoBase::read_mo_space(const int nirreps_ref, int& n, intvec& mo, const 
         if (!options[label].has_changed()) continue;  // The user didn't specify this, it's just the default
         int size = options[label].size();
         // Defaults is to set all to zero
-        mo.assign(nirreps_ref, 0);
+        mo.init(nirreps_ref);
         n = 0;
         if (read) {
             throw std::runtime_error("libmoinfo has found a redundancy in the input keywords " + labels +
@@ -106,8 +108,11 @@ void MOInfoBase::read_mo_space(const int nirreps_ref, int& n, intvec& mo, const 
         }
         if (size == nirreps_ref) {
             for (int i = 0; i < size; i++) {
-                mo[i] = options[label][i].to_integer();
-                n += mo[i];
+                const int count = options[label][i].to_integer();
+                if (count < 0 || count > std::numeric_limits<int>::max() - n)
+                    throw PSIEXCEPTION("Invalid orbital count for " + label);
+                mo[i] = count;
+                n += count;
             }
         } else {
             std::ostringstream oss;
@@ -118,11 +123,11 @@ void MOInfoBase::read_mo_space(const int nirreps_ref, int& n, intvec& mo, const 
     }
 }
 
-void MOInfoBase::print_mo_space(int n, const intvec& mo, const std::string& labels) {
+void MOInfoBase::print_mo_space(int n, const Dimension& mo, const std::string& labels) {
     outfile->Printf("\n  %s", labels.c_str());
 
     for (int i = nirreps; i < 8; i++) outfile->Printf("     ");
-    for (int i = 0; i < nirreps; i++) outfile->Printf(" %3d ", mo[i]);
+    for (int i = 0; i < nirreps; i++) outfile->Printf(" %3zu ", mo[i]);
     outfile->Printf("  %3d", n);
 }
 

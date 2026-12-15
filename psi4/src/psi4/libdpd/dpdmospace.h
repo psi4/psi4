@@ -48,12 +48,11 @@ class DPDMOSpace {
     // number of orbitals
     int nOrb_;
     // number of orbitals per irrep
-    std::vector<int> orbPI_;
+    Dimension orbPI_;
     // irrep of each orbital
     std::vector<int> orbSym_;
 
    public:
-    DPDMOSpace(const char label, const std::string &indices, std::vector<int> orbspi);
     DPDMOSpace(const char label, const std::string &indices, Dimension orbspi);
     DPDMOSpace();
     ~DPDMOSpace();
@@ -62,7 +61,7 @@ class DPDMOSpace {
     std::vector<std::string> indices() { return indices_; }
     int nIrrep() { return nIrrep_; }
     int nOrb() { return nOrb_; }
-    std::vector<int> orbPI() { return orbPI_; }
+    const Dimension &orbPI() const { return orbPI_; }
     std::vector<int> orbSym() { return orbSym_; }
 
     void print();

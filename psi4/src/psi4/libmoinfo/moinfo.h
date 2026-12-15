@@ -132,13 +132,13 @@ class MOInfo : public MOInfoBase {
     int get_nocc() const { return (nocc); }
     int get_nvir() const { return (nvir); }
 
-    intvec get_mopi() const { return (mopi); }
-    intvec get_focc() const { return (focc); }
-    intvec get_fvir() const { return (fvir); }
-    intvec get_occ() const { return (occ); }
-    intvec get_vir() const { return (vir); }
+    const Dimension& get_mopi() const { return (mopi); }
+    const Dimension& get_focc() const { return (focc); }
+    const Dimension& get_fvir() const { return (fvir); }
+    const Dimension& get_occ() const { return (occ); }
+    const Dimension& get_vir() const { return (vir); }
 
-    int get_extr(size_t h) const { return (extr[h]); }
+    size_t get_extr(size_t h) const { return (extr[h]); }
 
     // Mapping functions
     intvec get_focc_to_mo() const { return (focc_to_mo); }
@@ -231,14 +231,14 @@ class MOInfo : public MOInfoBase {
     int nmo;         // The # of molecular orbitals, including frozen core and frozen virtual
 
     // Orbitals arrays
-    intvec focc;
-    intvec fvir;
-    intvec occ;
-    intvec vir;
-    intvec all;
-    intvec extr;
-    intvec actv_docc;
-    intvec mopi;
+    Dimension focc;
+    Dimension fvir;
+    Dimension occ;
+    Dimension vir;
+    Dimension all;
+    Dimension extr;
+    Dimension actv_docc;
+    Dimension mopi;
 
     // Mapping arrays
     intvec all_to_mo;

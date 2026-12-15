@@ -67,9 +67,9 @@ CCSort::CCSort(std::shared_ptr<PSIMRCCWfn> wfn, SortAlgorithm algorithm)
         int nirrep = wfn_->nirrep();
         std::vector<int> aocc_orbs;
         std::vector<int> avir_orbs;
-        std::vector<int> actv = wfn_->moinfo()->get_actv();
-        std::vector<int> mopi = wfn_->moinfo()->get_mopi();
-        std::vector<int> occ = wfn_->moinfo()->get_occ();
+        const Dimension& actv = wfn_->moinfo()->get_actv();
+        const Dimension& mopi = wfn_->moinfo()->get_mopi();
+        const Dimension& occ = wfn_->moinfo()->get_occ();
         int offset = 0;
         for (int h = 0; h < nirrep; ++h) {
             for (int i = 0; i < occ[h] + actv[h]; ++i) aocc_orbs.push_back(i + offset);
@@ -117,8 +117,8 @@ CCSort::~CCSort() {
 void CCSort::init() {
     // Find the frozen core orbitals in Pitzer ordering
     nfzc = wfn_->moinfo()->get_nfocc();
-    intvec focc = wfn_->moinfo()->get_focc();
-    intvec mopi = wfn_->moinfo()->get_mopi();
+    const Dimension& focc = wfn_->moinfo()->get_focc();
+    const Dimension& mopi = wfn_->moinfo()->get_mopi();
     int count1 = 0;
     int count2 = 0;
     frozen_core = std::vector<int>(nfzc, 0);

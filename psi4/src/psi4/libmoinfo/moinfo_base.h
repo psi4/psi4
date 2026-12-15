@@ -34,6 +34,8 @@
     \brief   This class stores all the basic info regarding MOs
 */
 
+#include "psi4/libmints/dimension.h"
+
 #include <string>
 #include <vector>
 
@@ -73,17 +75,17 @@ class MOInfoBase {
     /// @brief Get a const ref. to the array holding the numbers of SOs per irrep, from an MOInfoBase object (or derived
     /// object)
     /// @return Const& of the SOs per irrep array
-    const intvec& get_sopi() const { return sopi; }
+    const Dimension& get_sopi() const { return sopi; }
 
     /// @brief Get a const ref. to the array holding the numbers of doubly occupied orbitals (DOCC) per irrep, from an
     /// MOInfoBase object (or derived object).
     /// @return Const& of the array holding the numbers of doubly occupied orbitals (DOCC) per irrep
-    const intvec& get_docc() const { return docc; }
+    const Dimension& get_docc() const { return docc; }
 
     /// @brief Get a const ref. to the array holding the numbers of active orbitals per irrep, from an MOInfoBase object
     /// (or derived object).
     /// @return Const& of the array holding the numbers of active orbitals per irrep
-    const intvec& get_actv() const { return actv; }
+    const Dimension& get_actv() const { return actv; }
     bool get_guess_occupation() const { return (guess_occupation); }
 
     /// @brief Get the total # of active orbitals that is stored in an MOInfoBase object (or derived object).
@@ -101,15 +103,15 @@ class MOInfoBase {
     int get_nbel() const { return (nbel); }
 
    protected:
-    /// @brief Get a const ref. to an element of the array holding the numbers of SOs per irrep, from an MOInfoBase
+    /// @brief Get an element of the array holding the numbers of SOs per irrep, from an MOInfoBase
     /// object (or derived object). Not bounds-checked!
-    /// @return Const& of the selected number of SOs per irrep
-    const int& get_sopi(size_t i) const { return sopi[i]; }
+    /// @return The selected number of SOs per irrep
+    size_t get_sopi(size_t i) const { return sopi[i]; }
 
     void read_data();
     void compute_number_of_electrons();
-    void read_mo_space(const int nirreps_ref, int& n, intvec& mo, const std::string& labels);
-    void print_mo_space(int nmo, const intvec& mo, const std::string& labels);
+    void read_mo_space(const int nirreps_ref, int& n, Dimension& mo, const std::string& labels);
+    void print_mo_space(int nmo, const Dimension& mo, const std::string& labels);
 
     Wavefunction& ref_wfn;
     Options& options;
@@ -124,8 +126,8 @@ class MOInfoBase {
     int nactive_ael;
     int nactive_bel;
 
-    intvec docc;  // Array holding the numbers of doubly occupied orbitals (DOCC) per irrep
-    intvec actv;  // Array holding the numbers of active orbitals per irrep
+    Dimension docc;  // Array holding the numbers of doubly occupied orbitals (DOCC) per irrep
+    Dimension actv;  // Array holding the numbers of active orbitals per irrep
     bool guess_occupation;
 
     double*** scf_irrep;  // MO coefficients
@@ -136,7 +138,7 @@ class MOInfoBase {
 
     std::vector<std::string> irr_labs;  // Array of the irrep labels
     int nso;                            // The # of symmetry-adapted atomic orbitals
-    intvec sopi;                        // Array holding the numbers of SOs per irrep
+    Dimension sopi;                     // Array holding the numbers of SOs per irrep
 };
 
 }  // namespace psi

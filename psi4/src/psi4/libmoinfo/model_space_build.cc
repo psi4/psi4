@@ -61,8 +61,8 @@ void ModelSpace::build() {
     int nactive_ael = moinfo_obj->get_nactive_ael();
     int nactive_bel = moinfo_obj->get_nactive_bel();
 
-    std::vector<int> docc = moinfo_obj->get_docc();
-    std::vector<int> actv = moinfo_obj->get_actv();
+    const Dimension& docc = moinfo_obj->get_docc();
+    const Dimension& actv = moinfo_obj->get_actv();
 
     std::vector<bool> docc_bits;
 

@@ -86,9 +86,9 @@ void CCTransform::read_tei_mo_integrals_mrpt2(IntegralTransform *ints) {
     std::shared_ptr<PSIO> psio(_default_psio_lib_);
     psio->open(PSIF_LIBTRANS_DPD, PSIO_OPEN_OLD);
 
-    std::vector<int> mopi = wfn_->moinfo()->get_mopi();
-    std::vector<int> doccpi = wfn_->moinfo()->get_docc();
-    std::vector<int> foccpi = wfn_->moinfo()->get_focc();
+    const Dimension& mopi = wfn_->moinfo()->get_mopi();
+    const Dimension& doccpi = wfn_->moinfo()->get_docc();
+    const Dimension& foccpi = wfn_->moinfo()->get_focc();
     int nirreps = wfn_->moinfo()->get_nirreps();
     std::vector<int> offsets(nirreps, 0);
     int offset = 0;

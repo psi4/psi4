@@ -27,6 +27,9 @@
  */
 
 #include <iostream>
+#include <limits>
+#include <utility>
+#include "psi4/libpsi4util/exception.h"
 #include <string>
 #include <vector>
 
@@ -36,24 +39,15 @@ using std::vector;
 using std::cout;
 namespace psi {
 
-DPDMOSpace::DPDMOSpace(const char label, const string &indices, vector<int> orbspi) {
-    label_ = label;
-    indices_ = dpd_split(indices);
-    orbPI_ = orbspi;
-    nIrrep_ = orbspi.size();
-    nOrb_ = 0;
-    for (int i = 0; i < nIrrep_; i++)
-        for (int j = 0; j < orbPI_[i]; j++, nOrb_++) orbSym_.push_back(i);
-}
-
-DPDMOSpace::DPDMOSpace(const char label, const string &indices, Dimension orbspi) {
-    label_ = label;
-    indices_ = dpd_split(indices);
-    nIrrep_ = orbspi.n();
-    for (int i = 0; i < nIrrep_; i++) orbPI_.push_back(orbspi[i]);
-    nOrb_ = 0;
-    for (int i = 0; i < nIrrep_; i++)
-        for (int j = 0; j < orbPI_[i]; j++, nOrb_++) orbSym_.push_back(i);
+DPDMOSpace::DPDMOSpace(const char label, const string &indices, Dimension orbspi)
+    : label_(label), indices_(dpd_split(indices)), orbPI_(std::move(orbspi)) {
+    const auto n = orbPI_.sum();
+    if (n > std::numeric_limits<int>::max() || orbPI_.n() > std::numeric_limits<int>::max())
+        throw PSIEXCEPTION("DPD orbital space exceeds INT_MAX.");
+    nIrrep_ = static_cast<int>(orbPI_.n());
+    nOrb_ = static_cast<int>(n);
+    orbSym_.reserve(nOrb_);
+    for (int h = 0; h < nIrrep_; ++h) orbSym_.insert(orbSym_.end(), orbPI_[h], h);
 }
 
 DPDMOSpace::DPDMOSpace() {}
@@ -107,7 +101,7 @@ void DPDMOSpace::print() {
     for (vector<string>::size_type iter = 0; iter != indices_.size(); iter++) cout << indices_[iter] << " ";
     cout << "\n";
     cout << "DPDMOSpace orbPI: ";
-    for (vector<int>::size_type iter = 0; iter != orbPI_.size(); iter++) cout << orbPI_[iter] << " ";
+    for (auto count : orbPI_) cout << count << " ";
     cout << "\n";
     cout << "DPDMOSpace orbSym: ";
     for (vector<int>::size_type iter = 0; iter != orbSym_.size(); iter++) cout << orbSym_[iter] << " ";

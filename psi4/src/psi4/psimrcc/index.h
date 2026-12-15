@@ -29,6 +29,8 @@
 #ifndef _psi_src_bin_psimrcc_ccindex_h
 #define _psi_src_bin_psimrcc_ccindex_h
 
+#include "psi4/libmints/dimension.h"
+
 /*! \file
     \ingroup (PSIMRCC)
     \brief   This class is used to store n-tuples of MOs indices (p,q,r,..)
@@ -156,7 +158,7 @@ class CCIndex {
     int nirreps;                               // The number of irreps
     int nelements;                             // Number of elements
     Size_tVec dimension;                       // Size of the elements space
-    vecvecint mospi;                           // Size of each irrep of the elements space
+    std::vector<Dimension> mospi;                           // Size of each irrep of the elements space
     vecvecint first_mos;                       // Last mo of each irrep of the elements space
     vecvecint indices_to_pitzer;               // Mapping from the mos of this space to Pitzer
     bool greater_than_or_equal;                // >= tuples

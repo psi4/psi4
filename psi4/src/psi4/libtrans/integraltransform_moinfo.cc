@@ -559,8 +559,6 @@ void IntegralTransform::process_eigenvectors() {
     Dimension focc = frzcpi_;
     Dimension aocc = nalphapi_ - frzcpi_;
     Dimension bocc = nbetapi_ - frzcpi_;
-    Dimension avir = mopi_ - nalphapi_ - frzvpi_;
-    Dimension bvir = mopi_ - nbetapi_ - frzvpi_;
     Dimension aall = mopi_ - frzcpi_ - frzvpi_;
     Dimension fvir = frzvpi_;
     Dimension ball = mopi_ - frzcpi_ - frzvpi_;
@@ -594,7 +592,8 @@ void IntegralTransform::process_eigenvectors() {
                 Cb->set_name("All beta orbitals");
             }
         } else if (moSpace->label() == MOSPACE_VIR) {
-            // This is the virtual space
+            // Custom spaces (e.g. DETCI) do not require virtual orbital counts.
+            const Dimension avir = mopi_ - nalphapi_ - frzvpi_;
             if (transformationType_ == TransformationType::Restricted) {
                 // Take the true virtual orbitals, and then append the SOCC orbitals
                 std::vector<SharedMatrix> virandsoc;
@@ -605,6 +604,7 @@ void IntegralTransform::process_eigenvectors() {
             } else {
                 Ca = Ca_->get_block({zero, sopi_}, {nalphapi_, nalphapi_ + avir});
                 Ca->set_name("Alpha virtual orbitals");
+                const Dimension bvir = mopi_ - nbetapi_ - frzvpi_;
                 Cb = Cb_->get_block({zero, sopi_}, {nbetapi_, nbetapi_ + bvir});
                 Cb->set_name("Beta virtual orbitals");
             }

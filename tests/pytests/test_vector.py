@@ -2,9 +2,13 @@
 Tests for Vector class.
 """
 
+import os
+import sys
+
+import numpy as np
 import pytest
 
-from psi4.core import Dimension, Vector, IntVector, Slice
+from psi4.core import Dimension, Matrix, Vector, IntVector, Slice
 
 pytestmark = [pytest.mark.psi, pytest.mark.api, pytest.mark.quick]
 
@@ -27,6 +31,59 @@ def test_constructors(tested_class):
     # named 1-irrep vector
     v2 = tested_class("v2", int_d)
     check_dense_vec(v2, int_d, "v2")
+
+
+def test_wide_irrep_dimension():
+    n = 2**31
+    rows = Dimension([1, n])
+    m = Matrix("empty blocks", rows, Dimension([0, 0]))
+    assert rows.sum() == n + 1
+    assert m.rows(1) == n and m.rowdim() == rows
+
+
+def test_flat_vector_length_does_not_wrap():
+    # Narrowing this length to int would allocate just seven elements.
+    with pytest.raises((ValueError, MemoryError)):
+        Vector("wide", sys.maxsize + 8)
+
+
+@pytest.mark.skipif(os.getenv("PSI4_TEST_LARGE_VECTOR") != "1", reason="allocates a 16 GiB vector")
+def test_flat_vector_above_int_max():
+    n = int(np.iinfo(np.intc).max) + 1
+    v = Vector(Dimension([0, n]))
+    v.set(1, n - 1, 3.0)
+    assert v.dim(1) == n and v.vector_dot(v) == 9.0
+
+
+@pytest.mark.parametrize("dims", [3, Dimension([1, 0, 2])])
+def test_disk_diis_vector_round_trip(dims):
+    from psi4.driver.procrouting.diis import DIIS, StoragePolicy
+
+    v = Vector("target", dims)
+    v.set(2, 7.0)
+    manager = DIIS(2, "vector round trip", storage_policy=StoragePolicy.OnDisk)
+    try:
+        manager.add_entry({"error": [v], "target": [v]})
+        restored = manager.load_quantity("target", 0, 0)
+        assert restored.dimpi() == v.dimpi()
+        assert restored.vector_dot(v) == 49.0
+    finally:
+        manager.delete_diis_file()
+
+
+def test_disk_diis_extrapolate():
+    from psi4.driver.procrouting.diis import DIIS, StoragePolicy
+
+    manager = DIIS(2, "vector extrapolation", storage_policy=StoragePolicy.OnDisk)
+    try:
+        for error, target in [([1., 0.], [2., 4.]), ([0., 1.], [6., 0.])]:
+            manager.add_entry({"error": [Vector.from_list(error)], "target": [Vector.from_list(target)]})
+        result = Vector(2)
+        manager.extrapolate(result)
+        np.testing.assert_allclose(result.np, [4., 2.])
+    finally:
+        manager.delete_diis_file()
+
 
 def check_block_vec(v, exp_nirrep, exp_d, exp_name=None):
     assert v.nirrep() == exp_nirrep

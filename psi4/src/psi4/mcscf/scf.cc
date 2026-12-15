@@ -58,10 +58,10 @@ SCF::~SCF() {
 void SCF::startup() {
     nirreps = moinfo_scf->get_nirreps();
     nso = moinfo_scf->get_nso();
-    sopi = moinfo_scf->get_sopi();
+    sopi.assign(moinfo_scf->get_sopi().begin(), moinfo_scf->get_sopi().end());
 
-    docc = moinfo_scf->get_docc();
-    actv = moinfo_scf->get_actv();
+    docc.assign(moinfo_scf->get_docc().begin(), moinfo_scf->get_docc().end());
+    actv.assign(moinfo_scf->get_actv().begin(), moinfo_scf->get_actv().end());
 
     // Compute the block_offset for the so basis
     allocate1(double, block_offset, nirreps);
