@@ -34,6 +34,7 @@
 
 #include "psi4/libmints/basisset.h"
 #include "psi4/libmints/dimension.h"
+#include "psi4/libmints/extern.h"
 #include "psi4/libmints/mintshelper.h"
 
 #include <Einsums/TensorAlgebra.hpp>
@@ -54,6 +55,15 @@ MP2F12::~MP2F12() {}
 void MP2F12::common_init() {
     if (options_.get_str("REFERENCE") != "RHF") {
         throw PsiException("Only a restricted reference may be used", __FILE__, __LINE__);
+    }
+
+    // The external potential has to be evaluated in the CABS basis, too, which is impossible for a
+    // potential given as a matrix in the orbital basis
+    if (reference_wavefunction_->external_pot() && reference_wavefunction_->external_pot()->getMatrix()) {
+        throw PsiException(
+            "MP2-F12: an external potential given as a one-electron potential matrix is not supported, since it "
+            "cannot be evaluated in the CABS basis. Use point charges or diffuse Gaussian charges instead.",
+            __FILE__, __LINE__);
     }
 
     options_.set_global_str("SCREENING", "NONE");

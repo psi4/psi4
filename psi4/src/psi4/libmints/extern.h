@@ -110,6 +110,11 @@ class PSI_API ExternalPotential {
 
     /// Compute the external potential matrix in the given basis set
     SharedMatrix computePotentialMatrix(std::shared_ptr<BasisSet> basis);
+    /// Compute the external potential matrix <basis1|V_ext|basis2> between two (possibly different) basis sets,
+    /// e.g., the orbital basis and a complementary auxiliary basis (CABS) for explicitly correlated methods.
+    /// A user-provided potential matrix can only be included if both basis sets are the same, and
+    /// diffuse charges between different basis sets need unscreened integrals (SCREENING = NONE).
+    SharedMatrix computePotentialMatrix(std::shared_ptr<BasisSet> basis1, std::shared_ptr<BasisSet> basis2);
     /// Compute the gradients due to the external potential
     SharedMatrix computePotentialGradients(std::shared_ptr<BasisSet> basis, std::shared_ptr<Matrix> Dt);
     /// Compute the contribution to the nuclear repulsion energy for the given molecule

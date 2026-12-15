@@ -28,11 +28,17 @@
 
 #include "mp2.h"
 
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <sstream>
+
 #ifdef _OPENMP
 #include <omp.h>
 #endif
 
 #include "psi4/libmints/basisset.h"
+#include "psi4/libmints/extern.h"
 #include "psi4/libmints/integral.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libmints/mintshelper.h"
@@ -319,6 +325,45 @@ void MP2F12::three_index_ao_computer(const std::string& int_type, einsums::Tenso
     }
 }
 
+SharedMatrix MP2F12::form_ao_potential(std::shared_ptr<BasisSet> bs1, std::shared_ptr<BasisSet> bs2) {
+    // Nuclear attraction
+    auto v_ao = reference_wavefunction_->mintshelper()->ao_potential(bs1, bs2);
+
+    // The reference orbitals were optimized in the presence of the external potential (if any), so it is
+    // part of the Fock operator and must be included in the OBS and the CABS blocks alike. Otherwise the
+    // Brillouin condition is violated and the CABS singles (and the Fock-dependent F12 intermediates) are wrong.
+    auto external_pot = reference_wavefunction_->external_pot();
+    if (external_pot) {
+        v_ao->add(external_pot->computePotentialMatrix(bs1, bs2));
+    }
+
+    return v_ao;
+}
+
+void MP2F12::check_reference_oeints(const SharedMatrix& t_ao, const SharedMatrix& v_ao) {
+    // Core Hamiltonian the reference orbitals were optimized with (SO basis, identical to the AO basis in C1)
+    auto H_ref = reference_wavefunction_->H();
+    const int nbf = t_ao->rowdim();
+    if (!H_ref || H_ref->nirrep() != 1 || H_ref->rowdim() != nbf || H_ref->coldim() != nbf) return;
+
+    double max_diff = 0.0;
+    for (int p = 0; p < nbf; p++) {
+        for (int q = 0; q < nbf; q++) {
+            max_diff = std::max(max_diff, std::abs(t_ao->get(p, q) + v_ao->get(p, q) - H_ref->get(p, q)));
+        }
+    }
+
+    if (max_diff > 1.0e-8) {
+        std::ostringstream msg;
+        msg << "MP2-F12: the one-electron Hamiltonian of the reference wavefunction contains a contribution that "
+               "the F12 module does not include in its Fock matrix (max. deviation in the orbital basis: "
+            << std::scientific << std::setprecision(3) << max_diff
+            << " Eh). The CABS singles and the F12 intermediates would be inconsistent with the reference. "
+               "Not supported are, e.g., ECPs, PERTURB_H, relativistic Hamiltonians, and embedding potentials.";
+        throw PsiException(msg.str(), __FILE__, __LINE__);
+    }
+}
+
 void MP2F12::form_oeints(einsums::Tensor<double, 2>* h) {
     using namespace einsums;
 
@@ -346,7 +391,8 @@ void MP2F12::form_oeints(einsums::Tensor<double, 2>* h) {
             auto C1 = bs_[o1].C();
             auto C2 = bs_[o2].C();
             auto t_ao = mints->ao_kinetic(bs1, bs2);
-            auto v_ao = mints->ao_potential(bs1, bs2);
+            auto v_ao = form_ao_potential(bs1, bs2);
+            if (o1 == 0 && o2 == 0) check_reference_oeints(t_ao, v_ao);
             t_mo->transform(C1, t_ao, C2);
             v_mo->transform(C1, v_ao, C2);
             t_ao.reset();
@@ -847,7 +893,8 @@ void DiskMP2F12::form_oeints(einsums::DiskTensor<double, 2>* h) {
             auto C1 = bs_[o1].C();
             auto C2 = bs_[o2].C();
             auto t_ao = mints->ao_kinetic(bs1, bs2);
-            auto v_ao = mints->ao_potential(bs1, bs2);
+            auto v_ao = form_ao_potential(bs1, bs2);
+            if (o1 == 0 && o2 == 0) check_reference_oeints(t_ao, v_ao);
             t_mo->transform(C1, t_ao, C2);
             v_mo->transform(C1, v_ao, C2);
             t_ao.reset();
