@@ -64,7 +64,7 @@ dependencies:
   - libstdcxx=15.2.0=hae5796f_19
   - libuv=1.52.1=h6a83c73_0
   - libwinpthread=12.0.0.r4.gg4f2fc60ca=h57928b3_10
-  - libxc-c=7.0.0=cpu_h8b675c9_6
+  - libxc-c=7.1.2=cpu_h8b675c9_2
   - libxml2=2.15.3=hbc0d294_0
   - libxml2-16=2.15.3=h692994f_0
   - libzlib=1.3.2=hfd05255_2
