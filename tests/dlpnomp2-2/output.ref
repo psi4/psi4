@@ -32,9 +32,9 @@
 
     Psi4 started on: Thursday, 26 August 2021 03:52PM
 
-    Process ID: 2306940
-    Host:       wasp
-    PSIDATADIR: /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4
+    Process ID: <pid>
+    Host:       <host>
+    PSIDATADIR: <data-dir>
     Memory:     500.0 MiB
     Threads:    1
     
@@ -88,7 +88,7 @@ compare_values(ref_dlpnomp2_tot, val, 7, 'mp2 return')                          
 clean()
 --------------------------------------------------------------------------
 
-Scratch directory: /scratch/glick/
+Scratch directory: <scratch-dir>
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
   //      CBS Setup:mp2/cc-pv[tq]z     //
@@ -116,9 +116,9 @@ Scratch directory: /scratch/glick/
   //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
 
 
-Scratch directory: /scratch/glick/
+Scratch directory: <scratch-dir>
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:24 2021
 
    => Loading Basis Set <=
@@ -126,8 +126,8 @@ Scratch directory: /scratch/glick/
     Name: CC-PVTZ
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1   entry O          line   262 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz.gbs 
-    atoms 2-3 entry H          line    23 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz.gbs 
+    atoms 1   entry O          line   262 file <data-dir>/basis/cc-pvtz.gbs
+    atoms 2-3 entry H          line    23 file <data-dir>/basis/cc-pvtz.gbs
 
 
          ---------------------------------------------------------
@@ -189,8 +189,8 @@ Scratch directory: /scratch/glick/
     Name: (CC-PVTZ AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1   entry O          line   229 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-jkfit.gbs 
-    atoms 2-3 entry H          line    51 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-jkfit.gbs 
+    atoms 1   entry O          line   229 file <data-dir>/basis/cc-pvtz-jkfit.gbs
+    atoms 2-3 entry H          line    51 file <data-dir>/basis/cc-pvtz-jkfit.gbs
 
   ==> Integral Setup <==
 
@@ -316,7 +316,7 @@ Properties computed using the SCF density matrix
      X:     0.0000      Y:    -0.0000      Z:     2.0251     Total:     2.0251
 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:25 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:25 2021
 Module time:
 	user time   =       0.31 seconds =       0.01 minutes
 	system time =       0.01 seconds =       0.00 minutes
@@ -326,7 +326,7 @@ Total time:
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:25 2021
 
 
@@ -339,8 +339,8 @@ Total time:
     Name: (CC-PVTZ AUX)
     Role: RIFIT
     Keyword: DF_BASIS_MP2
-    atoms 1   entry O          line   305 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-ri.gbs 
-    atoms 2-3 entry H          line    19 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-ri.gbs 
+    atoms 1   entry O          line   305 file <data-dir>/basis/cc-pvtz-ri.gbs
+    atoms 2-3 entry H          line    19 file <data-dir>/basis/cc-pvtz-ri.gbs
 
 	 --------------------------------------------------------
 	                          DF-MP2                         
@@ -389,7 +389,7 @@ Total time:
 	-----------------------------------------------------------
 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:25 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:25 2021
 Module time:
 	user time   =       0.05 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
@@ -404,9 +404,9 @@ Total time:
   //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
 
 
-Scratch directory: /scratch/glick/
+Scratch directory: <scratch-dir>
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:25 2021
 
    => Loading Basis Set <=
@@ -414,8 +414,8 @@ Scratch directory: /scratch/glick/
     Name: CC-PVQZ
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1   entry O          line   339 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz.gbs 
-    atoms 2-3 entry H          line    22 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz.gbs 
+    atoms 1   entry O          line   339 file <data-dir>/basis/cc-pvqz.gbs
+    atoms 2-3 entry H          line    22 file <data-dir>/basis/cc-pvqz.gbs
 
 
          ---------------------------------------------------------
@@ -477,8 +477,8 @@ Scratch directory: /scratch/glick/
     Name: (CC-PVQZ AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1   entry O          line   253 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-jkfit.gbs 
-    atoms 2-3 entry H          line    51 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-jkfit.gbs 
+    atoms 1   entry O          line   253 file <data-dir>/basis/cc-pvqz-jkfit.gbs
+    atoms 2-3 entry H          line    51 file <data-dir>/basis/cc-pvqz-jkfit.gbs
 
   ==> Integral Setup <==
 
@@ -623,7 +623,7 @@ Properties computed using the SCF density matrix
      X:     0.0000      Y:     0.0000      Z:     2.0072     Total:     2.0072
 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:25 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:25 2021
 Module time:
 	user time   =       0.49 seconds =       0.01 minutes
 	system time =       0.03 seconds =       0.00 minutes
@@ -633,7 +633,7 @@ Total time:
 	system time =       0.05 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:25 2021
 
 
@@ -646,8 +646,8 @@ Total time:
     Name: (CC-PVQZ AUX)
     Role: RIFIT
     Keyword: DF_BASIS_MP2
-    atoms 1   entry O          line   391 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-ri.gbs 
-    atoms 2-3 entry H          line    19 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-ri.gbs 
+    atoms 1   entry O          line   391 file <data-dir>/basis/cc-pvqz-ri.gbs
+    atoms 2-3 entry H          line    19 file <data-dir>/basis/cc-pvqz-ri.gbs
 
 	 --------------------------------------------------------
 	                          DF-MP2                         
@@ -696,7 +696,7 @@ Total time:
 	-----------------------------------------------------------
 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:25 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:25 2021
 Module time:
 	user time   =       0.11 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
@@ -772,8 +772,8 @@ Total time:
     Name: DEF2-SVP
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1   entry O          line   130 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/def2-svp.gbs 
-    atoms 2-3 entry H          line    15 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 1   entry O          line   130 file <data-dir>/basis/def2-svp.gbs
+    atoms 2-3 entry H          line    15 file <data-dir>/basis/def2-svp.gbs
 
     mp2 ref...............................................................................PASSED
     mp2 corl..............................................................................PASSED
@@ -783,7 +783,7 @@ Total time:
     mp2 tot...............................................................................PASSED
     mp2 return............................................................................PASSED
 
-Scratch directory: /scratch/glick/
+Scratch directory: <scratch-dir>
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
   //   CBS Setup:dlpno-mp2/cc-pv[tq]z  //
@@ -811,9 +811,9 @@ Scratch directory: /scratch/glick/
   //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
 
 
-Scratch directory: /scratch/glick/
+Scratch directory: <scratch-dir>
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:26 2021
 
    => Loading Basis Set <=
@@ -821,8 +821,8 @@ Scratch directory: /scratch/glick/
     Name: CC-PVTZ
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1   entry O          line   262 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz.gbs 
-    atoms 2-3 entry H          line    23 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz.gbs 
+    atoms 1   entry O          line   262 file <data-dir>/basis/cc-pvtz.gbs
+    atoms 2-3 entry H          line    23 file <data-dir>/basis/cc-pvtz.gbs
 
 
          ---------------------------------------------------------
@@ -884,8 +884,8 @@ Scratch directory: /scratch/glick/
     Name: (CC-PVTZ AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1   entry O          line   229 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-jkfit.gbs 
-    atoms 2-3 entry H          line    51 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-jkfit.gbs 
+    atoms 1   entry O          line   229 file <data-dir>/basis/cc-pvtz-jkfit.gbs
+    atoms 2-3 entry H          line    51 file <data-dir>/basis/cc-pvtz-jkfit.gbs
 
   ==> Integral Setup <==
 
@@ -1011,7 +1011,7 @@ Properties computed using the SCF density matrix
      X:    -0.0000      Y:    -0.0000      Z:     2.0251     Total:     2.0251
 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:26 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:26 2021
 Module time:
 	user time   =       0.28 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
@@ -1021,7 +1021,7 @@ Total time:
 	system time =       0.06 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:26 2021
 
 
@@ -1034,8 +1034,8 @@ Total time:
     Name: (CC-PVTZ AUX)
     Role: RIFIT
     Keyword: DF_BASIS_MP2
-    atoms 1   entry O          line   305 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-ri.gbs 
-    atoms 2-3 entry H          line    19 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvtz-ri.gbs 
+    atoms 1   entry O          line   305 file <data-dir>/basis/cc-pvtz-ri.gbs
+    atoms 2-3 entry H          line    19 file <data-dir>/basis/cc-pvtz-ri.gbs
 
    --------------------------------------------
                      DLPNO-MP2                 
@@ -1125,7 +1125,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/PAO integrals in sparse format.
-    Required memory: 0.000 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.000 [GiB] (0.00 % reduction from dense format)
 
   ==> Forming Pair Natural Orbitals <==
   
@@ -1153,7 +1153,7 @@ Total time:
     LMO Truncation Correction:          0.000000000000 
     PNO Truncation Correction:         -0.000002088133 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:26 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:26 2021
 Module time:
 	user time   =       0.16 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
@@ -1168,9 +1168,9 @@ Total time:
   //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
 
 
-Scratch directory: /scratch/glick/
+Scratch directory: <scratch-dir>
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:26 2021
 
    => Loading Basis Set <=
@@ -1178,8 +1178,8 @@ Scratch directory: /scratch/glick/
     Name: CC-PVQZ
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1   entry O          line   339 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz.gbs 
-    atoms 2-3 entry H          line    22 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz.gbs 
+    atoms 1   entry O          line   339 file <data-dir>/basis/cc-pvqz.gbs
+    atoms 2-3 entry H          line    22 file <data-dir>/basis/cc-pvqz.gbs
 
 
          ---------------------------------------------------------
@@ -1241,8 +1241,8 @@ Scratch directory: /scratch/glick/
     Name: (CC-PVQZ AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1   entry O          line   253 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-jkfit.gbs 
-    atoms 2-3 entry H          line    51 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-jkfit.gbs 
+    atoms 1   entry O          line   253 file <data-dir>/basis/cc-pvqz-jkfit.gbs
+    atoms 2-3 entry H          line    51 file <data-dir>/basis/cc-pvqz-jkfit.gbs
 
   ==> Integral Setup <==
 
@@ -1387,7 +1387,7 @@ Properties computed using the SCF density matrix
      X:    -0.0000      Y:    -0.0000      Z:     2.0072     Total:     2.0072
 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:26 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:26 2021
 Module time:
 	user time   =       0.48 seconds =       0.01 minutes
 	system time =       0.02 seconds =       0.00 minutes
@@ -1397,7 +1397,7 @@ Total time:
 	system time =       0.08 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
 
-*** tstart() called on wasp
+*** tstart() called on <host>
 *** at Thu Aug 26 15:52:26 2021
 
 
@@ -1410,8 +1410,8 @@ Total time:
     Name: (CC-PVQZ AUX)
     Role: RIFIT
     Keyword: DF_BASIS_MP2
-    atoms 1   entry O          line   391 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-ri.gbs 
-    atoms 2-3 entry H          line    19 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/cc-pvqz-ri.gbs 
+    atoms 1   entry O          line   391 file <data-dir>/basis/cc-pvqz-ri.gbs
+    atoms 2-3 entry H          line    19 file <data-dir>/basis/cc-pvqz-ri.gbs
 
    --------------------------------------------
                      DLPNO-MP2                 
@@ -1502,7 +1502,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/PAO integrals in sparse format.
-    Required memory: 0.001 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.001 [GiB] (0.00 % reduction from dense format)
 
   ==> Forming Pair Natural Orbitals <==
   
@@ -1530,7 +1530,7 @@ Total time:
     LMO Truncation Correction:          0.000000000000 
     PNO Truncation Correction:         -0.000011621709 
 
-*** tstop() called on wasp at Thu Aug 26 15:52:27 2021
+*** tstop() called on <host> at Thu Aug 26 15:52:27 2021
 Module time:
 	user time   =       0.38 seconds =       0.01 minutes
 	system time =       0.00 seconds =       0.00 minutes
@@ -1606,8 +1606,8 @@ Total time:
     Name: DEF2-SVP
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1   entry O          line   130 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/def2-svp.gbs 
-    atoms 2-3 entry H          line    15 file /theoryfs2/ds/glick/gits/psi4/objdir/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 1   entry O          line   130 file <data-dir>/basis/def2-svp.gbs
+    atoms 2-3 entry H          line    15 file <data-dir>/basis/def2-svp.gbs
 
     mp2 ref...............................................................................PASSED
     mp2 corl..............................................................................PASSED
