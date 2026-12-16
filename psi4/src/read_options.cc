@@ -1781,7 +1781,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             the distance from the inner radius |scf__radius| to the outer radius of the shell. -*/
         options.add_double("THICKNESS", 20.0);  // bohr
         /*- Constant potential (hartree) inside the spherical shell of |scf__perturb_with| SPHERE, see
-            |scf__radius| and |scf__thickness|. Negative values give an attractive well, positive values a
+            |scf__radius| and |scf__thickness| . Negative values give an attractive well, positive values a
             repulsive barrier; either way the potential is finite. -*/
         options.add_double("SHELL_POTENTIAL", -1.0e6);  // hartree
         /*- Number of radial grid points for integrating the spherical-shell potential of PERTURB_WITH SPHERE -*/
