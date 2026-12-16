@@ -1767,7 +1767,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("PERTURB_DIPOLE", new ArrayType());
         /*- The operator used to perturb the Hamiltonian, if requested.  DIPOLE_X, DIPOLE_Y and DIPOLE_Z will be
             removed in favor of the DIPOLE option in the future. SPHERE applies a spherical-shell square-well potential
-            (see |scf__radius|, |scf__thickness| and |scf__shell_potential|) and is also deprecated. -*/
+            (see |scf__radius| , |scf__thickness| and |scf__shell_potential| ) and is also deprecated. -*/
         options.add_str("PERTURB_WITH", "DIPOLE", "DIPOLE DIPOLE_X DIPOLE_Y DIPOLE_Z EMBPOT SPHERE DX");
         /*- An ExternalPotential (built by Python or nullptr/None) -*/
         options.add_bool("EXTERN", false);
