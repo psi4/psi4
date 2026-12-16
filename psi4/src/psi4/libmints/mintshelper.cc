@@ -3941,8 +3941,13 @@ SharedMatrix MintsHelper::ao_metric_deriv1_contracted(const std::string &aux_nam
         throw PSIEXCEPTION("MintsHelper::ao_metric_deriv1_contracted: G must be naux x naux in the aux_name basis");
 
     // metric_grad returns -1/2 sum_PQ D_PQ (P|Q)^x for a symmetric D
-    std::map<std::string, SharedMatrix> D{{"G", G->clone()}};
-    D["G"]->add(G->transpose());
+    auto S = std::make_shared<Matrix>(naux, naux);
+    double **Sp = S->pointer();
+    double **Gp = G->pointer();
+#pragma omp parallel for schedule(dynamic) num_threads(nthread_)
+    for (int p = 0; p < naux; p++)
+        for (int q = 0; q <= p; q++) Sp[p][q] = Sp[q][p] = Gp[p][q] + Gp[q][p];
+    std::map<std::string, SharedMatrix> D{{"G", S}};
     auto grad = metric_grad(D, aux_name)["G"];
     grad->scale(-1.0);
     grad->set_name("ao_metric_deriv1_contracted");
