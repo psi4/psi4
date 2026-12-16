@@ -29,6 +29,7 @@
 #include "psi4/pybind11.h"
 
 #include "psi4/libfock/jk.h"
+#include "psi4/libfock/SplitJK.h"
 #include "psi4/libfock/soscf.h"
 #include "psi4/lib3index/denominator.h"
 #include "psi4/lib3index/dftensor.h"
@@ -46,6 +47,12 @@ namespace py = pybind11;
 using namespace pybind11::literals;
 
 void export_fock(py::module &m) {
+    m.def(
+        "cosx_esp_bound",
+        [](std::shared_ptr<BasisSet> basis) { return std::make_shared<Matrix>(compute_esp_bound(*basis)); },
+        "Upper bound on the absolute value of the one-electron potential integrals (mu| 1/|r - g| |nu) over all "
+        "points g, for every pair of shells in the basis, as used by COSX to screen them.",
+        "basis"_a);
     py::class_<JK, std::shared_ptr<JK>>(m, "JK", "docstring")
         .def_static("build_JK",
                     [](std::shared_ptr<BasisSet> basis, std::shared_ptr<BasisSet> aux) {
