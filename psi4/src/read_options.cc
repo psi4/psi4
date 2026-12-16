@@ -1774,7 +1774,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- Inner radius (bohr) of the spherical-shell external potential of |scf__perturb_with| SPHERE.
             The shell is centered at the origin and spans RADIUS <= r < RADIUS + |scf__thickness|; inside the
-            shell the potential is the constant |scf__shell_potential|, and zero elsewhere. This is a finite
+            shell the potential is the constant |scf__shell_potential| , and zero elsewhere. This is a finite
             (soft) square-well potential, not a hard wall. -*/
         options.add_double("RADIUS", 10.0);  // bohr
         /*- Thickness (bohr) of the spherical-shell external potential of |scf__perturb_with| SPHERE, that is,
