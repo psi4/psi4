@@ -1146,6 +1146,11 @@ bool RHF::openorbital_scf() {
         alpha = 1.0;
         beta = 1.0;
     }
+    // As in form_G: cuESTJK's K already carries alpha, beta and the long-range term, and
+    // its wK is never populated, so K is needed whenever there is any exact exchange --
+    // including a pure LRC functional (alpha == 0), whose exchange would otherwise be dropped.
+    const bool prescaled_K = jk_->exchange_is_prescaled();
+    const bool use_K = functional_->is_x_hybrid() || (prescaled_K && functional_->is_x_lrc());
 
     std::vector<arma::mat> Vxc(nirrep_);
     if (functional_->needs_xc()) {
@@ -1154,6 +1159,10 @@ bool RHF::openorbital_scf() {
       Pdummy->scale(0.5);
 
       potential_->set_D({Pdummy});
+      // cuEST's XC path builds V from occupied orbitals, not from the density above.
+      // Cdummy carries sqrt(occupation) with occupations up to 2; 1/sqrt(2) makes
+      // C C^T the per-spin density that the RKS potential expects.
+      potential_->set_Cocc({so_columns_to_ao(Cdummy, M_SQRT1_2)});
       potential_->compute_V({Va_});
       for(int h=0;h<nirrep_;h++) {
         if(nsopi_[h]==0)
@@ -1176,13 +1185,13 @@ bool RHF::openorbital_scf() {
       const arma::mat Cblock(Cdummy->to_armadillo_matrix(h));
       arma::mat K_AO;
 
-      if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
+      if (use_K && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
         K_AO = -alpha*(Kvec[0]->to_armadillo_matrix(h));
       } else {
         K_AO.zeros(coreH.n_rows, coreH.n_cols);
       }
 
-      if (functional_->is_x_lrc()) {
+      if (functional_->is_x_lrc() && !prescaled_K) {
         const arma::mat wK_AO(wKvec[0]->to_armadillo_matrix(h));
         if (jk_->get_wcombine()) {
           K_AO -= wK_AO;
@@ -1221,10 +1230,10 @@ bool RHF::openorbital_scf() {
     // Build Fock matrix in AO basis: F = H + J + K + Vxc
     auto F_AO = H_->clone();
     F_AO->add(Jvec[0]);
-    if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
+    if (use_K && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
       F_AO->axpy(-alpha*0.5, Kvec[0]);
     }
-    if (functional_->is_x_lrc()) {
+    if (functional_->is_x_lrc() && !prescaled_K) {
       double scale = jk_->get_wcombine() ? -0.5 : -beta*0.5;
       F_AO->axpy(scale, wKvec[0]);
     }
