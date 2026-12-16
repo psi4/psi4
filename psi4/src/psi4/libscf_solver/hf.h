@@ -272,6 +272,12 @@ class HF : public Wavefunction {
     /// second-order handoff point rather than finishing the SCF itself.
     virtual bool openorbital_scf() { throw PSIEXCEPTION("openorbital_scf is virtual; it has not been implemented for your class"); };
 
+    /// SO-basis orbital columns (one block per irrep) as a single C1 AO-basis matrix,
+    /// columns concatenated irrep by irrep and multiplied by scale. Used to hand
+    /// OpenOrbitalOptimizer's trial orbitals to VBase::set_Cocc, which the cuEST XC
+    /// path builds V from (it does not read the density given to set_D).
+    SharedMatrix so_columns_to_ao(const SharedMatrix& Cso, double scale) const;
+
     /// What the last OpenOrbitalOptimizer iteration reached: the energy change it reported and
     /// the orbital gradient, scaled as the first-order loop measures it. Recorded as the
     /// convergence callback goes past, because a FAIL_ON_MAXITER throw leaves before the

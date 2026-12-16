@@ -1371,6 +1371,11 @@ bool UHF::openorbital_scf() {
         alpha = 1.0;
         beta = 1.0;
     }
+    // As in form_G: cuESTJK's K already carries alpha, beta and the long-range term, and
+    // its wK is never populated, so K is needed whenever there is any exact exchange --
+    // including a pure LRC functional (alpha == 0), whose exchange would otherwise be dropped.
+    const bool prescaled_K = jk_->exchange_is_prescaled();
+    const bool use_K = functional_->is_x_hybrid() || (prescaled_K && functional_->is_x_lrc());
 
     std::vector<arma::mat> Vxca(nirrep_), Vxcb(nirrep_);
     if (functional_->needs_xc()) {
@@ -1378,6 +1383,8 @@ bool UHF::openorbital_scf() {
       auto Pbdummy = linalg::doublet(Cbdummy, Cbdummy, false, true);
 
       potential_->set_D({Padummy, Pbdummy});
+      // cuEST's XC path builds V from occupied orbitals, not from the densities above.
+      potential_->set_Cocc({so_columns_to_ao(Cadummy, 1.0), so_columns_to_ao(Cbdummy, 1.0)});
       potential_->compute_V({Va_, Vb_});
       for(int h=0;h<nirrep_;h++) {
         if(nsopi_[h]==0)
@@ -1405,7 +1412,7 @@ bool UHF::openorbital_scf() {
       arma::mat Ka_AO;
       arma::mat Kb_AO;
 
-      if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
+      if (use_K && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
         Ka_AO = -alpha*(Kvec[0]->to_armadillo_matrix(h));
         Kb_AO = -alpha*(Kvec[1]->to_armadillo_matrix(h));
       } else {
@@ -1413,7 +1420,7 @@ bool UHF::openorbital_scf() {
         Kb_AO.zeros(coreH.n_rows, coreH.n_cols);
       }
 
-      if (functional_->is_x_lrc()) {
+      if (functional_->is_x_lrc() && !prescaled_K) {
         const arma::mat wKa_AO(wKvec[0]->to_armadillo_matrix(h));
         const arma::mat wKb_AO(wKvec[1]->to_armadillo_matrix(h));
         if (jk_->get_wcombine()) {
@@ -1462,10 +1469,10 @@ bool UHF::openorbital_scf() {
     auto Fa_AO = H_->clone();
     Fa_AO->add(Jvec[0]);
     Fa_AO->add(Jvec[1]);
-    if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
+    if (use_K && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
       Fa_AO->axpy(-alpha, Kvec[0]);
     }
-    if (functional_->is_x_lrc()) {
+    if (functional_->is_x_lrc() && !prescaled_K) {
       double scale = jk_->get_wcombine() ? -1.0 : -beta;
       Fa_AO->axpy(scale, wKvec[0]);
     }
@@ -1477,10 +1484,10 @@ bool UHF::openorbital_scf() {
     auto Fb_AO = H_->clone();
     Fb_AO->add(Jvec[0]);
     Fb_AO->add(Jvec[1]);
-    if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
+    if (use_K && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
       Fb_AO->axpy(-alpha, Kvec[1]);
     }
-    if (functional_->is_x_lrc()) {
+    if (functional_->is_x_lrc() && !prescaled_K) {
       double scale = jk_->get_wcombine() ? -1.0 : -beta;
       Fb_AO->axpy(scale, wKvec[1]);
     }

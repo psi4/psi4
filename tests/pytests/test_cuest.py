@@ -834,6 +834,75 @@ def test_cuest_non_df_scf_type_keeps_hybrid_alpha(reference, methodname, ref_ene
                           f'{methodname} {reference} scf_type={scf_type} under cuEST')
 
 
+# Nondegenerate open shell: OH (2Pi) has two degenerate pi orbitals, and cuEST's slight
+# run-to-run noise in the LRC exchange tips which one is singly occupied, giving slow,
+# path-dependent SCFs that obscure what this test is about.
+__ooo_geoms = {
+    "rhf": """
+    0 1
+    symmetry c1
+    O
+    H  1  0.9584
+    H  1  0.9584  2  104.5
+    """,
+    "uhf": """
+    0 2
+    symmetry c1
+    N
+    H  1  1.024
+    H  1  1.024  2  103.4
+    """,
+}
+
+
+@pytest.mark.quick
+@uusing("cuest")
+@uusing("cuda_cc8")
+@uusing("ooo")
+@pytest.mark.parametrize("reference", ["rhf", "uhf"])
+@pytest.mark.parametrize("methodname", [
+    pytest.param("wb97", id="wb97"),    # pure LRC, alpha == 0: the case that was broken
+    pytest.param("wb97x", id="wb97x"),  # LRC with alpha != 0
+    pytest.param("b3lyp", id="b3lyp"),  # global hybrid
+    pytest.param("hf", id="hf"),        # no XC: J/K only
+])
+def test_cuest_ooo_keeps_lrc_exchange(reference, methodname):
+    """OpenOrbitalOptimizer under cuEST must match the internal optimizer.
+
+    Two defects, both specific to the cuEST path through openorbital_scf:
+    * cuEST's XC potential is built from the occupied orbitals given to
+      VBase::set_Cocc, which openorbital_scf never called, so V stayed at stale
+      orbitals and no DFT SCF converged under ORBITAL_OPTIMIZER_PACKAGE OOO.
+    * cuESTJK returns alpha*K + beta*wK as one prescaled K and leaves wK empty, but
+      K was used only when is_x_hybrid() (alpha != 0), so a pure LRC functional
+      (wB97) lost all of its exact exchange.
+    """
+    energies = {}
+    for package in ("internal", "ooo"):
+        psi4.core.clean()
+        psi4.core.clean_options()
+        psi4.set_options({
+            'basis': 'cc-pvdz',
+            'scf_type': 'df',
+            'reference': reference,
+            # OpenOrbitalOptimizer does not converge tightly, and can report tighter
+            # convergence than it reached, so ask for modest convergence ...
+            'e_convergence': 8,
+            'd_convergence': 6,
+            'maxiter': 200,
+            'use_cuest': True,
+            'cuest_mixed_precision': False,
+            'orbital_optimizer_package': package,
+        })
+        mol = psi4.geometry(__ooo_geoms[reference])
+        energies[package] = psi4.energy(methodname, molecule=mol)
+
+    # ... and compare loosely: same JK and grid on both sides, and both defects were
+    # gross (no convergence at all, or wB97's whole exact exchange, ~1 Eh, missing).
+    assert compare_values(energies["internal"], energies["ooo"], 1e-5,
+                          f'{methodname} {reference} cuEST: OOO v. internal optimizer')
+
+
 @pytest.mark.quick
 @uusing("cuest")
 @uusing("cuda_cc8")

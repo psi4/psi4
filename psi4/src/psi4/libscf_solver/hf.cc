@@ -2020,5 +2020,22 @@ int HF::opentrustregion_scf(double e_conv, double d_conv, bool restart) {
 #endif
 }
 
+SharedMatrix HF::so_columns_to_ao(const SharedMatrix& Cso, double scale) const {
+    const int nao = AO2SO_->rowspi()[0];
+    const int ncol = Cso->colspi().sum();
+    auto Cao = std::make_shared<Matrix>(Cso->name() + " (AO basis)", nao, ncol);
+    int offset = 0;
+    for (int h = 0; h < Cso->nirrep(); ++h) {
+        const int nso = Cso->rowspi()[h];
+        const int nc = Cso->colspi()[h];
+        if (nso > 0 && nc > 0) {
+            C_DGEMM('N', 'N', nao, nc, nso, scale, AO2SO_->pointer(h)[0], nso, Cso->pointer(h)[0], nc, 0.0,
+                    &Cao->pointer()[0][offset], ncol);
+        }
+        offset += nc;
+    }
+    return Cao;
+}
+
 }  // namespace scf
 }  // namespace psi
