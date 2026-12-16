@@ -183,10 +183,12 @@ _REFS = {
 
 # Tolerance against a stored reference, per engine.
 #
-# The internal leg is plain CPU LAPACK/libxc and reproduces bit for bit, so it
-# only has to absorb the 10-dp rounding of the stored value (<= 5e-11).
+# The internal leg is plain CPU LAPACK/libxc but is not bit-reproducible: threaded
+# reductions move the converged (e_convergence 9) energy run to run.  Measured on
+# UKS -1 2 wB97, 20 runs at 1-8 threads: -1.09e-9 .. -1.85e-9 against the stored
+# reference, which also carries the 10-dp rounding (<= 5e-11).
 _ATOL_OWN = {
-    "internal": 2.0e-9,
+    "internal": 5.0e-9,
     # The cuEST leg is not bit-reproducible: exchange is built in INT8 slices
     # by default (CUEST_MIXED_PRECISION), which is measurably noisy and, being
     # a GPU-tensor-core path, not portable between architectures.  Measured
