@@ -1188,6 +1188,7 @@ mv env_p4docs.yaml {full_conda_envs}/linux-64-docs.yaml
 ###  Eco  ###
 
 echo -e "dependencies:\n  - python={stable_pyver}" > temp_override.yaml
+echo -e "subdirs:\n  osx-arm64:\n    packages:\n      __unix: '0'\n      __archspec: '1 arm64'\n      __osx: '13.3'\n" > vpkgs-osx.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-64 --lapack mkl --disable docs
 CONDA_SUBDIR=linux-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
@@ -1208,8 +1209,8 @@ mv conda-osx-64.lock.yml {full_conda_envs}/osx-64-buildrun-addons-py{pyver}.lock
 mv env_p4dev.yaml        {full_conda_envs}/osx-64-buildrun-addons.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack newaccelerate --disable docs
-CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
-conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-arm64
+CONDA_OVERRIDE_OSX=13.3 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
+conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-arm64 --virtual-package-spec vpkgs-osx.yaml
 mv conda-osx-arm64.lock.yml {full_conda_envs}/osx-arm64-buildrun-addons-py{pyver}.lock.yaml
 mv env_p4dev.yaml           {full_conda_envs}/osx-arm64-buildrun-addons.yaml
 
@@ -1220,6 +1221,7 @@ mv conda-win-64.lock.yml {full_conda_envs}/win-64-buildrun-addons-py{pyver}.lock
 mv env_p4dev.yaml        {full_conda_envs}/win-64-buildrun-addons.yaml
 
 rm temp_override.yaml
+rm vpkgs-osx.yaml
 """
 
     with open("deps_deploy_devtools.sh", "w") as fp:
