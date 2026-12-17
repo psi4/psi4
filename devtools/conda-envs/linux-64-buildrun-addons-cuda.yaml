@@ -35,11 +35,8 @@ dependencies:
   - cuda-cudart-dev           # req'd with libcuest-dev
   - cuda-nvcc                 # req'd with libcuest-dev; Lighter way to satisfy `find_package(CUDAToolkit)` than 'cuda-compiler' that also works.
   - dkh
-  - exchcxx                   # req'd with gauxc
   - fortran-compiler<2
-  - gauxc
   - hdf5                      # req'd with pyeinsums; Use 1.14.3 or 1.14.6 (so far) as .4 and .5 not setting HDF5_VERSION.
-  - highfive                  # req'd with gauxc
   #- ifx_linux-64              # opt'l with fortran-compiler
   - integratorxx
   - libcint>=6.1.2
