@@ -23,12 +23,15 @@ jobs:
       matrix:
         cfg:
 
+            # Linux builds against CUDA packages (e.g., cuEST) to prove they compile & link,
+            #   but runners have no GPU, so cuEST tests are excluded. CPU tests run as usual.
           - label: "Conda GNU (L)"
             runs-on: ubuntu-latest
             python-version: "3.14"
             mkl-version: ""
             platform: linux-64
-            pytest-marker-expr: "addon and not (medlong or long)"
+            cuda: "13"
+            pytest-marker-expr: "addon and not (medlong or long) and not (cuest or pycuest)"
             pytest-name-expr: "not pe_ecp"
             cmargs: >
               -D CMAKE_VERBOSE_MAKEFILE=OFF
@@ -187,7 +190,8 @@ jobs:
           --name p4build \
           --python ${{ matrix.cfg.python-version }} \
           --disable docs \
-          --offline-conda
+          --offline-conda \
+          ${{ matrix.cfg.cuda && format('--cuda {0}', matrix.cfg.cuda) || '' }}
         echo "::group::View Env Spec File for Conda (from advisor)"
         printf "\n<<<  env_p4build.yaml  >>>\n"
         cat env_p4build.yaml
@@ -227,6 +231,9 @@ jobs:
 
     - name: Setup Conda
       uses: conda-incubator/setup-miniconda@v4
+      env:
+        # no GPU driver on runners, so supply virtual package __cuda for CUDA lanes
+        CONDA_OVERRIDE_CUDA: ${{ matrix.cfg.cuda && format('{0}.0', matrix.cfg.cuda) || '' }}
       with:
         activate-environment: p4build
         environment-file: env_p4build.yaml
@@ -478,7 +485,7 @@ jobs:
         pygmentize -g env_p4build.yaml
         pygmentize -g cache_p4build@objdir.cmake
         conda/psi4-path-advisor.py -vv
-        cp env_p4build.yaml "devtools/conda-envs/${{ matrix.cfg.platform }}-buildrun-cpu.yaml"
+        cp env_p4build.yaml "devtools/conda-envs/${{ matrix.cfg.platform }}-buildrun-${{ matrix.cfg.cuda && 'cuda' || 'cpu' }}.yaml"
         git diff --color-words
 
     - name: Analyze Conda dependencies
