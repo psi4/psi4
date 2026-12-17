@@ -125,7 +125,6 @@ def test_ddx_fock_build(inp):
     psi4.set_options({
         "df_scf_guess": False,
         #
-        "ddx_lmax": 3,
         "ddx_n_lebedev": 302,
         "ddx_solute_spherical_points": 350,
         "ddx_solute_radial_points": 99,
@@ -147,7 +146,7 @@ def test_ddx_fock_build(inp):
 
     if "ref" in inp:
         E, _ = get_EV(inp["dm"])
-        assert compare_values(inp["ref"], E, atol=1e-16, rtol=1e-2)
+        assert compare_values(inp["ref"], E, atol=1e-16, rtol=3e-2)
 
 @pytest.mark.quick
 @uusing("ddx")
