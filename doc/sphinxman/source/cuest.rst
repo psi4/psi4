@@ -97,7 +97,7 @@ therefore treats |scf__dft_nuclear_scheme| as follows for a cuEST run:
 * If ``STRATMANN`` was requested explicitly, the run proceeds unremarkably.
 
 * If any other scheme was requested explicitly, the computation raises a
-  :py:exc:`ValidationError`. cuEST cannot deliver that scheme, and quietly
+  ``ValidationError``. cuEST cannot deliver that scheme, and quietly
   substituting a different quadrature for the one that was asked for would be
   worse than refusing.
 
