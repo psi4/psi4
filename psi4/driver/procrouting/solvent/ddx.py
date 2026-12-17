@@ -25,6 +25,8 @@
 #
 # @END LICENSE
 #
+import warnings
+
 import numpy as np
 import pyddx
 import pyddx.data
@@ -34,6 +36,9 @@ from psi4 import core
 
 from ...constants import constants
 from ...p4util.exceptions import ValidationError
+
+# Fraction of the total electrons lying outside their parent cavity sphere above which a warning is issued.
+OUTSIDE_DENSITY_FRACTION_THRESHOLD = 0.005
 
 
 def get_ddx_options(molecule):
@@ -213,21 +218,36 @@ class DdxInterface:
         centres = self.model.sphere_centres.T
         radii = self.model.sphere_radii
         self.scaled_ylms = []
+        # per block (2 x npoints): row 0 = 1 for points outside the cavity (union of spheres), row 1 = 1 for all points
+        self._outside_masks = []
+        self.n_electrons_outside = None
+        self.n_electrons_total = None
         for block in self.dftgrid.blocks():
             mtx = np.zeros((block.npoints(), self.model.n_basis))
             for (i, (x, y, z)) in enumerate(zip(block.x().np, block.y().np, block.z().np)):
                 # Notice mtx[i, :] is contiguous in (row-major) memory
                 self.model.scaled_ylm([x, y, z], block.parent_atom(), out=mtx[i, :])
-            # scaled_ylm uses the interior kernel (d/R)^l, which assumes all density lies inside
-            # the spheres (Stamm et al., JCP 144, 054101 (2016), Eq. 1) and grows without bound
-            # outside them. The full kernel is the Laplace expansion of 1/|r - s| for s on the
-            # sphere surface, d_<^l / d_>^(l+1) * R, which for d > R becomes the decaying exterior
-            # harmonic (R/d)^(l+1). For points outside their parent sphere, convert by
-            # multiplying by (R/d)^(2l+1): (d/R)^l * (R/d)^(2l+1) = (R/d)^(l+1).
+            # scaled_ylm uses the interior kernel (d/R)^l, which grows without bound for d > R. It
+            # is exact only if the density in each Becke cell j lies inside sphere j, which is
+            # stronger than the PCM assumption that the density lies inside the cavity (Stamm et
+            # al., JCP 144, 054101 (2016), text after Eq. 1). Outside the parent sphere, switch to
+            # the exterior kernel (R/d)^(l+1) from the Laplace expansion of 1/|r - s| with s on the
+            # sphere. This is a bounded continuation, not an exact treatment of escaped density.
+            # Convert by multiplying by (R/d)^(2l+1): (d/R)^l * (R/d)^(2l+1) = (R/d)^(l+1).
             a = block.parent_atom()
             xyz = np.column_stack([block.x().np, block.y().np, block.z().np])
             t = np.linalg.norm(xyz - centres[a], axis=1) / radii[a]
             out = t > 1.0
+            # Escaped charge (as in Gaussian) is the density outside the cavity, i.e. outside the
+            # UNION of all atomic spheres: min_j |r - c_j| / R_j > 1. This is only for reporting;
+            # the kernel above uses the parent-sphere test. model.sphere_radii are the effective
+            # cavity radii: DDX_RADII_SCALING is already applied when the radii are built, and
+            # DDX_SHIFT / DDX_ETA only place the smoothing region of the characteristic function
+            # relative to these radii, so they do not alter the sphere radii used here.
+            dist = np.linalg.norm(xyz[:, None, :] - centres[None, :, :], axis=2) / radii[None, :]
+            outside_union = dist.min(axis=1) > 1.0
+            self._outside_masks.append(
+                core.Matrix.from_array(np.vstack([outside_union, np.ones_like(outside_union)]).astype(float)))
             if out.any():
                 mtx[out, :] *= t[out, None] ** (-(2 * ls[None, :] + 1))
             self.scaled_ylms.append(core.Matrix.from_array(mtx.T))
@@ -236,6 +256,31 @@ class DdxInterface:
         solute_multipoles = self.sphere_charges.reshape(1, -1) / np.sqrt(4 * np.pi)
         self.nuclear = self.model.multipole_electrostatics(solute_multipoles)
         self.nuclear["psi"] = self.model.multipole_psi(solute_multipoles)
+
+    def report_outside_density(self, density_matrix):
+        """Print the escaped charge (electron density outside the cavity) and warn if significant.
+
+        Call once per SCF with the converged total density (Da + Db). The cavity is the union of
+        the atomic spheres, as for the escaped charge reported by Gaussian. Integrates the density
+        over the grid points outside every sphere; the integrator returns minus the electron count
+        (electrons carry negative charge).
+        """
+        D = core.Matrix.from_array(0.5 * (density_matrix.np + density_matrix.np.T))
+        res = self.numints.dd_density_integral(self._outside_masks, D).np
+        n_out = -float(np.sum(res[:, 0]))
+        n_tot = -float(np.sum(res[:, 1]))
+        self.n_electrons_outside = n_out
+        self.n_electrons_total = n_tot
+        frac = n_out / n_tot if n_tot != 0.0 else 0.0
+        core.print_out(f"\n    DDX escaped charge (electron density outside the cavity): {n_out:.6f} e "
+                       f"({100.0 * frac:.2f}% of {n_tot:.2f} electrons)\n")
+        if frac > OUTSIDE_DENSITY_FRACTION_THRESHOLD:
+            msg = (f"DDX escaped charge: {n_out:.4f} e ({100.0 * frac:.2f}%) of the electron density lies "
+                   "outside the DDX cavity (the union of the atomic spheres). Density outside the cavity "
+                   "is not described by the continuum model, so the solvation energy and any properties "
+                   "derived from it may be unreliable. A less diffuse basis set may reduce the escaped charge.")
+            core.print_out("\n    Warning! " + msg + "\n\n")
+            warnings.warn(msg, UserWarning, stacklevel=3)
 
     def get_solvation_contributions(self, density_matrix, state=None,
                                     elec_only=False, nonequilibrium=False):
