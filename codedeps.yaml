@@ -1680,13 +1680,13 @@ data:
     repository: null
     cmake:
       name: cuEST
-      constraint: "0.2.1"
+      constraint: "0.3.0"
       target: cuEST::cuEST
       components: null
     conda:
       channel: conda-forge
       name: libcuest-dev
-      constraint: ">=0.2.1"
+      constraint: ">=0.3.0"
       aux_build_names:
         - cuda-nvcc
         - libcublas-dev
