@@ -24,9 +24,9 @@
 #    conda: !!map                    # Section required if use/required=true.
 #      channel: !!str                  # Field required. Preferred channel on anaconda.org suitable for `-c`. Use the broadest if conda/name on multiple channels or subchannels.
 #      name: !!str or !!map            # Field required. The conda package name. Use minimal required package (e.g., libxc-c (C intf) rather than libxc (C & Fortran intf)). Occasionally may be dictionary with keys conda platforms.
-#      constraint: !!str or !!map      # Field required. Version or build number restrictions on package. Field should be `null` if most recent settings will do or needed to solve environment. Occasionally may be dictionary with keys conda platforms.
-#      aux_run_names: !!set            # Field optional. Use to list add'l packages needed to run dummy and Psi4 together that aren't deps of dummy (e.g., postgresql for qcfractal).
-#      aux_build_names: !!set          # Field optional. Use to list add'l packages needed to build Psi4 against dummy that aren't deps of dummy (e.g., mkl-devel for mkl).
+#      constraint: !!str or !!map      # Field required. Version or build number restrictions on package. Field should be `null` if most recent settings will do or needed to solve environment. Occasionally may be dictionary with keys conda platforms. May be dictionary with keys `cpu` and/or `cuda` (selected by `psi4-path-advisor.py env [--cuda]`) to signal which device builds are available: a null or absent value means no package for that device (e.g., CUDA-only cuEST has `cpu: null`); use "" for available but unconstrained.
+#      aux_run_names: !!set or !!map   # Field optional. Use to list add'l packages needed to run dummy and Psi4 together that aren't deps of dummy (e.g., postgresql for qcfractal). May be dictionary with keys conda platforms or with keys `cpu`/`cuda`.
+#      aux_build_names: !!set or !!map # Field optional. Use to list add'l packages needed to build Psi4 against dummy that aren't deps of dummy (e.g., mkl-devel for mkl). May be dictionary with keys conda platforms or with keys `cpu`/`cuda`.
 #      cmake: !!map                    # Field required. Use to specify CMake variables relevant to this package. Those starting with // aren't usually set. May involve substitutions.
 #      skip_win: !!bool                # Field optional. Use to list packages not adapted for Windows. Perhaps should be in 'use' block?
 #      skip_mac: !!bool                # Field optional. Use to list packages not adapted for MacOS.
@@ -1686,12 +1686,15 @@ data:
     conda:
       channel: conda-forge
       name: libcuest-dev
-      constraint: ">=0.3.0"
+      constraint:
+        cuda: ">=0.3.0"
+        cpu: null
       aux_build_names:
-        - cuda-nvcc
-        - libcublas-dev
-        - libcusolver-dev
-        - cuda-cudart-dev
+        cuda:
+          - cuda-nvcc
+          - libcublas-dev
+          - libcusolver-dev
+          - cuda-cudart-dev
       aux_build_names_note:
         "cuda-nvcc": "Lighter way to satisfy `find_package(CUDAToolkit)` than 'cuda-compiler' that also works."
       skip_win: true

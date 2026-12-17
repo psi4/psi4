@@ -478,7 +478,7 @@ jobs:
         pygmentize -g env_p4build.yaml
         pygmentize -g cache_p4build@objdir.cmake
         conda/psi4-path-advisor.py -vv
-        cp env_p4build.yaml "devtools/conda-envs/${{ matrix.cfg.platform }}-buildrun.yaml"
+        cp env_p4build.yaml "devtools/conda-envs/${{ matrix.cfg.platform }}-buildrun-cpu.yaml"
         git diff --color-words
 
     - name: Analyze Conda dependencies
