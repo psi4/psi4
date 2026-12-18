@@ -710,6 +710,10 @@ if args.subparser_name in ["conda", "env"]:
 
                 if args.lapack == "openblas" and conda_platform in ["linux-64", "linux-aarch64"]:
                     aux_bld.append("openblas=*=openmp*")
+
+                # for linux-aarch64 openblas is opt-out (linux-64 is opt-in)
+                if args.lapack == "netlib" and conda_platform in ["linux-aarch64"]:
+                    aux_bld.remove("openblas=*=openmp*")
             else:
                 lapack_constraint = conda["constraint"][conda_platform]
             primary += lapack_constraint
