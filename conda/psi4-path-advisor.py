@@ -917,6 +917,10 @@ elif args.subparser_name in ["cmake", "cache"]:
         if isinstance(aux_bld, dict):
             aux_bld = aux_bld.get(conda_platform, [])
 
+        # linux-aarch64 codedeps lists openblas=*=openmp* by default; irrelevant (& likely absent) for netlib, etc.
+        if primary == "libblas" and args.lapack != "openblas":
+            aux_bld = [p for p in aux_bld if not p.startswith("openblas=")]
+
         constraint_delimiter = "=|!|<|>"
         package_set = [primary, *aux_bld, *aux_run]
         plain_package_set = [re.split(constraint_delimiter, pkg)[0] for pkg in package_set]
