@@ -1,0 +1,78 @@
+name: p4dev
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+    # build
+  - cmake
+  - ninja
+    # non-qc buildtime required
+  - blas-devel                # req'd with libblas
+  - c-compiler<2
+  - cxx-compiler<2
+  #- dpcpp_linux-64            # opt'l with cxx-compiler
+  - libblas=*=*mkl
+  - llvm-openmp
+  - numpy
+  - pip                       # req'd with python; Package installer not strictly needed but needs to be tied to this python if used.
+  - pybind11
+  - python
+  - python-gil                # req'd with python; Safety of free-threading uncertain, so avoid for now.
+    # qc buildtime required
+  - gau2grid
+  #- libint<2.14               # opt'l with libint; Optionally, use libint=2.13.1 but add libboost-headers and eigen, too.
+  - libint
+  #- libint-cxx-devel=*=lite*  # opt'l with libint; Optionally for linux-64, use a low-AM libint to be supplemented with libcint. Needs `-DMAX_AM_ERI=4`
+  - libint-cxx-devel          # req'd with libint; Required to bring libboost-headers and eigen to compile against.
+  - libxc-c=7.1.2
+  - optking>=0.5.0
+  - qcelemental>=0.50.4
+  - qcengine>=0.52.0
+    # buildtime optional
+  - ambit
+  - armadillo                 # req'd with openorbitaloptimizer
+  - dkh
+  - exchcxx                   # req'd with gauxc
+  - fortran-compiler<2
+  - gauxc
+  - hdf5                      # req'd with pyeinsums; Use 1.14.3 or 1.14.6 (so far) as .4 and .5 not setting HDF5_VERSION.
+  - highfive                  # req'd with gauxc
+  #- ifx_linux-64              # opt'l with fortran-compiler
+  - integratorxx
+  - libcint>=6.1.2
+  - libecpint
+  - openorbitaloptimizer>=0.3.0
+  - opentrustregion
+  - pcmsolver
+  - pyeinsums>=1.1.3,!=1.1.4
+  - zlib                      # req'd with pcmsolver, pyeinsums
+    # runtime required
+  - msgpack-python            # req'd with qcelemental
+  - networkx                  # req'd with qcelemental
+  - pydantic>=2.11.0,<3       # req'd with qcelemental; For Py >=v3.14, require Pydantic v2.12.
+  - scipy
+  - setuptools                # req'd with qcelemental; Needed for qcelemental cmake detection.
+    # runtime optional
+  - adcc
+  - basis_set_exchange
+  - cppe
+  - dftd3-python>=1.3.0
+  - dftd4-python>=4.1.0
+  - gcp-correction
+  - geometric
+  - i-pi==3.1.0
+  - postgresql                # req'd with qcfractal; Easy way to use QCFractal, but you can instead supply your own database.
+  - pyddx
+  - pygdma
+  - pylibefp
+  - pymdi=*=*nompi*
+  - qcfractal>=0.70
+  - qcmanybody>=0.7.1
+  #- resp                      # installs package psi4 that interferes with built psi4; Later, `conda install resp -c conda-forge --no-deps`
+  - toml                      # req'd with dftd4-python; Needed for qcengine/dftd4-python interface.
+    # test
+  - h5py
+  - memory_profiler
+  - pandas
+  - pytest
+  - pytest-xdist              # req'd with pytest; Parallel runner not strictly needed but very handy.

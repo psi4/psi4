@@ -98,6 +98,45 @@ def compute_width(head, width):
 
 re_pkgline = re.compile("(?P<suppress>//)?(?P<chnl>.*::)?(?P<pkg>[A-Za-z0-9_-]+)(?P<constraint>[=!<> ].*)?")
 
+devices = ("cpu", "cuda")
+cuda_platforms = ("linux-64",)
+
+
+def cuda_type(arg: str):
+    """Parse --cuda value: true (CUDA pkgs, any version) or a CUDA version like 12, 13, 13.4 (CUDA pkgs pinned to it)."""
+    if arg.lower() == "true":
+        return True
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", arg):
+        return arg
+    raise argparse.ArgumentTypeError(f"expected 'true' or a CUDA version like 13 or 13.4, not '{arg}'")
+
+
+def is_device_keyed(field) -> bool:
+    """Whether a codedeps conda field is a dictionary keyed by device (cpu/cuda) rather than by platform."""
+    return isinstance(field, dict) and bool(field) and set(field).issubset(devices)
+
+
+def device_available(conda: Dict, device: str) -> bool:
+    """Whether a codedeps conda entry has a package for `device`.
+    Signaled by a device-keyed `constraint` dictionary, where an absent or null
+    value marks the device unavailable. Use "" for available w/o constraint.
+    Entries w/o a device-keyed constraint are available for all devices.
+
+    """
+    cons = conda["constraint"]
+    if is_device_keyed(cons):
+        return cons.get(device) is not None
+    return True
+
+
+def resolve_field(field, device: str, platform: str, default=None):
+    """Narrow a codedeps conda field first by device (if device-keyed) then by platform (if platform-keyed)."""
+    if is_device_keyed(field):
+        field = field.get(device, default)
+    if isinstance(field, dict):
+        field = field.get(platform, default)
+    return field
+
 conda_available = shutil.which("conda")
 mamba_available = shutil.which("mamba")
 pm_available = (conda_available or mamba_available)
@@ -526,6 +565,18 @@ parser_env.add_argument("--platform",
     help=f"""Conda platform/subdir for env file, if not the computed native
 (default: {conda_platform_native}).
 Apple Silicon users, check this value! Argument rarely used.""")
+parser_env.add_argument("--cuda",
+    nargs="?",
+    const=True,
+    default=None,
+    type=cuda_type,
+    metavar="VERSION",
+    help=f"""Write env file for CUDA (GPU) packages rather than CPU ones.
+Packages with only CUDA builds (e.g., cuEST) are included only with this arg;
+packages with separate CPU and CUDA builds are switched to the CUDA build.
+Bare `--cuda` (or `--cuda true`) leaves the CUDA version to the solver;
+`--cuda 13` or `--cuda 13.4` also pins package cuda-version to it.
+Only for platforms {', '.join(cuda_platforms)}.""")
 parser_env.add_argument("--offline-conda",
     action="store_true",
     help=f"""Use script without conda/mamba available.
@@ -602,6 +653,10 @@ if args.subparser_name in ["conda", "env"]:
     if not (pm_available or args.offline_conda):
         raise RuntimeError("usage: this script requires either the conda or mamba command to be in envvar PATH.")
 
+    device = "cuda" if args.cuda else "cpu"
+    if args.cuda and conda_platform not in cuda_platforms:
+        raise RuntimeError(f"--cuda only available for platforms {', '.join(cuda_platforms)}, not {conda_platform}.")
+
     if args.solver == "conda-else-mamba":
         if conda_available:
             solver = "conda"
@@ -645,13 +700,15 @@ if args.subparser_name in ["conda", "env"]:
         if conda_platform == "win-64" and conda.get("skip_win", False):
             continue
 
+        if conda_platform in ["osx-64", "osx-arm64"] and conda.get("skip_mac", False):
+            continue
+
+        if not device_available(conda, device):
+            continue
+
         # start collecting
-        aux_run = conda.get("aux_run_names", [])
-        aux_bld = conda.get("aux_build_names", [])
-        if isinstance(aux_run, dict):
-            aux_run = aux_run .get(conda_platform, [])
-        if isinstance(aux_bld, dict):
-            aux_bld = aux_bld.get(conda_platform, [])
+        aux_run = list(resolve_field(conda.get("aux_run_names", []), device, conda_platform, []))
+        aux_bld = list(resolve_field(conda.get("aux_build_names", []), device, conda_platform, []))
 
         if isinstance(conda["name"], dict):
             primary = conda["name"][conda_platform]
@@ -674,7 +731,7 @@ if args.subparser_name in ["conda", "env"]:
                 if args.lapack == "openblas" and conda_platform == "linux-64":
                     aux_bld.append("openblas=*=openmp*")
             else:
-                lapack_constraint = conda["constraint"][conda_platform]
+                lapack_constraint = resolve_field(conda["constraint"], device, conda_platform)
             primary += lapack_constraint
 
             lapack_packages.extend([primary, *aux_bld, *aux_run])
@@ -682,9 +739,12 @@ if args.subparser_name in ["conda", "env"]:
         if conda["channel"] != "conda-forge":
             primary = conda["channel"] + "::" + primary
 
-        if cons := conda["constraint"]:
-            if isinstance(cons, str):
-                primary += cons
+        cons = conda["constraint"]
+        if is_device_keyed(cons):
+            cons = cons.get(device)
+        if cons and isinstance(cons, str):
+            # platform-keyed constraints (libblas) handled above
+            primary += cons
 
         for pkg in aux_run:
             req = "opt'l" if pkg.startswith("//") else "req'd"
@@ -759,6 +819,11 @@ if args.subparser_name in ["conda", "env"]:
             else:
                 stuff["runtime required"].append(primary)
                 stuff["runtime required"].extend(aux_run)
+
+    if isinstance(args.cuda, str):
+        cuda_pin = f"cuda-version={args.cuda}"
+        stuff["build"].append(cuda_pin)
+        notes[cuda_pin] = {"req": None, "parents": set(), "note": "selects CUDA version for all CUDA packages"}
 
     stuff = {k: sorted(set(v)) for k, v in stuff.items()}
 
@@ -836,6 +901,9 @@ elif args.subparser_name in ["cmake", "cache"]:
     if not pm_available:
         raise RuntimeError("usage: this script requires either the conda or mamba command to be in envvar PATH.")
 
+    # c-f CUDA packages (cudart, cublas, nvcc, etc.) all depend on cuda-version, so it marks a CUDA env
+    device = "cuda" if "cuda-version" in conda_list_pkgver else "cpu"
+
     text = []
     pyotf_merge = {}
     pyotf = "Primarily OTF runtime detected."
@@ -868,12 +936,8 @@ elif args.subparser_name in ["cmake", "cache"]:
             primary = conda["name"][conda_platform]
         else:
             primary = conda["name"]
-        aux_run = conda.get("aux_run_names", [])
-        aux_bld = conda.get("aux_build_names", [])
-        if isinstance(aux_run, dict):
-            aux_run = aux_run .get(conda_platform, [])
-        if isinstance(aux_bld, dict):
-            aux_bld = aux_bld.get(conda_platform, [])
+        aux_run = list(resolve_field(conda.get("aux_run_names", []), device, conda_platform, []))
+        aux_bld = list(resolve_field(conda.get("aux_build_names", []), device, conda_platform, []))
 
         constraint_delimiter = "=|!|<|>"
         package_set = [primary, *aux_bld, *aux_run]
@@ -1005,7 +1069,8 @@ elif args.subparser_name in ["cmake", "cache"]:
     pretext = f"""# {cmakecache_lbl}
 # {'-' * len(cmakecache_lbl)}
 #
-# This file is autogenerated by psi4-path-advisor from conda env {conda_prefix_short}.
+# This file is autogenerated by psi4-path-advisor from conda env {conda_prefix_short}
+#   (detected as a {device.upper()} env).
 #   It sets some likely values to initialize the CMake cache for dependencies
 #   to build your Psi4 source.
 #
@@ -1112,6 +1177,8 @@ elif args.subparser_name in ["deploy"]:
     full_cmake_S = codedeps_yaml.parent
     full_conda_envs = f"{full_cmake_S}/devtools/conda-envs/"
     stable_pyver = "3.13"
+    cuda_ver = "13"  # CUDA version for deployed --cuda env files
+    cuda_virt = cuda_ver if "." in cuda_ver else f"{cuda_ver}.0"  # virtual __cuda for solving on machines w/o a GPU driver
     pyver = stable_pyver.replace(".", "")
     script = rf"""#!/usr/bin/env bash
 
@@ -1123,19 +1190,19 @@ PNAME=p4dev8  # some env that doesn't exist
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-64 --lapack mkl --disable addons docs
 CONDA_SUBDIR=linux-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
-mv env_p4dev.yaml {full_conda_envs}/linux-64-buildrun.yaml
+mv env_p4dev.yaml {full_conda_envs}/linux-64-buildrun-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-64 --lapack mkl --disable addons docs
-CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
-mv env_p4dev.yaml {full_conda_envs}/osx-64-buildrun.yaml
+CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
+mv env_p4dev.yaml {full_conda_envs}/osx-64-buildrun-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack accelerate --disable addons docs
-CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
-mv env_p4dev.yaml {full_conda_envs}/osx-arm64-buildrun.yaml
+CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
+mv env_p4dev.yaml {full_conda_envs}/osx-arm64-buildrun-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform win-64 --lapack mkl --disable addons docs
 CONDA_SUBDIR=win-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
-mv env_p4dev.yaml {full_conda_envs}/win-64-buildrun.yaml
+mv env_p4dev.yaml {full_conda_envs}/win-64-buildrun-cpu.yaml
 
 ###  Docs  ###
 
@@ -1150,26 +1217,33 @@ echo -e "dependencies:\n  - python={stable_pyver}" > temp_override.yaml
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-64 --lapack mkl --disable docs
 CONDA_SUBDIR=linux-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p linux-64
-mv conda-linux-64.lock.yml {full_conda_envs}/linux-64-buildrun-addons-py{pyver}.lock.yaml
-mv env_p4dev.yaml          {full_conda_envs}/linux-64-buildrun-addons.yaml
+mv conda-linux-64.lock.yml {full_conda_envs}/linux-64-buildrun-addons-cpu-py{pyver}.lock.yaml
+mv env_p4dev.yaml          {full_conda_envs}/linux-64-buildrun-addons-cpu.yaml
+
+{full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-64 --lapack mkl --disable docs --cuda {cuda_ver}
+CONDA_OVERRIDE_CUDA={cuda_virt} CONDA_SUBDIR=linux-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
+conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p linux-64 --with-cuda {cuda_virt}
+CUDATAG=$(sed -n 's/^  - cuda-version=\([0-9]*\)\.\([0-9]*\)=.*/cuda\1\2/p' conda-linux-64.lock.yml)  # e.g., cuda135
+mv conda-linux-64.lock.yml {full_conda_envs}/linux-64-buildrun-addons-${{CUDATAG:?cuda-version not found in lock}}-py{pyver}.lock.yaml
+mv env_p4dev.yaml          {full_conda_envs}/linux-64-buildrun-addons-cuda.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-64 --lapack mkl --disable docs
 CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-64
-mv conda-osx-64.lock.yml {full_conda_envs}/osx-64-buildrun-addons-py{pyver}.lock.yaml
-mv env_p4dev.yaml        {full_conda_envs}/osx-64-buildrun-addons.yaml
+mv conda-osx-64.lock.yml {full_conda_envs}/osx-64-buildrun-addons-cpu-py{pyver}.lock.yaml
+mv env_p4dev.yaml        {full_conda_envs}/osx-64-buildrun-addons-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack accelerate --disable docs
 CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p osx-arm64
-mv conda-osx-arm64.lock.yml {full_conda_envs}/osx-arm64-buildrun-addons-py{pyver}.lock.yaml
-mv env_p4dev.yaml           {full_conda_envs}/osx-arm64-buildrun-addons.yaml
+mv conda-osx-arm64.lock.yml {full_conda_envs}/osx-arm64-buildrun-addons-cpu-py{pyver}.lock.yaml
+mv env_p4dev.yaml           {full_conda_envs}/osx-arm64-buildrun-addons-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform win-64 --lapack mkl --disable docs
 CONDA_SUBDIR=win-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p win-64
-mv conda-win-64.lock.yml {full_conda_envs}/win-64-buildrun-addons-py{pyver}.lock.yaml
-mv env_p4dev.yaml        {full_conda_envs}/win-64-buildrun-addons.yaml
+mv conda-win-64.lock.yml {full_conda_envs}/win-64-buildrun-addons-cpu-py{pyver}.lock.yaml
+mv env_p4dev.yaml        {full_conda_envs}/win-64-buildrun-addons-cpu.yaml
 
 rm temp_override.yaml
 """
