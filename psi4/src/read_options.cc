@@ -1991,8 +1991,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("DFT_GRID_ORIENTATION", true);
         /*- Include quadrature grid response (weight derivatives and grid-point
         motion) in analytic XC nuclear derivatives? Requires
-        DFT_BLOCK_SCHEME = ATOMIC and DFT_GRID_ORIENTATION = false for exact
-        consistency with finite differences. -*/
+        DFT_BLOCK_SCHEME = ATOMIC and DFT_GRID_ORIENTATION = false; any other
+        setting raises an error. -*/
         options.add_bool("DFT_GRID_RESPONSE", false);
         /*- Parameters defining the dispersion correction. See Table
         :ref:`-D Functionals <table:dft_disp>` for default values and Table

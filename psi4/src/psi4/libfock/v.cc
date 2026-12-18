@@ -110,6 +110,21 @@ void VBase::common_init() {
     }
     vv10_rho_cutoff_ = options_.get_double("DFT_VV10_RHO_CUTOFF");
     grid_response_ = options_.get_bool("DFT_GRID_RESPONSE");
+    // Grid response differentiates quadrature points that ride their parent atom rigidly. That needs
+    // atom-centered blocks (each block knows its parent atom) and a grid that is not rotated into the
+    // standard orientation, whose rotation would also respond to the nuclear coordinates. Check both here,
+    // once, rather than inside the threaded block loops, where an exception cannot reach Python.
+    if (grid_response_) {
+        if (options_.get_str("DFT_BLOCK_SCHEME") != "ATOMIC") {
+            throw PSIEXCEPTION("DFT_GRID_RESPONSE requires DFT_BLOCK_SCHEME ATOMIC (got " +
+                               options_.get_str("DFT_BLOCK_SCHEME") + ").");
+        }
+        if (options_.get_bool("DFT_GRID_ORIENTATION")) {
+            throw PSIEXCEPTION(
+                "DFT_GRID_RESPONSE requires DFT_GRID_ORIENTATION false: the grid must translate rigidly with its "
+                "atoms for the grid-response derivative to be exact.");
+        }
+    }
     grac_initialized_ = false;
     cache_map_deriv_ = -1;
     num_threads_ = 1;

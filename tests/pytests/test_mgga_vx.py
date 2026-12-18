@@ -272,3 +272,89 @@ def test_hessian_grid_response(func, ref, geom):
     psi4.set_options(_gr_opts(ref, True))
     H_findif = np.array(psi4.hessian(func, dertype=1, molecule=mol))
     assert np.max(np.abs(H_analytic - H_findif)) < 1e-6
+
+
+# Distorted water and NH2 placed off every symmetry plane, so that every
+# Cartesian component of the weight Jacobian is nonzero.
+_WATER_C1 = """
+    O   0.031  -0.042   0.117
+    H   0.212   0.781  -0.402
+    H  -0.153  -0.699  -0.571
+    symmetry c1
+    noreorient
+    no_com"""
+
+_NH2_C1 = """
+    0 2
+    N   0.027   0.035   0.142
+    H   0.240   0.812  -0.461
+    H  -0.183  -0.744  -0.562
+    symmetry c1
+    noreorient
+    no_com"""
+
+
+def _cartesian_fd_gradient(func, geom, opts, h=0.005):
+    """5-point finite-difference gradient over every Cartesian coordinate.
+
+    The driver's findif (dertype=0) projects out rotations. With
+    DFT_GRID_ORIENTATION false the atomic grids do not rotate with the
+    molecule, so the energy is not rotationally invariant and its exact
+    gradient carries a torque, which only a full Cartesian difference keeps."""
+    mol = psi4.geometry(geom)
+    x0 = mol.geometry().to_array()
+    grad = np.zeros_like(x0)
+    for a in range(x0.shape[0]):
+        for d in range(3):
+            energies = []
+            for k in (-2, -1, 1, 2):
+                x = x0.copy()
+                x[a, d] += k * h
+                psi4.core.clean()
+                psi4.set_options(opts)
+                m = psi4.geometry(geom)
+                m.set_geometry(psi4.core.Matrix.from_array(x))
+                m.update_geometry()
+                energies.append(psi4.energy(func, molecule=m))
+            grad[a, d] = (energies[0] - 8 * energies[1] + 8 * energies[2] - energies[3]) / (12 * h)
+    return grad
+
+
+@pytest.mark.parametrize("scheme", ["NAIVE", "BECKE", "TREUTLER", "STRATMANN", "SBECKE"])
+@pytest.mark.parametrize("ref,geom", [("rks", _WATER_C1), ("uks", _NH2_C1)])
+def test_gradient_grid_response_nuclear_schemes(scheme, ref, geom):
+    """Every nuclear partitioning scheme has its own branch in the analytic
+    weight Jacobian (computeNuclearWeightGradient). Check each one on a
+    geometry without symmetry, in two ways: the total gradient carries no net
+    force once the quadrature response is included (translational invariance,
+    which the fixed-grid gradient breaks), and it matches a 5-point Cartesian
+    finite-difference gradient, including the torque that the grid's fixed
+    orientation gives the energy."""
+    opts = {**_gr_opts(ref, True), "dft_nuclear_scheme": scheme,
+            "e_convergence": 1e-11, "d_convergence": 1e-10}
+
+    psi4.core.clean()
+    psi4.set_options(opts)
+    mol = psi4.geometry(geom)
+    g_analytic = np.array(psi4.gradient("PBE", dertype=1, molecule=mol))
+    assert np.max(np.abs(g_analytic.sum(axis=0))) < 1e-9     # no net force
+
+    psi4.core.clean()
+    psi4.set_options({**opts, "dft_grid_response": False})
+    g_fixed = np.array(psi4.gradient("PBE", dertype=1, molecule=mol))
+    assert np.max(np.abs(g_fixed.sum(axis=0))) > 1e-7        # the fixed-grid gradient has one
+
+    g_fd = _cartesian_fd_gradient("PBE", geom, opts)
+    assert np.max(np.abs(g_analytic - g_fd)) < 1e-8
+
+
+@pytest.mark.parametrize("bad", [{"dft_block_scheme": "octree"}, {"dft_grid_orientation": True}])
+def test_grid_response_requires_atomic_unoriented_grid(bad):
+    """DFT_GRID_RESPONSE with a blocking scheme other than ATOMIC, or with the
+    grid rotated into the standard orientation, is rejected up front with an
+    error that reaches Python."""
+    psi4.core.clean()
+    psi4.set_options({**_gr_opts("rks", True), **bad})
+    mol = psi4.geometry(_WATER)
+    with pytest.raises(Exception, match="DFT_GRID_RESPONSE requires"):
+        psi4.gradient("PBE", dertype=1, molecule=mol)

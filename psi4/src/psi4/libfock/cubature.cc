@@ -3163,8 +3163,9 @@ double NuclearWeightMgr::computeNuclearWeightGradient(MassPoint mp, int A, doubl
     if (Z <= 0.0) return 0.0;
     double P = prod[A] / Z;
 
-    // dmu_ij/dR_i = (-u_i + mu e_ij) / R_ij, dmu_ij/dR_j = (u_j - mu e_ij) / R_ij
-    // with e_ij the unit vector from j to i. For SBECKE beyond the 5 bohr
+    // mu_ij = (r_i - r_j) / R_ij with r_i = |r - R_i| and R_ij = |R_i - R_j|, so
+    // dmu_ij/dR_i = (-u_i - mu e_ij) / R_ij, dmu_ij/dR_j = (u_j + mu e_ij) / R_ij
+    // with u_i the unit vector from R_i to the point and e_ij the unit vector from j to i. For SBECKE beyond the 5 bohr
     // cutoff the effective 1/R is constant, so the e_ij term drops.
     auto add_dmu = [&](int i, int j, double coef, double* g) {
         if (clipped[i * natom + j]) return;
@@ -3181,7 +3182,6 @@ double NuclearWeightMgr::computeNuclearWeightGradient(MassPoint mp, int A, doubl
         double ez = (molecule_->z(i) - molecule_->z(j)) * invr;
         double fac = coef * inveff;
         double mfac = r_dep ? fac * mu : 0.0;
-        // d mu/dR_i = (-u_i - mu e_ij)/R_ij, d mu/dR_j = (u_j + mu e_ij)/R_ij
         g[3 * i + 0] += fac * (-u[i][0]) - mfac * ex;
         g[3 * i + 1] += fac * (-u[i][1]) - mfac * ey;
         g[3 * i + 2] += fac * (-u[i][2]) - mfac * ez;
