@@ -667,22 +667,17 @@ void LibXCFunctional::compute_functional(const std::map<std::string, SharedVecto
         // Compute second derivative
         if (deriv >= 2) {
             if (meta_) {
-                std::vector<double> flapl2(npoints);
                 std::vector<double> fv2_rho2(npoints);
                 std::vector<double> fv2_rho_gamma(npoints);
-                std::vector<double> fv2_rho_lapl(npoints);
                 std::vector<double> fv2_rho_tau(npoints);
                 std::vector<double> fv2_gamma2(npoints);
-                std::vector<double> fv2_gamma_lapl(npoints);
                 std::vector<double> fv2_gamma_tau(npoints);
-                std::vector<double> fv2_lapl2(npoints);
-                std::vector<double> fv2_lapl_tau(npoints);
                 std::vector<double> fv2_tau2(npoints);
 
-                xc_mgga_fxc(xc_functional_.get(), npoints, rho_ap, gamma_aap, flapl2.data(), tau_ap, fv2_rho2.data(),
-                            fv2_rho_gamma.data(), fv2_rho_lapl.data(), fv2_rho_tau.data(), fv2_gamma2.data(),
-                            fv2_gamma_lapl.data(), fv2_gamma_tau.data(), fv2_lapl2.data(), fv2_lapl_tau.data(),
-                            fv2_tau2.data());
+                // No Laplacian input or outputs: functionals that need the Laplacian are rejected at construction
+                xc_mgga_fxc(xc_functional_.get(), npoints, rho_ap, gamma_aap, nullptr, tau_ap, fv2_rho2.data(),
+                            fv2_rho_gamma.data(), nullptr, fv2_rho_tau.data(), fv2_gamma2.data(), nullptr,
+                            fv2_gamma_tau.data(), nullptr, nullptr, fv2_tau2.data());
 
                 C_DAXPY(npoints, alpha_, fv2_rho2.data(), 1, v_rho_a_rho_a, 1);
                 C_DAXPY(npoints, alpha_, fv2_gamma2.data(), 1, v_gamma_aa_gamma_aa, 1);
@@ -872,19 +867,15 @@ void LibXCFunctional::compute_functional(const std::map<std::string, SharedVecto
             if (meta_) {
                 std::vector<double> fv2_rho2(npoints * 3);
                 std::vector<double> fv2_rhogamma(npoints * 6);
-                std::vector<double> fv2_rholapl(npoints * 4);
                 std::vector<double> fv2_rhotau(npoints * 4);
                 std::vector<double> fv2_gamma2(npoints * 6);
-                std::vector<double> fv2_gammalapl(npoints * 6);
                 std::vector<double> fv2_gammatau(npoints * 6);
-                std::vector<double> fv2_lapl2(npoints * 3);
-                std::vector<double> fv2_lapltau(npoints * 4);
                 std::vector<double> fv2_tau2(npoints * 3);
 
-                xc_mgga_fxc(xc_functional_.get(), npoints, frho.data(), fgamma.data(), flapl.data(), ftau.data(),
-                            fv2_rho2.data(), fv2_rhogamma.data(), fv2_rholapl.data(), fv2_rhotau.data(),
-                            fv2_gamma2.data(), fv2_gammalapl.data(), fv2_gammatau.data(), fv2_lapl2.data(),
-                            fv2_lapltau.data(), fv2_tau2.data());
+                // No Laplacian input or outputs: functionals that need the Laplacian are rejected at construction
+                xc_mgga_fxc(xc_functional_.get(), npoints, frho.data(), fgamma.data(), nullptr, ftau.data(),
+                            fv2_rho2.data(), fv2_rhogamma.data(), nullptr, fv2_rhotau.data(), fv2_gamma2.data(),
+                            nullptr, fv2_gammatau.data(), nullptr, nullptr, fv2_tau2.data());
 
                 for (size_t i = 0; i < npoints; i++) {
                     // v2rho2(3)       = (u_u, u_d, d_d)
