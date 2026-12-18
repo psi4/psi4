@@ -1,6 +1,28 @@
 *******************************************************************************
 *******************************************************************************
 
+Tuesday, December 15, 2026 -- Wren (Codex, gpt-6)
+
+https://github.com/psi4/psi4/pull/3732
+
+[56] Added aug-cc-pVXZ-F12 orbital basis sets for H, B-Ne, and Al-Ar.
+
+     aug-cc-pvdz-f12.gbs
+     aug-cc-pvtz-f12.gbs
+     aug-cc-pvqz-f12.gbs
+     aug-cc-pv5z-f12.gbs
+
+     Generated from https://github.com/MolSSI-BSE/basis_set_exchange/pull/389
+     following the supplementary Molpro files of Sylvetsky et al.,
+     J. Chem. Phys. 147, 134106 (2017), DOI 10.1063/1.4998332.
+
+     The supplementary files add no diffuse s function to hydrogen.
+     This gives 12, 26, 49, and 104 spherical functions for H, one
+     fewer at each cardinality than reported in Tables I and II.
+
+*******************************************************************************
+*******************************************************************************
+
 Thursday, May 15, 2025 -- jaclark5
 
 https://github.com/psi4/psi4/pull/3285
