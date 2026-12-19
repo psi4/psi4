@@ -33,6 +33,8 @@
 
 #include <eigen3/Eigen/Core>
 
+#include <optional>
+
 namespace psi {
 namespace linalg {
 
@@ -44,8 +46,9 @@ PSI_API std::vector<Eigen::Map<Eigen::MatrixXd>> eigen_maps(Matrix& matrix);
 
 Matrix matrix_from_eigen(const Eigen::MatrixXd& eigen_mat, const std::string& name = "");
 
-// Generates the PermutationMatrix that transforms AOs from Gaussian to standard basis.
-Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> generate_permutation_to_cca(const BasisSet& basis);
+/// Generates the PermutationMatrix that transforms AOs from Gaussian to CCA/standard order.
+/// Returns std::nullopt when no reordering is required (standard ordering or Cartesian basis).
+std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate_permutation_to_cca(const BasisSet& basis);
 
 }  // namespace linalg
 }  // namespace psi

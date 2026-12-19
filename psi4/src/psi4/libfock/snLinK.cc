@@ -108,14 +108,6 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
 
     pruning_scheme_ = options_.get_str("SNLINK_PRUNING_SCHEME");
     radial_scheme_ = options_.get_str("SNLINK_RADIAL_SCHEME");
- 
-#if psi4_SHGSHELL_ORDERING == LIBINT_SHGSHELL_ORDERING_STANDARD
-    is_cca_ = true;
-#elif psi4_SHGSHELL_ORDERING == LIBINT_SHGSHELL_ORDERING_GAUSSIAN
-    is_cca_ = false;
-#else
-    #error "unknown value of macro psi4_SHGSHELL_ORDERING"
-#endif
 
     format_ = Eigen::IOFormat(4, 0, ", ", "\n", "[", "]");
     
@@ -183,11 +175,7 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
     }
 
     // create ERI ordering permutation matrix to handle integral ordering
-    if (!is_cca_ && primary_->has_puream()) {
-        permutation_matrix_ = std::make_optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> >(linalg::generate_permutation_to_cca(*primary_));
-    } else {
-        permutation_matrix_ = std::nullopt;
-    }
+    permutation_matrix_ = linalg::generate_permutation_to_cca(*primary_);
 
     // create matrix for spherical-to-cartesian matrix transformations
     if (force_cartesian && primary_->has_puream()) {

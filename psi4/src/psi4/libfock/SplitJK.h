@@ -343,8 +343,6 @@ class PSI_API snLinK : public SplitJK {
     SharedMatrix cartao_to_ao_matrix_;
 
     // => Gaussian-CCA Transformation stuff <= //
-    bool is_cca_;
-
     std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> > permutation_matrix_;
 
     // => Semi-Numerical Stuff <= //
