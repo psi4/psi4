@@ -2252,13 +2252,7 @@ bool RadialGridMgr::isOutermostFirst(int n, const double r[]) {
 static class MagicInitializer2 {
    public:
     MagicInitializer2() { StandardGridMgr::Initialize(); }
-    ~MagicInitializer2() { StandardGridMgr::ReleaseMemory(); }
 } s_magic2;
-
-const MassPoint *StandardGridMgr::SG0_grids_[18];
-int StandardGridMgr::SG0_sizes_[18];
-const MassPoint *StandardGridMgr::SG1_grids_[19];
-int StandardGridMgr::SG1_sizes_[19];
 
 int StandardGridMgr::WhichGrid(const char *name) {
     if (strcmp(name, "") == 0) return -1;
@@ -2268,31 +2262,15 @@ int StandardGridMgr::WhichGrid(const char *name) {
     throw PSIEXCEPTION("Unrecognized named grid!");
 }
 
-int StandardGridMgr::GetSG0size(int Z) {
-    if ((size_t)Z >= sizeof(SG0_sizes_) / sizeof(SG0_sizes_[0]) || SG0_sizes_[Z] == 0) {
-        outfile->Printf("There is no SG-0 grid defined for atomic number %d!\n", Z);
-        throw PSIEXCEPTION("There is no SG-0 grid defined for the requested atomic number!");
-    }
-    return SG0_sizes_[Z];
-}
-
-int StandardGridMgr::GetSG1size(int Z) {
-    if ((size_t)Z >= sizeof(SG1_sizes_) / sizeof(SG1_sizes_[0]) || SG1_sizes_[Z] == 0) {
-        outfile->Printf("There is no SG-1 grid defined for atomic number %d!\n", Z);
-        throw PSIEXCEPTION("There is no SG-1 grid defined for the requested atomic number!");
-    }
-    return SG1_sizes_[Z];
-}
-
-const MassPoint *StandardGridMgr::GetSG0grid(int Z) {
-    if ((size_t)Z >= sizeof(SG0_grids_) / sizeof(SG0_grids_[0]) || SG0_grids_[Z] == 0) {
+const std::vector<MassPoint>& StandardGridMgr::GetSG0grid(int Z) {
+    if (Z >= std::size(SG0_grids_) || SG0_grids_[Z].empty()) {
         outfile->Printf("There is no SG-0 grid defined for atomic number %d!\n", Z);
         throw PSIEXCEPTION("There is no SG-0 grid defined for the requested atomic number!");
     }
     return SG0_grids_[Z];
 }
-const MassPoint *StandardGridMgr::GetSG1grid(int Z) {
-    if ((size_t)Z >= sizeof(SG1_grids_) / sizeof(SG1_grids_[0]) || SG1_grids_[Z] == 0) {
+const std::vector<MassPoint>& StandardGridMgr::GetSG1grid(int Z) {
+    if (Z >= std::size(SG1_grids_) || SG1_grids_[Z].empty()) {
         outfile->Printf("There is no SG-1 grid defined for atomic number %d!\n", Z);
         throw PSIEXCEPTION("There is no SG-1 grid defined for the requested atomic number!");
     }
@@ -2300,7 +2278,7 @@ const MassPoint *StandardGridMgr::GetSG1grid(int Z) {
 }
 
 void StandardGridMgr::makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme,
-                                                    MassPoint *grid_out) {
+                                                    std::vector<MassPoint>& grid_out) {
     std::vector<double> r(spec.nrad), wr(spec.nrad);
     RadialGridMgr::makeRadialGrid(spec.nrad, radscheme, r.data(), wr.data(), spec.rparam);
 
@@ -2340,30 +2318,16 @@ void StandardGridMgr::Initialize() {
     Initialize_SG0();
     Initialize_SG1();
 }
-void StandardGridMgr::ReleaseMemory() {
-    for (size_t i = 0; i < sizeof(SG0_grids_) / sizeof(SG0_grids_[0]); i++)
-        if (SG0_grids_[i]) {
-            free((void *)SG0_grids_[i]);
-            SG0_grids_[i] = nullptr;
-        }
-    for (size_t i = 0; i < sizeof(SG1_grids_) / sizeof(SG1_grids_[0]); i++)
-        if (SG1_grids_[i]) {
-            free((void *)SG1_grids_[i]);
-            SG1_grids_[i] = nullptr;
-        }
-}
 
 void StandardGridMgr::Initialize_SG0() {
 
     for (int Z = 0; Z < 18; Z++) {
         if (SG0specs[Z].rparam == 0) {
-            SG0_grids_[Z] = nullptr;
-            SG0_sizes_[Z] = 0;
+            SG0_grids_[Z] = {};
         } else {
-            MassPoint *grid = (MassPoint *)malloc(SG0specs[Z].npts * sizeof(MassPoint));
+            std::vector<MassPoint> grid(SG0specs[Z].npts);
             makeCubatureGridFromPruneSpec(SG0specs[Z], "MULTIEXP", grid);
             SG0_grids_[Z] = grid;
-            SG0_sizes_[Z] = SG0specs[Z].npts;
         }
     }
 }
@@ -2385,10 +2349,9 @@ void StandardGridMgr::Initialize_SG1() {
         PruneSpec spec = SG1specs[whichRow - 1];
         spec.rparam = SG1radii[Z];
         // Make the grid
-        MassPoint *grid = (MassPoint *)malloc(spec.npts * sizeof(MassPoint));
+        std::vector<MassPoint> grid(spec.npts);
         makeCubatureGridFromPruneSpec(spec, "EM", grid);
         SG1_grids_[Z] = grid;
-        SG1_sizes_[Z] = spec.npts;
     }
 }
 
@@ -3121,7 +3084,10 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
 
         if (opt.namedGrid != -1) {  // Using a named grid
             assert(opt.namedGrid == 0 || opt.namedGrid == 1);
-            int npts = (opt.namedGrid == 0) ? StandardGridMgr::GetSG0size(Z) : StandardGridMgr::GetSG1size(Z);
+            const auto& grid = (opt.namedGrid == 0) ? StandardGridMgr::GetSG0grid(Z) : StandardGridMgr::GetSG1grid(Z);
+            if (Z >= grid.size()) {
+                throw PSIEXCEPTION("Standard grid doesn't support atomic number " + std::to_string(Z));
+            }
         }
     }
 
@@ -3178,12 +3144,11 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
             }
         } else {
             assert(opt.namedGrid == 0 || opt.namedGrid == 1);
-            int npts = (opt.namedGrid == 0) ? StandardGridMgr::GetSG0size(Z) : StandardGridMgr::GetSG1size(Z);
-            const MassPoint *sg =
+            const auto& sg =
                 (opt.namedGrid == 0) ? StandardGridMgr::GetSG0grid(Z) : StandardGridMgr::GetSG1grid(Z);
 
-            for (int i = 0; i < npts; i++) {
-                MassPoint mp = std_orientation.MoveIntoPosition(sg[i], A);
+            for (const auto& point: sg) {
+                MassPoint mp = std_orientation.MoveIntoPosition(point, A);
                 double partition = nuc.computeNuclearWeight(mp, A, stratmannCutoff);
                 assert(!std::isnan(partition));
                 if (partition >= partitioncut) {

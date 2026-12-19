@@ -38,8 +38,9 @@
 #include "psi4/libmints/typedefs.h"
 #include "psi4/libpsi4util/exception.h"
 
+#include <array>
 #include <map>
-#include <numbers>
+//#include <numbers> // stdlib invln2. 
 #include <vector>
 
 namespace psi {
@@ -496,6 +497,8 @@ class BasisExtents {
 // StandardGridMgr is used to build the SG-0 and SG-1 grids.
 class StandardGridMgr {
    public:
+    StandardGridMgr() = delete;
+
     struct PruneGroup {
         short npts;
         short nreps;
@@ -592,25 +595,19 @@ class StandardGridMgr {
     static constexpr PruneSpec SG1specs[] = {
         {row1spec, 50, 3752, 0}, {row2spec, 50, 3816, 0}, {row3spec, 50, 3760, 0}, {row4spec, 50, 7828, 0}};
 
+    static void Initialize();
+    static int WhichGrid(const char *name);
+    static const std::vector<MassPoint>& GetSG0grid(int Z);
+    static const std::vector<MassPoint>& GetSG1grid(int Z);
+
    private:
-    static const MassPoint *SG0_grids_[18];
-    static int SG0_sizes_[18];
+    static inline std::array<std::vector<MassPoint>, 18> SG0_grids_;
 
-    static const MassPoint *SG1_grids_[19];
-    static int SG1_sizes_[19];
+    static inline std::array<std::vector<MassPoint>, 19> SG1_grids_;
 
-    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, MassPoint *grid_out);
+    static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, std::vector<MassPoint>& grid_out);
     static void Initialize_SG0();
     static void Initialize_SG1();
-
-   public:
-    static void Initialize();
-    static void ReleaseMemory();
-    static int WhichGrid(const char *name);
-    static int GetSG0size(int Z);
-    static int GetSG1size(int Z);
-    static const MassPoint *GetSG0grid(int Z);
-    static const MassPoint *GetSG1grid(int Z);
 };
 
 class OrientationMgr {
@@ -714,16 +711,16 @@ class OrientationMgr {
     static constexpr double NUM_ZERO = 1e-10;
 
 // Floating-point comparisons
-    static inline bool fequ(double a, double b) { return std::fabs(a - b) < NUM_ZERO; }
-    static inline bool fless(double a, double b) {
-        return a < b + NUM_ZERO;
+    static inline bool fequ(double a, double b, double epsilon = NUM_ZERO) { return std::fabs(a - b) < epsilon; }
+    static inline bool fless(double a, double b, double epsilon = NUM_ZERO) {
+        return a < b + epsilon;
     }  // We are assured that fequ(a, b) implies !fless(a, b)
-    static inline bool fequ2(double a, double b) { return std::fabs(a - b) < NUM_ZERO * NUM_ZERO; }
-    static inline bool fvIsZero(LVector v) { return fequ(v.x, 0) && fequ(v.y, 0) && fequ(v.z, 0); }
-    static inline bool fvequ(LVector v, LVector w) {
-        return std::fabs(v.x - w.x) < NUM_ZERO && std::fabs(v.y - w.y) < NUM_ZERO && std::fabs(v.z - w.z) < NUM_ZERO;
+    static inline bool fequ2(double a, double b, double epsilon = NUM_ZERO) { return std::fabs(a - b) < epsilon * epsilon; }
+    static inline bool fvIsZero(LVector v, double epsilon = NUM_ZERO) { return fequ(v.x, 0, epsilon) && fequ(v.y, 0, epsilon) && fequ(v.z, 0, epsilon); }
+    static inline bool fvequ(LVector v, LVector w, double epsilon = NUM_ZERO) {
+        return std::fabs(v.x - w.x) < epsilon && std::fabs(v.y - w.y) < epsilon && std::fabs(v.z - w.z) < epsilon;
     }
-    static inline bool fperp(LVector v, LVector w) { return fequ(vdot(v, w), 0); }
+    static inline bool fperp(LVector v, LVector w, double epsilon = NUM_ZERO) { return fequ(vdot(v, w), 0, epsilon); }
 
     static inline LVector rotate_xy(LVector v, double theta) {
         double s = sin(theta), c = cos(theta);
@@ -822,6 +819,8 @@ class RadialPruneMgr {
 
 class RadialGridMgr {
    private:
+    static constexpr double kLog2e = 1.44269504088896340736; // std::numbers::log2e
+
     // See P. Gill and S. Chien,  J. Comput. Chem. 24 (2003) 732-740
     static double multiexp_r(double x) { return -log(x); }
     static double multiexp_dr(double x) {
@@ -870,11 +869,11 @@ class RadialGridMgr {
 // See O. Treutler and R. Ahlrichs, J. Chem. Phys. 102 (1995) 346
     static double ahlrichs_r(double x) {
         double alpha = 0.6;
-        return -std::numbers::log2e * pow(1 + x, alpha) * log((1 - x) / 2);
+        return -kLog2e * pow(1 + x, alpha) * log((1 - x) / 2);
     }
     static double ahlrichs_dr(double x) {
         double alpha = 0.6;
-        return std::numbers::log2e * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
+        return kLog2e * pow(1 + x, alpha) * (-alpha * log((1 - x) / 2) / (1 + x) + 1 / (1 - x));
     }
 
     static void getTrapezoidalRoots(int n, double r[], double w[]);
