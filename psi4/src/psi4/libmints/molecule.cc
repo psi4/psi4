@@ -2821,8 +2821,9 @@ int Molecule::rotational_symmetry_number() const {
 #ifdef USING_gauxc
 GauXC::Molecule Molecule::to_gauxc_molecule() const {
     GauXC::Molecule gauxc_molecule;
+    gauxc_molecule.reserve(natom());
 
-    for (size_t iatom = 0; iatom != natom(); ++iatom) {
+    for (auto iatom = 0; iatom != natom(); iatom++) {
         auto atomic_number = true_atomic_number(iatom);
         auto x_coord = x(iatom);
         auto y_coord = y(iatom);
