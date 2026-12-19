@@ -61,3 +61,23 @@ def test_potential_drops_eri_screened_pairs():
     basis, mints = _setup("NONE")
     V = mints.ao_potential().np
     assert max(np.abs(_block(basis, V, P, Q)).max() for P, Q in dropped) > 1.0e-10
+
+
+def test_external_and_mixed_basis_potentials_keep_all_pairs():
+    """Only the molecule's own nuclear attraction is screened.
+
+    Nothing in the ERIs cancels the attraction to external charges, and the explicit
+    two-basis overload (used by F12) is left unscreened for every basis combination.
+    """
+    basis, mints = _setup("SCHWARZ")
+    dropped = _dropped_pairs(basis, mints)
+    assert dropped, "test geometry no longer has any screened shell pairs"
+
+    V_mixed = mints.ao_potential(basis, basis).np
+    assert max(np.abs(_block(basis, V_mixed, P, Q)).max() for P, Q in dropped) > 1.0e-10
+
+    ext = psi4.core.ExternalPotential()
+    ext.addCharge(1.0, 0.0, 0.0, 3.0)
+    V_ext = ext.computePotentialMatrix(basis).np
+    assert max(np.abs(_block(basis, V_ext, P, Q)).max() for P, Q in dropped) > 1.0e-10
+

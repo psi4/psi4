@@ -140,12 +140,14 @@ const std::vector<std::pair<int, int>>& IntegralFactory::eri_shell_pairs(bool& s
 }
 
 std::unique_ptr<OneBodyAOInt> IntegralFactory::ao_potential(int deriv) {
+    return std::make_unique<PotentialInt>(spherical_transforms_, bs1_, bs2_, deriv);
+}
+
+std::unique_ptr<OneBodyAOInt> IntegralFactory::ao_nuclear_potential(int deriv) {
     auto pot = std::make_unique<PotentialInt>(spherical_transforms_, bs1_, bs2_, deriv);
-    if (bs1_ == bs2_ && bs1_ == bs3_ && bs1_ == bs4_) {
-        bool screened;
-        const auto& pairs = eri_shell_pairs(screened);
-        if (screened) pot->restrict_shellpairs(pairs);
-    }
+    bool screened;
+    const auto& pairs = eri_shell_pairs(screened);
+    if (screened) pot->restrict_shellpairs(pairs);
     return pot;
 }
 

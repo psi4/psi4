@@ -447,15 +447,18 @@ class PSI_API IntegralFactory {
     virtual std::unique_ptr<OneBodyAOInt> ao_kinetic(int deriv = 0);
     virtual std::unique_ptr<OneBodySOInt> so_kinetic(int deriv = 0);
 
-    /** Returns a OneBodyInt that computes the nuclear attraction integral.
-     *  When all four centers share one basis set, the shell pairs are restricted to those
-     *  kept by the ERI sieve (see eri_shell_pairs()), so that no shell pair carries nuclear
-     *  attraction without the electron repulsion that cancels it. */
+    /// Returns an OneBodyInt that computes the nuclear attraction integral over all shell pairs.
     virtual std::unique_ptr<OneBodyAOInt> ao_potential(int deriv = 0);
+    /** Returns a OneBodyInt for the attraction to the molecule's own nuclei, with the shell
+     *  pairs restricted to those kept by the ERI sieve (see eri_shell_pairs()). The electron
+     *  repulsion of a dropped pair would cancel its attraction to the nuclei, so the two are
+     *  neglected together. Use it only for the molecular nuclear attraction and its derivatives,
+     *  not for external charges or a subset of the nuclei, which nothing in the ERIs cancels.
+     *  All four centers must share one basis set. */
+    std::unique_ptr<OneBodyAOInt> ao_nuclear_potential(int deriv = 0);
     /** Shell pairs (P, Q), P >= Q, that the ERI sieve of eri() keeps, and whether the sieve
      *  screens at all (it does not with SCREENING NONE). Cached until INTS_TOLERANCE or
-     *  SCREENING changes. Only
-     *  defined when all four centers share one basis set. */
+     *  SCREENING changes. Only defined when all four centers share one basis set. */
     const std::vector<std::pair<int, int>>& eri_shell_pairs(bool& screened);
     virtual std::unique_ptr<OneBodySOInt> so_potential(int deriv = 0);
 
