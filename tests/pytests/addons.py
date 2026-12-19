@@ -1,3 +1,4 @@
+import functools
 import os
 import re
 import subprocess
@@ -69,17 +70,56 @@ def is_nvidia_gpu_present():
             return ngpu > 0
 
 
-def nvidia_compute_capability():
-    """Return the min/max visible NVIDIA GPU compute capabilities, or None."""
+def _cuda_visible_devices():
+    """Return the device selectors CUDA_VISIBLE_DEVICES admits, or None when it is unset.
+
+    Mirrors the CUDA runtime: entries are indices or GPU-/MIG- UUIDs, and parsing stops at the
+    first invalid entry, so "", "-1", "NoDevFiles", and "-1,0" all admit no device (empty list).
+    """
+    cvd = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if cvd is None:
+        return None
+
+    devices = []
+    for entry in cvd.split(","):
+        entry = entry.strip()
+        if entry.isdigit() or entry.startswith(("GPU-", "MIG-")):
+            devices.append(entry)
+        else:
+            break
+    return devices
+
+
+def _query_compute_cap(*selector):
     try:
         completed = subprocess.run(
-            ["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
+            ["nvidia-smi", *selector, "--query-gpu=compute_cap", "--format=csv,noheader"],
             check=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
         )
     except (FileNotFoundError, subprocess.CalledProcessError):
+        return None
+    return completed
+
+
+@functools.lru_cache(maxsize=1)
+def nvidia_compute_capability():
+    """Return the min/max compute capabilities of NVIDIA GPUs visible to CUDA, or None."""
+    visible = _cuda_visible_devices()
+    if visible == []:
+        # GPUs hidden on purpose (CUDA_VISIBLE_DEVICES="" or "-1", or a scheduler's "NoDevFiles")
+        return None
+
+    completed = None
+    if visible is not None:
+        completed = _query_compute_cap("-i", ",".join(visible))
+    if completed is None:
+        # no CUDA_VISIBLE_DEVICES, or nvidia-smi can't resolve its selectors (e.g., MIG UUIDs):
+        # describe all host GPUs so that GPU tests still run (and fail loud) rather than skip
+        completed = _query_compute_cap()
+    if completed is None:
         return None
 
     capabilities = []
@@ -143,8 +183,9 @@ _programs = {
     "pandas": which_import("pandas", return_bool=True),
     "otr": psi4.addons("otr"),
     "cint": psi4.addons("cint"),
+    # nvidia_compute_capability() is cached, so nvidia-smi runs once per session
     "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[1] >= (8, 0),
-    "cuda": (cc := nvidia_compute_capability()) is not None,
+    "cuda": nvidia_compute_capability() is not None,
 }
 
 
@@ -215,20 +256,6 @@ def using(program: str) -> List:
     """
     _using(program)
     return _using_cache[program][1]
-
-
-def using_gauxc_gpu(min_compute_capability=None):
-    """Marks for tests requiring GPU-enabled GauXC and a visible Nvidia GPU."""
-    compute_capability = nvidia_compute_capability()
-    has_gpu = compute_capability is not None or is_nvidia_gpu_present()
-    has_capability = min_compute_capability is None or (
-        compute_capability is not None and compute_capability >= min_compute_capability
-    )
-    skip = pytest.mark.skipif(
-        not has_program("gauxc_gpu") or not has_gpu or not has_capability,
-        reason="GauXC GPU tests require GPU-enabled GauXC and a suitable Nvidia GPU",
-    )
-    return (*using("gauxc"), skip, pytest.mark.gauxc_gpu)
 
 
 #: For ctests that cross-check an alternate two-electron integral package against the default. The default case
