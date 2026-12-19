@@ -131,8 +131,11 @@ std::string describe_cuda_device(int device_id, const cudaDeviceProp& props) {
     std::ostringstream desc;
     desc << "index " << device_id << " (" << props.name;
     char bus_id[64] = {0};
-    if (cudaDeviceGetPCIBusId(bus_id, static_cast<int>(sizeof(bus_id)), device_id) == cudaSuccess && bus_id[0] != '\0') {
-        desc << ", PCI " << bus_id;
+    if (cudaDeviceGetPCIBusId(bus_id, static_cast<int>(sizeof(bus_id)), device_id) == cudaSuccess) {
+        if (bus_id[0] != '\0') desc << ", PCI " << bus_id;
+    } else {
+        // The bus ID is cosmetic; clear the error so GauXC's next CUDA check doesn't report it
+        (void)cudaGetLastError();
     }
     desc << ")";
     return desc.str();

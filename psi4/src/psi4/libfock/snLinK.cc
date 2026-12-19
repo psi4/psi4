@@ -520,23 +520,28 @@ void snLinK::build_G_component(std::vector<std::shared_ptr<Matrix>>& D, std::vec
         timer_off("snLinK: Transform K");
         
         timer_on("snLinK: Execute integrator");
+        // GauXC's sn-LinK kernels and cuBLAS calls launch here, so explain GPU failures
+        auto eval_exx = [&] {
+            return gauxc_device::run(use_gpu_, "SNLINK_USE_GPU", device_desc_,
+                                     [&] { return integrator_->eval_exx(D_buffer_eigen, integrator_settings_); });
+        };
         // compute delta K if incfock iteration... 
         if (incfock_iter_) { 
             // K buffer (i.e., delta K) must be back-transformed and added to Psi4 K separately if cartesian transformation is forced...
             if (force_cartesian) {
-                K_buffer_eigen = integrator_->eval_exx(D_buffer_eigen, integrator_settings_);
+                K_buffer_eigen = eval_exx();
                 //K_buffer_eigen = K_buffer_eigen; 
                 K_buffer->back_transform(cartao_to_ao_matrix_);
                 K[iD]->add(K_buffer);
             // ... otherwise the computation and addition can be bundled together 
             } else {
-                K_buffer_eigen += integrator_->eval_exx(D_buffer_eigen, integrator_settings_);
+                K_buffer_eigen += eval_exx();
                 //K_buffer_eigen += K_buffer_eigen; 
             }
 
         // ... else compute full K 
         } else {
-            K_buffer_eigen = integrator_->eval_exx(D_buffer_eigen, integrator_settings_);        
+            K_buffer_eigen = eval_exx();        
             //K_buffer_eigen = K_buffer_eigen; 
             if (force_cartesian) {
                 K[iD]->back_transform(K_buffer, cartao_to_ao_matrix_);

@@ -56,7 +56,7 @@ std::string check(const std::string& option);
  */
 std::string failure_message(const std::string& what, const std::string& option, const std::string& device_desc);
 
-/*! Runs `step` (GauXC device setup or first kernel launches) and returns its result. When `use_gpu`,
+/*! Runs `step` (GauXC device setup or kernel launches) and returns its result. When `use_gpu`,
  *  a GauXC failure is rethrown as a PsiException explained by failure_message().
  */
 template <typename Step>
