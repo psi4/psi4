@@ -58,15 +58,19 @@ Matrix matrix_from_eigen(const Eigen::MatrixXd& eigen_mat, const std::string& na
     return new_matrix;
 }
 
-Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> generate_permutation_to_cca(const BasisSet& basis) {
-    Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> permutation_matrix(basis.nbf());
-
-    bool needs_reorder = basis.has_puream();
+std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate_permutation_to_cca(const BasisSet& basis) {
 #if psi4_SHGSHELL_ORDERING == LIBINT_SHGSHELL_ORDERING_STANDARD
-    needs_reorder = false;
+    (void)basis;
+    return std::nullopt;
 #elif psi4_SHGSHELL_ORDERING != LIBINT_SHGSHELL_ORDERING_GAUSSIAN
     #error "unknown value of macro psi4_SHGSHELL_ORDERING"
-#endif
+#else
+    // Gaussian AO ordering differs from CCA ordering only for spherical shells.
+    if (!basis.has_puream()) {
+        return std::nullopt;
+    }
+
+    Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> permutation_matrix(basis.nbf());
 
     // maps an index to the am of the associated basis fn in
     // CCA order
@@ -84,13 +88,12 @@ Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> generate_permutation_to
 
         auto ibf_base = ibf;
         for (int ishbf = 0; ishbf != 2*am + 1; ++ishbf, ++ibf) {
-            auto tgt = needs_reorder ? ibf_base + cca_integral_order[ishbf] + am : ibf;
-            permutation_matrix.indices()[ibf] = tgt;
+            permutation_matrix.indices()[ibf] = ibf_base + cca_integral_order[ishbf] + am;
         }
     }
 
     return permutation_matrix;
-
+#endif
 }
 
 }  // namespace linalg
