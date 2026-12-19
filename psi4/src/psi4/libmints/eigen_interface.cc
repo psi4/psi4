@@ -52,6 +52,12 @@ std::vector<Eigen::Map<Eigen::MatrixXd>> eigen_maps(Matrix& matrix) {
     return maps;
 }
 
+Matrix matrix_from_eigen(const Eigen::MatrixXd& eigen_mat, const std::string& name) {
+    Matrix new_matrix(name, static_cast<int>(eigen_mat.rows()), static_cast<int>(eigen_mat.cols()) );
+    new_matrix.copy_into_irrep(eigen_mat.data());
+    return new_matrix;
+}
+
 Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> generate_permutation_to_cca(const BasisSet& basis) {
     Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> permutation_matrix(basis.nbf());
 
