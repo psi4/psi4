@@ -512,6 +512,7 @@ void export_mints(py::module& m) {
     typedef void (Matrix::*matrix_one)(const SharedMatrix&);
     typedef double (Matrix::*double_matrix_one)(const SharedMatrix&);
     typedef void (Matrix::*matrix_two)(const SharedMatrix&, const SharedMatrix&);
+    typedef void (Matrix::*matrix_two_ref)(const Matrix&, const Matrix&);
     typedef void (Matrix::*matrix_save)(const std::string&, bool, bool, bool);
     typedef void (Matrix::*matrix_save2)(psi::PSIO* const, size_t, Matrix::SaveType);
     typedef void (Matrix::*matrix_set1)(double);
@@ -663,6 +664,8 @@ void export_mints(py::module& m) {
         .def("load", matrix_load_psio2(&Matrix::load),
              "Load a matrix from a PSIO object from fileno and with toc position of the name of the matrix", "psio"_a,
              "fileno"_a, "savetype"_a = Matrix::SaveType::LowerTriangle)
+        .def("apply_symmetry", matrix_two_ref(&Matrix::apply_symmetry), "Apply symmetry from a matrix A with PetiteList::aotoso()",
+             "a"_a, "transformer"_a)
         // should this take Petite List's sotoao() function as a default transfomer argument? has to be set C++ side
         // first i think
         .def("remove_symmetry", &Matrix::remove_symmetry, "Remove symmetry from a matrix A with PetiteList::sotoao()",
