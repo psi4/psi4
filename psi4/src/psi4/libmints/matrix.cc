@@ -460,17 +460,16 @@ void Matrix::release() {
 }
 
 void Matrix::copy_from(double ***c) {
-    // n.b. This cannot be refactored to use the inner copy-from.
-    // We'd need to pass c[h][0][0], which is not valid for an empty irrep.
     for (int h = 0; h < nirrep_; ++h) {
-        size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
-        if (size) memcpy(&(matrix_[h][0][0]), &(c[h][0][0]), size);
+        if (c[h]) copy_into_irrep(c[h][0], h);
     }
 }
 
-void Matrix::copy_from(const double *const data, int h) {
-        size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
-        if (size) memcpy(&(matrix_[h][0][0]), data, size);
+void Matrix::copy_into_irrep(const double *const data, size_t h) {
+    if (h >= nirrep_) throw PSIEXCEPTION("Matrix::copy_into_irrep: Irrep out of bounds.");
+    size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
+    if ((size) && (data == nullptr)) throw PSIEXCEPTION("Matrix::copy_into_irrep: Can't copy from nullptr into nonempty symmetry block");
+    if (size) memcpy(&(matrix_[h][0][0]), data, size);
 }
 
 // Sets all elements of matrix to val

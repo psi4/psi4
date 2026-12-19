@@ -291,8 +291,8 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     void copy(const Matrix* cp);
     /** @} */
 
-   /// Copies data from the passed matrix to this matrix_
-    void copy_from(const double* const, int h=0);
+    /// Copies data into irrep *h*, row-major order: 0|0, 0|1, ..., 1|0, 1|1, ....
+    void copy_into_irrep(const double* const, size_t h=0);
 
     /// Returns an Armadillo matrix
     arma::mat to_armadillo_matrix(int h=0);
