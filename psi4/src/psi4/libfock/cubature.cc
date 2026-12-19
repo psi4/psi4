@@ -53,57 +53,6 @@
 #include <omp.h>
 #endif
 
-#ifdef USING_BrianQC
-
-#include <use_brian_wrapper.h>
-#include <brian_macros.h>
-#include <brian_common.h>
-
-extern void checkBrian();
-extern BrianCookie brianCookie;
-extern bool brianEnable;
-extern bool brianEnableDFT;
-
-// auxiliary structures passing the grid to BrianQC
-struct BrianRadialPoint {
-    double r;
-    double w;
-};
-
-struct BrianAngularPoint {
-    double x, y, z;
-    double w;
-};
-
-struct BrianBlock {
-    std::vector<BrianRadialPoint> radialPoints;
-    std::vector<BrianAngularPoint> angularPoints;
-};
-
-static std::array<std::vector<std::vector<BrianBlock>>, 4> brianStandardGrids;
-std::vector<BrianBlock> *brianStoreGridDataInto = nullptr;
-
-struct BrianGrid {
-    std::vector<brianInt> atomBlockCounts;
-    std::vector<brianInt> atomBlockOffsets;
-
-    std::vector<brianInt> blockRadialCounts;
-    std::vector<brianInt> blockRadialOffsets;
-    std::vector<double> radialCoordinates;
-    std::vector<double> radialWeights;
-
-    std::vector<brianInt> blockAngularCounts;
-    std::vector<brianInt> blockAngularOffsets;
-    std::vector<double> angularCoordinates;
-    std::vector<double> angularWeights;
-
-    std::vector<double> atomRotationMatrices;
-};
-
-bool brianBuildingNLCGrid = false;
-
-#endif
-
 using namespace psi;
 
 namespace psi {
@@ -2341,36 +2290,12 @@ void StandardGridMgr::makeCubatureGridFromPruneSpec(PruneSpec const &spec, const
         std::reverse(r.begin(), r.end());
         std::reverse(wr.begin(), wr.end());
     }
-#ifdef USING_BrianQC
-    if (brianStoreGridDataInto != nullptr) {
-        int groupCount = 0;
-        for (groupCount = 0; spec.group[groupCount].npts != 0; groupCount++) {
-        }
-
-        brianStoreGridDataInto->resize(groupCount);
-    }
-#endif
 
     int k_grid = 0;  // Will index into `grid'.
     int k_rad = 0;   // Will index into `r' and `wr'
     for (int i_grp = 0; spec.group[i_grp].npts != 0; i_grp++) {
         int numAngPoints = spec.group[i_grp].npts;
         const MassPoint *anggrid = LebedevGridMgr::findGridByNPoints(numAngPoints);
-#ifdef USING_BrianQC
-        if (brianStoreGridDataInto != nullptr) {
-            (*brianStoreGridDataInto)[i_grp].radialPoints.resize(spec.group[i_grp].nreps);
-            for (int i_rep = 0; i_rep < spec.group[i_grp].nreps; i_rep++) {
-                (*brianStoreGridDataInto)[i_grp].radialPoints[i_rep] = {r[k_rad + i_rep], wr[k_rad + i_rep]};
-            }
-
-            (*brianStoreGridDataInto)[i_grp].angularPoints.resize(numAngPoints);
-            for (int i_ang = 0; i_ang < numAngPoints; i_ang++) {
-                // we compensate for an extra factor of 4*pi in Psi4's angular grid generation
-                (*brianStoreGridDataInto)[i_grp].angularPoints[i_ang] = {
-                    anggrid[i_ang].x, anggrid[i_ang].y, anggrid[i_ang].z, anggrid[i_ang].w / (4.0 * M_PI)};
-            }
-        }
-#endif
 
         // Iterate over repetitions within the group
         for (int i_rep = 0; i_rep < spec.group[i_grp].nreps; i_rep++) {
@@ -2396,29 +2321,13 @@ void StandardGridMgr::Initialize() {
 
 void StandardGridMgr::Initialize_SG0() {
 
-#ifdef USING_BrianQC
-    if (brianEnableDFT) {
-        brianStandardGrids[0].resize(18);
-    }
-#endif
-
     for (int Z = 0; Z < 18; Z++) {
         if (SG0specs[Z].rparam == 0) {
             SG0_grids_[Z] = {};
         } else {
-#ifdef USING_BrianQC
-            if (brianEnableDFT) {
-                brianStoreGridDataInto = &(brianStandardGrids[0][Z]);
-            }
-#endif
             std::vector<MassPoint> grid(SG0specs[Z].npts);
             makeCubatureGridFromPruneSpec(SG0specs[Z], "MULTIEXP", grid);
             SG0_grids_[Z] = grid;
-#ifdef USING_BrianQC
-            if (brianEnableDFT) {
-                brianStoreGridDataInto = nullptr;
-            }
-#endif
         }
     }
 }
@@ -2435,19 +2344,7 @@ void StandardGridMgr::Initialize_SG1() {
     // QChem, we find that all the atoms on the same row of the periodic table have the same SG-1 grid.
     //
     // We aim for compatibility with QChem.
-
-#ifdef USING_BrianQC
-    if (brianEnableDFT) {
-        brianStandardGrids[1].resize(19);
-    }
-#endif
-
     for (int Z = 1; Z <= 18; Z++) {
-#ifdef USING_BrianQC
-        if (brianEnableDFT) {
-            brianStoreGridDataInto = &(brianStandardGrids[1][Z]);
-        }
-#endif
         int whichRow = rows[Z];  // Which row of the periodic table are we looking at?
         PruneSpec spec = SG1specs[whichRow - 1];
         spec.rparam = SG1radii[Z];
@@ -2455,11 +2352,6 @@ void StandardGridMgr::Initialize_SG1() {
         std::vector<MassPoint> grid(spec.npts);
         makeCubatureGridFromPruneSpec(spec, "EM", grid);
         SG1_grids_[Z] = grid;
-#ifdef USING_BrianQC
-        if (brianEnableDFT) {
-            brianStoreGridDataInto = nullptr;
-        }
-#endif
     }
 }
 
@@ -3186,11 +3078,6 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
         spherical_grids_.resize(molecule_->natom());
     }
 
-#ifdef USING_BrianQC
-    std::vector<std::vector<double>> atomRotations(molecule_->natom());
-    std::vector<std::vector<BrianBlock>> atomBlocks(molecule_->natom());
-#endif
-
     // Check grid per-atom first so throws happen outside threaded block
     for (int A = 0; A < molecule_->natom(); A++) {
         int Z = molecule_->true_atomic_number(A);
@@ -3209,13 +3096,6 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
     for (int A = 0; A < molecule_->natom(); A++) {
         int Z = molecule_->true_atomic_number(A);
         double stratmannCutoff = nuc.GetStratmannCutoff(A);
-
-#ifdef USING_BrianQC
-        if (brianEnable and brianEnableDFT) {
-            std::shared_ptr<Matrix> rotationMatrix = orientation_->transpose();
-            atomRotations[A] = std::vector<double>(rotationMatrix->get_pointer(0), rotationMatrix->get_pointer(0) + 9);
-        }
-#endif
 
         if (opt.namedGrid == -1) {  // Not using a named grid
             std::vector<double> r(opt.nradpts), wr(opt.nradpts);
@@ -3248,23 +3128,6 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
                 assert(numAngPts > 0);
                 const MassPoint *anggrid = LebedevGridMgr::findGridByNPoints(numAngPts);
 
-#ifdef USING_BrianQC
-                if (brianEnable and brianEnableDFT) {
-                    if (currentBlockIndex == -1 or atomBlocks[A][currentBlockIndex].angularPoints.size() != numAngPts) {
-                        atomBlocks[A].push_back(BrianBlock());
-                        currentBlockIndex++;
-
-                        for (int j = 0; j < numAngPts; j++) {
-                            // we compensate for an extra factor of 4*pi in Psi4's angular grid generation
-                            atomBlocks[A][currentBlockIndex].angularPoints.push_back(
-                                {anggrid[j].x, anggrid[j].y, anggrid[j].z, anggrid[j].w / (4.0 * M_PI)});
-                        }
-                    }
-
-                    atomBlocks[A][currentBlockIndex].radialPoints.push_back({r[i], wr[i]});
-                }
-#endif
-
                 // RMP: And this stuff! This whole thing is completely and utterly FUBAR.
                 spherical_grids_[A].push_back(SphericalGrid::build("Unknown", numAngPts, anggrid));
                 for (int j = 0; j < numAngPts; j++) {
@@ -3281,11 +3144,6 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
             }
         } else {
             assert(opt.namedGrid == 0 || opt.namedGrid == 1);
-#ifdef USING_BrianQC
-            if (brianEnable and brianEnableDFT) {
-                atomBlocks[A] = brianStandardGrids.at(opt.namedGrid).at(Z);
-            }
-#endif
             const auto& sg =
                 (opt.namedGrid == 0) ? StandardGridMgr::GetSG0grid(Z) : StandardGridMgr::GetSG1grid(Z);
 
@@ -3300,64 +3158,6 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
             }
         }
     }
-
-#ifdef USING_BrianQC
-    // TODO: do the same for the other version of buildGridFromOptions below
-    if (brianEnable and brianEnableDFT) {
-        BrianGrid brianGrid;
-        brianInt atomBlockOffset = 0;
-        brianInt radialOffset = 0;
-        brianInt angularOffset = 0;
-
-        for (int A = 0; A < molecule_->natom(); A++) {
-            brianGrid.atomRotationMatrices.insert(brianGrid.atomRotationMatrices.end(), atomRotations[A].begin(),
-                                                  atomRotations[A].end());
-
-            brianGrid.atomBlockCounts.push_back(atomBlocks[A].size());
-            brianGrid.atomBlockOffsets.push_back(atomBlockOffset);
-            for (int blockIndex = 0; blockIndex < atomBlocks[A].size(); blockIndex++) {
-                brianGrid.blockRadialCounts.push_back(atomBlocks[A][blockIndex].radialPoints.size());
-                brianGrid.blockRadialOffsets.push_back(radialOffset);
-                for (int radialIndex = 0; radialIndex < atomBlocks[A][blockIndex].radialPoints.size(); radialIndex++) {
-                    brianGrid.radialCoordinates.push_back(atomBlocks[A][blockIndex].radialPoints[radialIndex].r);
-                    brianGrid.radialWeights.push_back(atomBlocks[A][blockIndex].radialPoints[radialIndex].w);
-                }
-                radialOffset += atomBlocks[A][blockIndex].radialPoints.size();
-
-                brianGrid.blockAngularCounts.push_back(atomBlocks[A][blockIndex].angularPoints.size());
-                brianGrid.blockAngularOffsets.push_back(angularOffset);
-                for (int angularIndex = 0; angularIndex < atomBlocks[A][blockIndex].angularPoints.size();
-                     angularIndex++) {
-                    brianGrid.angularCoordinates.push_back(atomBlocks[A][blockIndex].angularPoints[angularIndex].x);
-                    brianGrid.angularCoordinates.push_back(atomBlocks[A][blockIndex].angularPoints[angularIndex].y);
-                    brianGrid.angularCoordinates.push_back(atomBlocks[A][blockIndex].angularPoints[angularIndex].z);
-                    brianGrid.angularWeights.push_back(atomBlocks[A][blockIndex].angularPoints[angularIndex].w);
-                }
-                angularOffset += atomBlocks[A][blockIndex].angularPoints.size();
-            }
-
-            atomBlockOffset += atomBlocks[A].size();
-        }
-
-        if (brianBuildingNLCGrid) {
-            brianCOMSetNLCGrid(&brianCookie, brianGrid.atomBlockCounts.data(), brianGrid.atomBlockOffsets.data(),
-                               brianGrid.blockRadialCounts.data(), brianGrid.blockRadialOffsets.data(),
-                               brianGrid.radialCoordinates.data(), brianGrid.radialWeights.data(),
-                               brianGrid.blockAngularCounts.data(), brianGrid.blockAngularOffsets.data(),
-                               brianGrid.angularCoordinates.data(), brianGrid.angularWeights.data(),
-                               brianGrid.atomRotationMatrices.data());
-            checkBrian();
-        } else {
-            brianCOMSetDFTGrid(&brianCookie, brianGrid.atomBlockCounts.data(), brianGrid.atomBlockOffsets.data(),
-                               brianGrid.blockRadialCounts.data(), brianGrid.blockRadialOffsets.data(),
-                               brianGrid.radialCoordinates.data(), brianGrid.radialWeights.data(),
-                               brianGrid.blockAngularCounts.data(), brianGrid.blockAngularOffsets.data(),
-                               brianGrid.angularCoordinates.data(), brianGrid.angularWeights.data(),
-                               brianGrid.atomRotationMatrices.data());
-            checkBrian();
-        }
-    }
-#endif
 
     npoints_ = 0;
     for (const auto &grid_per_atom : atomic_grids_) {
@@ -3656,19 +3456,22 @@ DFTGrid::DFTGrid(std::shared_ptr<Molecule> molecule, std::shared_ptr<BasisSet> p
 }
 DFTGrid::~DFTGrid() {}
 
-void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
-                                   std::map<std::string, std::string> str_opts_map,
-                                   std::map<std::string, double> float_opts_map) {
+std::tuple<MolecularGrid::MolecularGridOptions,
+           std::map<std::string, int>,
+           std::map<std::string, std::string>,
+           std::map<std::string, double>> DFTGrid::populateOptions(const Options& options,
+                                   const std::map<std::string, int>& int_opts_map,
+                                   const std::map<std::string, std::string>& str_opts_map,
+                                   const std::map<std::string, double>& float_opts_map) {
     std::map<std::string, std::string> full_str_options;
     std::vector<std::string> str_keys = {"DFT_RADIAL_SCHEME", "DFT_PRUNING_SCHEME", "DFT_NUCLEAR_SCHEME",
                                          "DFT_GRID_NAME", "DFT_BLOCK_SCHEME"};
-    for (auto key : str_keys) {
+    for (const auto& key : str_keys) {
         if (str_opts_map.find(key) != str_opts_map.end()) {
-            full_str_options[key] = str_opts_map[key];
+            full_str_options[key] = str_opts_map.at(key);
         } else {
-            full_str_options[key] = options_.get_str(key);
+            full_str_options[key] = options.get_str(key);
         }
-        // printf("%s : %s\n", key.c_str(), full_str_options[key].c_str());
     }
 
     std::map<std::string, int> full_int_options;
@@ -3679,13 +3482,12 @@ void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
                                          "PRINT",
                                          "DEBUG",
                                          "BENCH"};
-    for (auto key : int_keys) {
+    for (const auto& key : int_keys) {
         if (int_opts_map.find(key) != int_opts_map.end()) {
-            full_int_options[key] = int_opts_map[key];
+            full_int_options[key] = int_opts_map.at(key);
         } else {
-            full_int_options[key] = options_.get_int(key);
+            full_int_options[key] = options.get_int(key);
         }
-        // printf("%s : %d\n", key.c_str(), full_int_options[key]);
     }
 
     std::map<std::string, double> full_float_options;
@@ -3696,9 +3498,9 @@ void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
                                            "DFT_BASIS_TOLERANCE"};
     for (const auto& key : float_keys) {
         if (float_opts_map.find(key) != float_opts_map.end()) {
-            full_float_options[key] = float_opts_map[key];
+            full_float_options[key] = float_opts_map.at(key);
         } else {
-            full_float_options[key] = options_.get_double(key);
+            full_float_options[key] = options.get_double(key);
         }
     }
 
@@ -3716,7 +3518,7 @@ void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
     opt.nangpts = full_int_options["DFT_SPHERICAL_POINTS"];
     opt.weights_cutoff = full_float_options["DFT_WEIGHTS_TOLERANCE"];
     opt.blockscheme = full_str_options["DFT_BLOCK_SCHEME"];
-    opt.remove_distant_points = options_.get_bool("DFT_REMOVE_DISTANT_POINTS");
+    opt.remove_distant_points = options.get_bool("DFT_REMOVE_DISTANT_POINTS");
 
     // printing and debug options
     opt.print = full_int_options["PRINT"];
@@ -3729,13 +3531,13 @@ void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
     static const std::vector<std::string> region_names = {"ROBUST", "TREUTLER"};
     opt.prunescheme = full_str_options["DFT_PRUNING_SCHEME"];
 
-    for (auto key : region_names) {
+    for (const auto& key : region_names) {
         if (opt.prunescheme == key) {
             opt.prunetype = "REGION";
             opt.prunefunction = RadialPruneMgr::WhichPruneFunction("FLAT");
         }
     }
-    for (auto key : function_names) {
+    for (const auto& key : function_names) {
         if (opt.prunescheme == key) {
             opt.prunetype = "FUNCTION";
             opt.prunefunction = RadialPruneMgr::WhichPruneFunction(opt.prunescheme.c_str());
@@ -3753,11 +3555,19 @@ void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
         throw PSIEXCEPTION("Invalid number of spherical points (not a Lebedev number)");
     }
 
+    return {opt, full_int_options, full_str_options, full_float_options};
+}
+
+void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
+                                   std::map<std::string, std::string> str_opts_map,
+                                   std::map<std::string, double> float_opts_map) {
+    const auto& [opt, full_int_options, full_str_options, full_float_options] = DFTGrid::populateOptions(options_, int_opts_map, str_opts_map, float_opts_map); 
+
     // Blocking/sieving info
-    int max_points = full_int_options["DFT_BLOCK_MAX_POINTS"];
-    int min_points = full_int_options["DFT_BLOCK_MIN_POINTS"];
-    double max_radius = full_float_options["DFT_BLOCK_MAX_RADIUS"];
-    double epsilon = full_float_options["DFT_BASIS_TOLERANCE"];
+    int max_points = full_int_options.at("DFT_BLOCK_MAX_POINTS");
+    int min_points = full_int_options.at("DFT_BLOCK_MIN_POINTS");
+    double max_radius = full_float_options.at("DFT_BLOCK_MAX_RADIUS");
+    double epsilon = full_float_options.at("DFT_BASIS_TOLERANCE");
     auto extents = std::make_shared<BasisExtents>(primary_, epsilon);
     timer_on("build grid");
     MolecularGrid::buildGridFromOptions(opt);
