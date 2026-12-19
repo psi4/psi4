@@ -34,9 +34,9 @@
 #include "psi4/libfock/points.h"
 #include "psi4/libmints/vector.h"
 #include "psi4/libmints/basisset.h"
+#include "psi4/libmints/eigen_interface.h"
 #include "psi4/libmints/electrostatic.h"
 #include "psi4/libmints/mintshelper.h"
-#include "psi4/libmints/matrix_eigen.h"
 #include "psi4/libmints/molecule.h"
 #include "psi4/libmints/pointgrp.h"
 #include "psi4/libmints/integral.h"
@@ -88,40 +88,6 @@ std::tuple<
 
     // we are done
     return std::make_tuple(pruning_scheme_map, radial_scheme_map);
-}
-
-// constructs a permutation matrix for converting matrices to and from GauXC's integral ordering standard 
-Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> snLinK::generate_permutation_matrix(
-    const std::shared_ptr<BasisSet> psi4_basisset) {
-
-    Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> permutation_matrix(psi4_basisset->nbf());
-
-    // general array for how to reorder integrals
-    // size by the basis, not gauxc_max_am_: GauXC's limit differs between host and device, and
-    // every AM up to and including the basis maximum needs an entry
-    const int max_am = psi4_basisset->max_am();
-    std::vector<int> cca_integral_order(2*max_am + 1, 0);
-
-    // p shells or larger
-    size_t idx = 1;
-    for (int l = 1; l <= max_am; idx += 2, ++l) {
-        cca_integral_order[idx] = l;
-        cca_integral_order[idx + 1] = -l;
-    }
-
-    // actually construct permutation matrix
-    for (int ish = 0, ibf = 0; ish != psi4_basisset->nshell(); ++ish) {
-        auto& sh = psi4_basisset->shell(ish);
-        auto am = sh.am();
-  
-        auto ibf_base = ibf;
-        for (int ishbf = 0; ishbf != 2*am + 1; ++ishbf, ++ibf) {
-            permutation_matrix.indices()[ibf] = ibf_base + cca_integral_order[ishbf] + am;
-        }
-    }
-   
-    // we are done
-    return permutation_matrix;
 }
 
 #endif 
@@ -232,9 +198,7 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
 
     // create ERI ordering permutation matrix to handle integral ordering
     if (!is_cca_ && primary_->has_puream()) {
-        permutation_matrix_ = std::make_optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> >(
-            generate_permutation_matrix(primary_)
-        );
+        permutation_matrix_ = std::make_optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> >(linalg::generate_permutation_to_cca(*primary_));
     } else {
         permutation_matrix_ = std::nullopt;
     }
