@@ -166,6 +166,22 @@ OneBodyAOInt::OneBodyAOInt(std::vector<SphericalTransform> &spherical_transforms
     shellpairs_ = build_shell_pair_list_no_spdata(bs1, bs2, threshold);
 }
 
+void OneBodyAOInt::restrict_shellpairs(const std::vector<std::pair<int, int>> &pairs) {
+    const size_t nsh1 = bs1_->nshell();
+    const size_t nsh2 = bs2_->nshell();
+    std::vector<char> keep(nsh1 * nsh2, 0);
+    for (const auto &[P, Q] : pairs) {
+        if (P < nsh1 && Q < nsh2) keep[P * nsh2 + Q] = 1;
+        if (Q < nsh1 && P < nsh2) keep[Q * nsh2 + P] = 1;
+    }
+    std::vector<std::pair<int, int>> kept;
+    kept.reserve(shellpairs_.size());
+    for (const auto &pair : shellpairs_) {
+        if (keep[pair.first * nsh2 + pair.second]) kept.push_back(pair);
+    }
+    shellpairs_ = std::move(kept);
+}
+
 OneBodyAOInt::~OneBodyAOInt() {
     delete[] tformbuf_;
     delete[] target_;

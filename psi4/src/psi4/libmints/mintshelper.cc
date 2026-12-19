@@ -689,7 +689,7 @@ SharedMatrix MintsHelper::ao_kinetic(std::shared_ptr<BasisSet> bs1, std::shared_
 SharedMatrix MintsHelper::ao_potential() {
     std::vector<std::shared_ptr<OneBodyAOInt>> ints_vec;
     for (size_t i = 0; i < nthread_; i++) {
-        ints_vec.push_back(std::shared_ptr<OneBodyAOInt>(integral_->ao_potential()));
+        ints_vec.push_back(std::shared_ptr<OneBodyAOInt>(integral_->ao_nuclear_potential()));
     }
     SharedMatrix potential_mat =
         std::make_shared<Matrix>("AO-basis Potential Ints", basisset_->nbf(), basisset_->nbf());
@@ -2065,7 +2065,7 @@ SharedMatrix MintsHelper::potential_grad(SharedMatrix D) {
     std::vector<SharedMatrix> Vtemps;
     for (size_t i = 0; i < nthread_; i++) {
         Vtemps.push_back(V->clone());
-        ints_vec.push_back(std::shared_ptr<OneBodyAOInt>(integral_->ao_potential(1)));
+        ints_vec.push_back(std::shared_ptr<OneBodyAOInt>(integral_->ao_nuclear_potential(1)));
     }
 
     const auto &shell_pairs = ints_vec[0]->shellpairs();
@@ -2886,7 +2886,7 @@ std::vector<SharedMatrix> MintsHelper::ao_overlap_kinetic_deriv1_helper(const st
 std::vector<SharedMatrix> MintsHelper::ao_potential_deriv1_helper(int atom) {
     std::array<std::string, 3> cartcomp{{"X", "Y", "Z"}};
 
-    std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_potential(1));
+    std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_nuclear_potential(1));
     std::shared_ptr<BasisSet> bs1 = Vint->basis1();
     std::shared_ptr<BasisSet> bs2 = Vint->basis2();
 
@@ -3115,7 +3115,7 @@ std::vector<SharedMatrix> MintsHelper::ao_potential_deriv2_helper(int atom1, int
     /* NOTE: the x, y, and z in this vector must remain lowercase for this function */
     std::array<std::string, 3> cartcomp{{"x", "y", "z"}};
 
-    std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_potential(2));
+    std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_nuclear_potential(2));
 
     std::shared_ptr<BasisSet> bs1 = Vint->basis1();
     std::shared_ptr<BasisSet> bs2 = Vint->basis2();
