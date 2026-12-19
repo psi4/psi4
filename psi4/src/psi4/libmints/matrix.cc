@@ -461,7 +461,9 @@ void Matrix::release() {
 
 void Matrix::copy_from(double ***c) {
     for (int h = 0; h < nirrep_; ++h) {
-        if (c[h]) copy_into_irrep(c[h][0], h);
+        // For historical reasons, Psi permits callers to let c[h] be whatever garbage
+	// the caller wants, so long as there's no need to actually copy into irrep h.
+        if (rowspi_[h] && colspi_[h ^ symmetry_]) copy_into_irrep(c[h][0], h);
     }
 }
 
