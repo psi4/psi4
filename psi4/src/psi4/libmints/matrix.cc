@@ -2687,10 +2687,13 @@ void Matrix::transform(const Matrix &a, const Matrix &transformer) {
 void Matrix::apply_symmetry(const Matrix &a, const Matrix &transformer) {
 
     // Check dimensions of the two matrices and symmetry
-    if (a.nirrep() > 1) {
-        throw PSIEXCEPTION("Matrix::apply_symmetry: first matrix must have no symmetry.\n");
+    if (a.nirrep() != 1) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: first matrix must only have the totally symmetric irrep.\n");
     }
-    if (a.nrow() != transformer.rowdim(0) || a.ncol() != transformer.ncol()) {
+    if (transformer.nirrep() == 0) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: AO->SO matrix needs irreps.\n");
+    }
+    if (a.nrow() != transformer.rowdim(0) || a.ncol() != transformer.rowdim(0)) {
         a.print();
         transformer.print();
         throw PSIEXCEPTION("Matrix::apply_symmetry: simple to regular. Sizes are not compatible.\n");
