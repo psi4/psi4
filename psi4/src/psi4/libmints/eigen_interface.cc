@@ -74,7 +74,7 @@ std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate
 
     // maps an index to the am of the associated basis fn in
     // CCA order
-    std::vector<int> cca_integral_order(2*basis.max_am() + 1, 0);
+    std::vector<size_t> cca_integral_order(2*basis.max_am() + 1, 0);
 
     size_t idx = 1;
     for (int l = 1; l <= basis.max_am(); idx += 2, ++l) {

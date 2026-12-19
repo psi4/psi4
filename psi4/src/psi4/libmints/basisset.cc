@@ -1322,11 +1322,12 @@ GauXC::BasisSet<T> BasisSet::to_gauxc_basisset(double basis_tol, bool force_cart
     using prim_array = typename GauXC::Shell<T>::prim_array;
     using cart_array = typename GauXC::Shell<T>::cart_array;
 
-    GauXC::BasisSet<T> gauxc_basisset(nshell());
+    GauXC::BasisSet<T> gauxc_basisset;
+    gauxc_basisset.reserve(nshell());
 
-    for (size_t ishell = 0; ishell != nshell(); ++ishell) {
+    for (auto ishell = 0; ishell != nshell(); ++ishell) {
         auto psi4_shell = shell(ishell);
-        if(psi4_shell.nprimitive() > GauXC::detail::shell_nprim_max) {
+        if(static_cast<size_t>(psi4_shell.nprimitive()) > GauXC::detail::shell_nprim_max) {
             std::ostringstream oss;
             oss << "Shell has " << psi4_shell.nprimitive() <<
               " primitives but the shell datatype in GauXC is limited to " << GauXC::detail::shell_nprim_max <<
@@ -1338,7 +1339,7 @@ GauXC::BasisSet<T> BasisSet::to_gauxc_basisset(double basis_tol, bool force_cart
         prim_array alpha;
         prim_array coeff;
 
-        for (size_t iprim = 0; iprim != psi4_shell.nprimitive(); ++iprim) {
+        for (auto iprim = 0; iprim != psi4_shell.nprimitive(); ++iprim) {
             alpha.at(iprim) = psi4_shell.exp(iprim);
             coeff.at(iprim) = psi4_shell.coef(iprim);
         }
@@ -1346,7 +1347,7 @@ GauXC::BasisSet<T> BasisSet::to_gauxc_basisset(double basis_tol, bool force_cart
         auto psi4_shell_center = psi4_shell.center();
         cart_array center = { psi4_shell_center[0], psi4_shell_center[1], psi4_shell_center[2] };
 
-        gauxc_basisset[ishell] = GauXC::Shell(
+        gauxc_basisset.emplace_back(
             nprim,
             GauXC::AngularMomentum(psi4_shell.am()),
             (force_cartesian ? GauXC::SphericalType(false) : GauXC::SphericalType( !(psi4_shell.is_cartesian()) ) ),
