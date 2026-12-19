@@ -1,5 +1,7 @@
+import functools
 import os
 import re
+import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,6 +17,7 @@ import psi4
 __all__ = [
     "hardware_nvidia_gpu",
     "xfail_on_pubchem_unavailable",
+    "nvidia_compute_capability",
     "using",
     "uusing",
     "ctest_labeler",
@@ -53,7 +56,10 @@ def is_nvidia_gpu_present():
             # who knows?
             return False
         else:
-            return gpu_dfcc.cudaGetDeviceCount() > 0
+            try:
+                return gpu_dfcc.cudaGetDeviceCount() > 0
+            except AttributeError:
+                return False
     else:
         try:
             ngpu = len(GPUtil.getGPUs())
@@ -62,6 +68,72 @@ def is_nvidia_gpu_present():
             return False
         else:
             return ngpu > 0
+
+
+def _cuda_visible_devices():
+    """Return the device selectors CUDA_VISIBLE_DEVICES admits, or None when it is unset.
+
+    Mirrors the CUDA runtime: entries are indices or GPU-/MIG- UUIDs, and parsing stops at the
+    first invalid entry, so "", "-1", "NoDevFiles", and "-1,0" all admit no device (empty list).
+    """
+    cvd = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if cvd is None:
+        return None
+
+    devices = []
+    for entry in cvd.split(","):
+        entry = entry.strip()
+        if entry.isdigit() or entry.startswith(("GPU-", "MIG-")):
+            devices.append(entry)
+        else:
+            break
+    return devices
+
+
+def _query_compute_cap(*selector):
+    try:
+        completed = subprocess.run(
+            ["nvidia-smi", *selector, "--query-gpu=compute_cap", "--format=csv,noheader"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return None
+    return completed
+
+
+@functools.lru_cache(maxsize=1)
+def nvidia_compute_capability():
+    """Return the min/max compute capabilities of NVIDIA GPUs visible to CUDA, or None."""
+    visible = _cuda_visible_devices()
+    if visible == []:
+        # GPUs hidden on purpose (CUDA_VISIBLE_DEVICES="" or "-1", or a scheduler's "NoDevFiles")
+        return None
+
+    completed = None
+    if visible is not None:
+        completed = _query_compute_cap("-i", ",".join(visible))
+    if completed is None:
+        # no CUDA_VISIBLE_DEVICES, or nvidia-smi can't resolve its selectors (e.g., MIG UUIDs):
+        # describe all host GPUs so that GPU tests still run (and fail loud) rather than skip
+        completed = _query_compute_cap()
+    if completed is None:
+        return None
+
+    capabilities = []
+    for line in completed.stdout.splitlines():
+        try:
+            major, minor = line.strip().split(".", maxsplit=1)
+            capabilities.append((int(major), int(minor)))
+        except ValueError:
+            pass
+
+    if not capabilities:
+        return None
+
+    return min(capabilities), max(capabilities)
 
 
 # Figure out what is imported
@@ -105,10 +177,15 @@ _programs = {
     "einsums": psi4.addons("einsums"),
     "pyeinsums": which_import("einsums", return_bool=True),
     "gauxc": psi4.addons("gauxc"),
+    "gauxc_cpu": psi4.addons("gauxc"),
+    "gauxc_gpu": psi4.addons("gauxc_gpu"),
     "ooo": psi4.addons("ooo"),
     "pandas": which_import("pandas", return_bool=True),
     "otr": psi4.addons("otr"),
     "cint": psi4.addons("cint"),
+    # nvidia_compute_capability() is cached, so nvidia-smi runs once per session
+    "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[1] >= (8, 0),
+    "cuda": nvidia_compute_capability() is not None,
 }
 
 
@@ -134,13 +211,20 @@ _using_cache = {}
 def _using(program: str) -> None:
 
     if program not in _using_cache:
-        import_message = f"Not detecting module {program}. Install package if necessary to enable tests."
+        if program == "cuda_cc8":
+            import_message = f"Not detecting Nvidia GPU (8.0). Switch hardware to enable tests."
+        elif program == "cuda":
+            import_message = f"Not detecting Nvidia GPU. Switch hardware to enable tests."
+        else:
+            import_message = f"Not detecting module {program}. Install package if necessary to enable tests."
         skip = pytest.mark.skipif(has_program(program) is False, reason=import_message)
         general = pytest.mark.addon
         particular = getattr(pytest.mark, program)
 
         if program == "qcmanybody":
             all_marks = (skip, general, particular, getattr(pytest.mark, "nbody"))
+        elif program in ["gauxc_cpu", "gauxc_gpu"]:
+            all_marks = (skip, general, particular, getattr(pytest.mark, "gauxc"))
         else:
             all_marks = (skip, general, particular)
         _using_cache[program] = [_compose_decos(all_marks), all_marks]
