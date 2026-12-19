@@ -341,16 +341,23 @@ def test_apply_symmetry_validation():
     mat = Matrix("Matrix", dim1, dim1)
     with pytest.raises(RuntimeError) as err:
         mat.apply_symmetry(mat, mat)
-    assert "first matrix must have no symmetry" in str(err.value)
+    assert "first matrix must only have the totally symmetric irrep" in str(err.value)
+    dim8 = Dimension([])
+    mat10 = Matrix("Matrix", dim8, dim8)
     dim2 = Dimension([4])
     mat2 = Matrix("Matrix", dim2, dim2)
     with pytest.raises(RuntimeError) as err:
+        mat.apply_symmetry(mat2, mat10)
+    assert "AO->SO matrix needs irreps" in str(err.value)
+    with pytest.raises(RuntimeError) as err:
         mat.apply_symmetry(mat2, mat)
     assert "Sizes are not compatible" in str(err.value)
+    dim7 = Dimension([3])
+    mat9 = Matrix("Matrix", dim2, dim7)
     dim3 = Dimension([4, 4])
     mat3 = Matrix("Matrix", dim3, dim3)
     with pytest.raises(RuntimeError) as err:
-        mat.apply_symmetry(mat2, mat3)
+        mat.apply_symmetry(mat9, mat3)
     assert "Sizes are not compatible" in str(err.value)
     dim4 = Dimension([1, 1, 1, 1])
     dim5 = Dimension([4, 4, 4, 4])
