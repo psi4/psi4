@@ -37,6 +37,18 @@ from ...p4util.exceptions import *
 from .sapt_util import print_sapt_var
 
 
+def _compute_jk_no_wK(jk):
+    # SAPT E10/ind/exch terms need exact unattenuated K; skip wK so wcombine does not suppress K.
+    orig_do_wK = jk.get_do_wK()
+    if orig_do_wK:
+        jk.set_do_wK(False)
+    try:
+        jk.compute()
+    finally:
+        if orig_do_wK:
+            jk.set_do_wK(True)
+
+
 def build_sapt_jk_cache(wfn_A, wfn_B, jk, do_print=True):
     """
     Constructs the DCBS cache data required to compute ELST/EXCH/IND
@@ -97,7 +109,7 @@ def build_sapt_jk_cache(wfn_A, wfn_B, jk, do_print=True):
     jk.C_left_add(C_O_A)
     jk.C_right_add(cache["Cocc_A"])
 
-    jk.compute()
+    _compute_jk_no_wK(jk)
 
     # Clone them as the JK object will overwrite.
     cache["J_A"] = jk.J()[0].clone()
@@ -204,7 +216,7 @@ def exchange(cache, jk, do_print=True):
     jk.C_left_add(cache["Cocc_A"])
     jk.C_right_add(core.Matrix.chain_dot(P_B, S, cache["Cocc_A"]))
 
-    jk.compute()
+    _compute_jk_no_wK(jk)
 
     JT_A, JT_AB, Jij = jk.J()
     KT_A, KT_AB, Kij = jk.K()
@@ -279,7 +291,7 @@ def induction(cache, jk, do_print=True, maxiter=12, conv=1.e-8, do_response=True
     jk.C_left_add(core.Matrix.chain_dot(D_A, S, D_B, S, cache["Cocc_A"]))
     jk.C_right_add(cache["Cocc_A"])
 
-    jk.compute()
+    _compute_jk_no_wK(jk)
 
     J_Ot, J_P_B, J_P_A = jk.J()
     K_Ot, K_P_B, K_P_A = jk.K()
@@ -427,7 +439,7 @@ def induction(cache, jk, do_print=True, maxiter=12, conv=1.e-8, do_response=True
         jk.C_left_add(core.Matrix.chain_dot(cache["Cocc_A"], Tmo_AB))
         jk.C_right_add(cache["Cocc_B"])
 
-        jk.compute()
+        _compute_jk_no_wK(jk)
 
         J_AA_inf, J_BB_inf, J_AB_inf = jk.J()
         K_AA_inf, K_BB_inf, K_AB_inf = jk.K()

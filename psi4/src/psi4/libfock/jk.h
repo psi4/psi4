@@ -927,9 +927,7 @@ class PSI_API DiskDFJK : public JK {
 
     /// Main (Q|mn) Tensor (or chunk for disk-based)
     SharedMatrix Qmn_;
-    /// (Q|P)^-1 (P|mn) for wK (or chunk for disk-based)
-    SharedMatrix Qlmn_;
-    /// (Q|w|mn) for wK (or chunk for disk-based)
+    /// (Q|P)^-1/2 (P|w|mn) for wK (or chunk for disk-based)
     SharedMatrix Qrmn_;
 
     // => Temps (built/destroyed in compute_JK) <= //
