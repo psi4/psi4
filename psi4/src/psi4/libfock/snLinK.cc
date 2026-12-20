@@ -381,9 +381,6 @@ void snLinK::build_G_component(std::vector<std::shared_ptr<Matrix>>& D, std::vec
     for (int iD = 0; iD != D.size(); ++iD) {
         timer_on("snLinK: Transform D");
 
-        auto Did_eigen = linalg::eigen_map(*D[iD]);
-        auto Kid_eigen = linalg::eigen_map(*K[iD]);
-       
         // need to reorder Psi4 density matrix to CCA ordering if in spherical harmonics
         if (do_reorder) {
             auto permutation_matrix_val = permutation_matrix_.value();
@@ -422,6 +419,7 @@ void snLinK::build_G_component(std::vector<std::shared_ptr<Matrix>>& D, std::vec
         } else {
             K_buffer = K[iD];
         }
+        // Future assignments to K_buffer_eigen are automatically written to K_buffer.
         auto K_buffer_eigen = linalg::eigen_map(*K_buffer);
         
         timer_off("snLinK: Transform K");
@@ -437,19 +435,16 @@ void snLinK::build_G_component(std::vector<std::shared_ptr<Matrix>>& D, std::vec
             // K buffer (i.e., delta K) must be back-transformed and added to Psi4 K separately if cartesian transformation is forced...
             if (force_cartesian) {
                 K_buffer_eigen = eval_exx();
-                //K_buffer_eigen = K_buffer_eigen; 
                 K_buffer->back_transform(cartao_to_ao_matrix_);
                 K[iD]->add(K_buffer);
             // ... otherwise the computation and addition can be bundled together 
             } else {
                 K_buffer_eigen += eval_exx();
-                //K_buffer_eigen += K_buffer_eigen; 
             }
 
         // ... else compute full K 
         } else {
             K_buffer_eigen = eval_exx();        
-            //K_buffer_eigen = K_buffer_eigen; 
             if (force_cartesian) {
                 K[iD]->back_transform(K_buffer, cartao_to_ao_matrix_);
             }
