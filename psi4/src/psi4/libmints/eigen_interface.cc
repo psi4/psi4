@@ -54,7 +54,8 @@ std::vector<Eigen::Map<RowMatrixXd>> eigen_maps(Matrix& matrix) {
 
 Matrix matrix_from_eigen(const Eigen::MatrixXd& eigen_mat, const std::string& name) {
     Matrix new_matrix(name, static_cast<int>(eigen_mat.rows()), static_cast<int>(eigen_mat.cols()) );
-    new_matrix.copy_into_irrep(eigen_mat.data());
+    // Eigen auto-magically handles the row/column-major layout swap here.
+    eigen_map(new_matrix) = eigen_mat;
     return new_matrix;
 }
 
