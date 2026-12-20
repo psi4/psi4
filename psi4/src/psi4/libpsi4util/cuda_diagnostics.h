@@ -33,7 +33,7 @@
  *  \brief Readable explanations of CUDA failures, shared by every GPU-using component.
  *
  *  Only available when psi4 links the CUDA runtime (PSI4_HAS_CUDA_RUNTIME), e.g., through
- *  cuEST or a device-enabled GauXC.
+ *  a device-enabled GauXC.
  */
 
 #ifdef PSI4_HAS_CUDA_RUNTIME

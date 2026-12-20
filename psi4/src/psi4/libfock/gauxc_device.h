@@ -30,8 +30,8 @@
 #define LIBFOCK_GAUXC_DEVICE_H
 
 /*! \file gauxc_device.h
- *  \brief Readable failures for GauXC GPU requests, shared by the DFT (GAUXC_USE_GPU) and
- *  sn-LinK (SNLINK_USE_GPU) interfaces.
+ *  \brief Readable failures for GauXC GPU requests, used by the following interfaces:
+ *         - sn-LinK (SNLINK_USE_GPU)
  */
 
 #ifdef USING_gauxc
