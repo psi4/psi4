@@ -97,10 +97,13 @@ Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> snLinK::generate_permut
     Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> permutation_matrix(psi4_basisset->nbf());
 
     // general array for how to reorder integrals
-    std::vector<int> cca_integral_order(2*gauxc_max_am_ + 1, 0);
-   
+    // size by the basis, not gauxc_max_am_: GauXC's limit differs between host and device, and
+    // every AM up to and including the basis maximum needs an entry
+    const int max_am = psi4_basisset->max_am();
+    std::vector<int> cca_integral_order(2*max_am + 1, 0);
+
     // p shells or larger
-    for (size_t l = 1, idx = 1; l != gauxc_max_am_; idx += 2, ++l) {
+    for (int l = 1, idx = 1; l <= max_am; idx += 2, ++l) {
         cca_integral_order[idx] = l;
         cca_integral_order[idx + 1] = -l;
     }
