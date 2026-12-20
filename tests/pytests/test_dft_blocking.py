@@ -27,6 +27,7 @@ def test_dft_atomic_blocking():
             "DFT_RADIAL_POINTS": 85,
             "DFT_REMOVE_DISTANT_POINTS": 0,
             "D_convergence": 1e-8,
+            "DFT_XC_INTEGRATOR_PACKAGES": ["internal"],
         }
     )
 
@@ -40,9 +41,20 @@ def test_dft_atomic_blocking():
     xc_e = 0.0
 
     rho = []
-    points_func = Vpot.properties()[0]
+    internal = Vpot.manager("internal")
+    assert isinstance(internal, psi4.core.VBase)
+    assert internal.get_name() == "Internal"
+    assert Vpot.manager("gauxc") is None
+    assert len(internal.Dao()) == 1
+    assert np.asarray(internal.Dao()[0]).shape == D.shape
+    assert len(internal.Coccao()) == 1
+    Cocc = np.asarray(internal.Coccao()[0])
+    assert Cocc.shape[0] == D.shape[0]
+    assert np.allclose(Cocc @ Cocc.T, np.asarray(internal.Dao()[0]), atol=1.0e-12)
+
+    points_func = internal.properties()[0]
     superfunc = Vpot.functional()
-    grid = Vpot.grid()
+    grid = internal.grid()
     # Loop over atoms and their blocks
     for atom in range(mol.nallatom()):
         xc_atom = 0

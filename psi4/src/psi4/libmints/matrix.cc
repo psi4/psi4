@@ -460,6 +460,8 @@ void Matrix::release() {
 }
 
 void Matrix::copy_from(double ***c) {
+    // n.b. This cannot be refactored to use the inner copy-from.
+    // We'd need to pass c[h][0][0], which is not valid for an empty irrep.
     for (int h = 0; h < nirrep_; ++h) {
         // For historical reasons, Psi permits callers to let c[h] be whatever garbage
 	// the caller wants, so long as there's no need to actually copy into irrep h.
