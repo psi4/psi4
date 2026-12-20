@@ -1,4 +1,4 @@
-find_package(Libxc 7.2.1 COMPONENTS C CONFIG QUIET)  # edit in codedeps
+find_package(Libxc 7.0.0 COMPONENTS C CONFIG QUIET)  # edit in codedeps
 
 if(${Libxc_FOUND})
     get_property(_loc TARGET Libxc::xc PROPERTY LOCATION)

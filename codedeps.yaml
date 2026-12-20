@@ -938,8 +938,8 @@ data:
       commit: 7.2.1
     cmake:
       name: Libxc
-      constraint: 7.2.1
-      constraint_note: "v7.2.1 required, the current release; anything older than 7.1.0 lacks LDA_XC_TH_FL, which was renamed from GGA_XC_TH_FL in libxc 7.1"
+      constraint: 7.0.0
+      constraint_note: "any v7 accepted (TH-FL is registered under whichever of GGA_XC_TH_FL or LDA_XC_TH_FL the runtime libxc provides); v7.2.1 fetched when building; avoid v7.2.0"
       target: Libxc::xc
       components:
         - C
