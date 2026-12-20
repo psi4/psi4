@@ -315,7 +315,7 @@ SharedMatrix GauRV::compute_gradient() {
     int natom = primary_->molecule()->natom();
     auto G = std::make_shared<Matrix>("XC Gradient", natom, 3);
 
-    G->copy_from(grad_xc.data());
+    G->copy_into_irrep(grad_xc.data());
 
     quad_values_["FUNCTIONAL"] = 0.0;
     quad_values_["RHO_A"] = 0.0;
@@ -351,7 +351,7 @@ SharedMatrix GauUV::compute_gradient() {
     int natom = primary_->molecule()->natom();
     auto G = std::make_shared<Matrix>("XC Gradient", natom, 3);
 
-    G->copy_from(grad_xc.data());
+    G->copy_into_irrep(grad_xc.data());
 
     quad_values_["FUNCTIONAL"] = 0.0;
     quad_values_["RHO_A"] = 0.0;
