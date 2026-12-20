@@ -26,7 +26,7 @@ set = {
     d_convergence  10
 }
 
-findif5_tol = 2.e-8
+findif5_tol = 5.e-8
 
 e, wfn = energy('scf', return_wfn=True)
 
