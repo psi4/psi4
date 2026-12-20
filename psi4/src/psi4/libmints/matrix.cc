@@ -463,14 +463,17 @@ void Matrix::copy_from(double ***c) {
     // n.b. This cannot be refactored to use the inner copy-from.
     // We'd need to pass c[h][0][0], which is not valid for an empty irrep.
     for (int h = 0; h < nirrep_; ++h) {
-        size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
-        if (size) memcpy(&(matrix_[h][0][0]), &(c[h][0][0]), size);
+        // For historical reasons, Psi permits callers to let c[h] be whatever garbage
+	// the caller wants, so long as there's no need to actually copy into irrep h.
+        if (rowspi_[h] && colspi_[h ^ symmetry_]) copy_into_irrep(c[h][0], h);
     }
 }
 
-void Matrix::copy_from(const double *const data, int h) {
-        size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
-        if (size) memcpy(&(matrix_[h][0][0]), data, size);
+void Matrix::copy_into_irrep(const double *const data, size_t h) {
+    if (h >= nirrep_) throw PSIEXCEPTION("Matrix::copy_into_irrep: Irrep out of bounds.");
+    size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
+    if ((size) && (data == nullptr)) throw PSIEXCEPTION("Matrix::copy_into_irrep: Can't copy from nullptr into nonempty symmetry block");
+    if (size) memcpy(&(matrix_[h][0][0]), data, size);
 }
 
 // Sets all elements of matrix to val
@@ -2687,10 +2690,13 @@ void Matrix::transform(const Matrix &a, const Matrix &transformer) {
 void Matrix::apply_symmetry(const Matrix &a, const Matrix &transformer) {
 
     // Check dimensions of the two matrices and symmetry
-    if (a.nirrep() > 1) {
-        throw PSIEXCEPTION("Matrix::apply_symmetry: first matrix must have no symmetry.\n");
+    if (a.nirrep() != 1) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: first matrix must only have the totally symmetric irrep.\n");
     }
-    if (a.nrow() != transformer.rowdim(0) || a.ncol() != transformer.ncol()) {
+    if (transformer.nirrep() == 0) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: AO->SO matrix needs irreps.\n");
+    }
+    if (a.nrow() != transformer.rowdim(0) || a.ncol() != transformer.rowdim(0)) {
         a.print();
         transformer.print();
         throw PSIEXCEPTION("Matrix::apply_symmetry: simple to regular. Sizes are not compatible.\n");

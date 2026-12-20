@@ -291,8 +291,8 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     void copy(const Matrix* cp);
     /** @} */
 
-    /// Copies data from the passed matrix to this matrix_
-    void copy_from(const double* const, int h=0);
+    /// Copies data into irrep *h*, row-major order: 0|0, 0|1, ..., 1|0, 1|1, ....
+    void copy_into_irrep(const double* const, size_t h=0);
 
     /// Returns an Armadillo matrix
     arma::mat to_armadillo_matrix(int h=0);
@@ -781,10 +781,11 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     /// Scale column n of irrep h by a
     void scale_column(int h, int n, double a);
 
-    /** Special function to add symmetry to a Matrix .
+    /** Special function to set this to be the symmetry-adapted form of a square matrix.
      *
-     *  \param a Matrix to transform
-     *  \param transformer The matrix returned by PetiteList::aotoso() that acts as the transformer
+     *  \param a Matrix to transform. nao x nao.
+     *  \param transformer The matrix returned by PetiteList::aotoso() that acts as the transformer.
+     *                     Dimensions [nao, ..., nao] x nsopi
      */
     void apply_symmetry(const Matrix& a, const Matrix& transformer);
     void apply_symmetry(const SharedMatrix& a, const SharedMatrix& transformer);
