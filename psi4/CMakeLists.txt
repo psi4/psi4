@@ -164,6 +164,8 @@ if(${ENABLE_gauxc})
     if(gauxc_ENABLE_GPU)
         # psi4 only links CUDA libs (through gauxc::gauxc), so a toolkit suffices; no CUDA compiler needed
         find_package(CUDAToolkit REQUIRED)
+        get_property(_loc TARGET CUDA::cudart PROPERTY LOCATION)
+        list(APPEND _addons ${_loc})
     endif()
 
     find_package(gauxc CONFIG REQUIRED COMPONENTS IntegratorXX ExchCXX)  # edit in codedeps

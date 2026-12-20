@@ -103,7 +103,8 @@ Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> snLinK::generate_permut
     std::vector<int> cca_integral_order(2*max_am + 1, 0);
 
     // p shells or larger
-    for (int l = 1, size_t idx = 1; l <= max_am; idx += 2, ++l) {
+    size_t idx = 1;
+    for (int l = 1; l <= max_am; idx += 2, ++l) {
         cca_integral_order[idx] = l;
         cca_integral_order[idx + 1] = -l;
     }
@@ -414,8 +415,8 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
     ExchCXX::Functional dummy_func_key = ExchCXX::functional_map.value(dummy_func_str);
     ExchCXX::XCFunctional dummy_func = { ExchCXX::Backend::builtin, dummy_func_key, spin };  
 
-    // construct integrator
-    integrator_ = integrator_factory_->get_shared_instance(dummy_func, gauxc_load_balancer); 
+    // construct integrator (on the GPU this builds GauXC's device work driver and buffers)
+    integrator_ = on_device([&] { return integrator_factory_->get_shared_instance(dummy_func, gauxc_load_balancer); });
  
     timer_off("snLinK: Construct GauXC Integrator");
     

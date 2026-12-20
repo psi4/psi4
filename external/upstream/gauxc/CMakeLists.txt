@@ -66,6 +66,15 @@ if(${ENABLE_gauxc})
 
         message(STATUS "Suitable gauxc could not be located, ${Magenta}Building gauxc${ColourReset} instead.")
 
+        # Same CUDA/MAGMA hints psi4-core gets. Only forward what's set, as FindMAGMA skips its
+        # pkg-config lookup whenever MAGMA_ROOT_DIR is defined, even empty
+        set(_gauxc_device_args)
+        foreach(_var CMAKE_CUDA_HOST_COMPILER CUDAToolkit_ROOT MAGMA_ROOT_DIR MAGMA_INCLUDE_DIR MAGMA_LIBRARY)
+            if(NOT "${${_var}}" STREQUAL "")
+                list(APPEND _gauxc_device_args "-D${_var}:STRING=${${_var}}")
+            endif()
+        endforeach()
+
         include(ExternalProject)
         ExternalProject_Add(gauxc_external
             DEPENDS lapack_external 
@@ -105,6 +114,7 @@ if(${ENABLE_gauxc})
                          -DOpenMP_CXX_LIB_NAMES:STRING=${OpenMP_CXX_LIB_NAMES}
                          -DBLAS_LIBRARIES:STRING=${BLAS_LIBRARIES}
                          -DCMAKE_CUDA_ARCHITECTURES:STRING=${CMAKE_CUDA_ARCHITECTURES}
+                         ${_gauxc_device_args}
                          # CMAKE_PREFIX_PATH propagates to GauXC's FetchContent builds (ExchCXX)
                          # allowing ExchCXX to find Psi4's LibXC without rebuilding from source
                          -DCMAKE_PREFIX_PATH:STRING=${STAGED_INSTALL_PREFIX};${CMAKE_PREFIX_PATH})

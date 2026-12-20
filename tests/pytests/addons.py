@@ -184,7 +184,9 @@ _programs = {
     "otr": psi4.addons("otr"),
     "cint": psi4.addons("cint"),
     # nvidia_compute_capability() is cached, so nvidia-smi runs once per session
-    "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[1] >= (8, 0),
+    # cuda_cc8 needs *every* visible GPU >=8.0 since psi4 will run on CUDA's default device,
+    #   and nvidia-smi's order needn't match CUDA's.
+    "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[0] >= (8, 0),
     "cuda": nvidia_compute_capability() is not None,
 }
 
@@ -212,16 +214,20 @@ def _using(program: str) -> None:
 
     if program not in _using_cache:
         if program == "cuda_cc8":
-            import_message = f"Not detecting Nvidia GPU (8.0). Switch hardware to enable tests."
+            import_message = ("Not detecting Nvidia GPU (8.0) on every visible device. Switch hardware, "
+                              "or on a mixed node set CUDA_VISIBLE_DEVICES to the >=8.0 GPU, to enable tests.")
         elif program == "cuda":
-            import_message = f"Not detecting Nvidia GPU. Switch hardware to enable tests."
+            import_message = "Not detecting Nvidia GPU. Switch hardware to enable tests."
         else:
             import_message = f"Not detecting module {program}. Install package if necessary to enable tests."
         skip = pytest.mark.skipif(has_program(program) is False, reason=import_message)
         general = pytest.mark.addon
         particular = getattr(pytest.mark, program)
 
-        if program == "qcmanybody":
+        if program in ["cuda", "cuda_cc8"]:
+            # hardware, not an addon: keep out of `-m addon` selections
+            all_marks = (skip, particular)
+        elif program == "qcmanybody":
             all_marks = (skip, general, particular, getattr(pytest.mark, "nbody"))
         elif program in ["gauxc_cpu", "gauxc_gpu"]:
             all_marks = (skip, general, particular, getattr(pytest.mark, "gauxc"))

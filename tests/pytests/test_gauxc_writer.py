@@ -46,7 +46,7 @@ def mols():
     [
         pytest.param({"set": "bse:cc-pVDZ", "tol": 11}, id="cc-pVDZ"),
         pytest.param({"set": "bse:cc-pVTZ", "tol": 11}, id="cc-pVTZ"),
-        pytest.param({"set": "bse:cc-pVQZ", "tol": 10}, id="cc-pVQZ"),
+        pytest.param({"set": "bse:cc-pVQZ", "tol": 10}, id="cc-pVQZ", marks=pytest.mark.medlong),
     ],
 )
 #@pytest.mark.parametrize(

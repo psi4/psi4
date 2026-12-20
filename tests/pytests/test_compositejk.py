@@ -29,7 +29,6 @@ SNLINK_SEMINUM_REF = {
 def outfile_offset():
     """Byte offset of the end of the shared pytest output file."""
 
-    psi4.core.flush_outfile()
     outfile = Path("pytest_output.dat")
     return outfile.stat().st_size if outfile.exists() else 0
 
@@ -42,7 +41,6 @@ def assert_snlink_execution_space(use_gpu, offset):
     whole file would happily match a banner printed by an earlier test.
     """
 
-    psi4.core.flush_outfile()
     with open("pytest_output.dat", "rb") as fp:
         fp.seek(offset)
         output = fp.read().decode(errors="replace")

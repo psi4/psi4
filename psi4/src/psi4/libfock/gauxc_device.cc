@@ -84,9 +84,14 @@ std::string failure_message(const std::string& what, const std::string& option, 
     if (!device_desc.empty()) msg << ": " << device_desc;
     msg << ".\n\n" << what << "\n"
         << "  This is almost always the GPU or the GauXC build, not the input. GauXC runs only on GPU\n"
+#ifdef GAUXC_HAS_CUDA
         << "  architectures it was compiled for (list them with `cuobjdump --list-elf libgauxc.so`;\n"
         << "  CUDA 13 cannot target compute capability below 7.5). Run on a supported GPU, rebuild GauXC\n"
         << "  with this compute capability in CMAKE_CUDA_ARCHITECTURES, or set " << option << " false to\n"
+#else
+        << "  architectures it was compiled for. Run on a supported GPU, rebuild GauXC for this GPU's\n"
+        << "  architecture, or set " << option << " false to\n"
+#endif
         << "  run GauXC on the CPU.\n";
     return msg.str();
 }
