@@ -102,7 +102,7 @@ void GauXCBase::initialize() {
       {"EM", GauXC::RadialQuad::MurrayHandyLaming}
     };
     if (!options_["GAUXC_RADIAL_SCHEME"].has_changed()) {
-	auto it = radial_scheme_map.find(options_.get_str("GAUXC_PRUNING_SCHEME"));
+	auto it = radial_scheme_map.find(options_.get_str("GAUXC_RADIAL_SCHEME"));
         std::string result = (it != radial_scheme_map.end()) ? it->first : "TREUTLER";
 	options_.set_str("SCF", "GAUXC_RADIAL_SCHEME", result);
 	options_.get("GAUXC_RADIAL_SCHEME").dechanged();
