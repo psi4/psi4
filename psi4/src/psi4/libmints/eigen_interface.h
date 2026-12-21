@@ -53,6 +53,7 @@ Matrix matrix_from_eigen(const Eigen::MatrixXd& eigen_mat, const std::string& na
 std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate_permutation_to_cca(const BasisSet& basis);
 
 /// Run self-tests for the Eigen interface.
+/// eigen reduces to NumPy after pybinding, so direct pytests are not viable. Hence this solution.
 void test_eigen_interface();
 
 }  // namespace linalg

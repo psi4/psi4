@@ -40,7 +40,7 @@ Eigen::Map<RowMatrixXd> eigen_map(Matrix& matrix) {
         message += "Use linalg::eigen_maps() instead.";
         throw PSIEXCEPTION(message);
     }
-    else if (matrix.nirrep() > 1) {
+    else if (matrix.nirrep() == 0) {
         std::string message = "linalg::eigen_map() called, but matrix has no irreps! ";
         throw PSIEXCEPTION(message);
     }
@@ -136,6 +136,29 @@ void test_eigen_interface() {
         throw PSIEXCEPTION("test_eigen_interface: eigen_map edit did not propagate to the Matrix.");
     }
 
+    // eigen_map must reject matrices without exactly one irrep.
+    bool eigen_map_threw = false;
+    try {
+        Matrix no_irreps;
+        (void)eigen_map(no_irreps);
+    } catch (const PsiException&) {
+        eigen_map_threw = true;
+    }
+    if (!eigen_map_threw) {
+        throw PSIEXCEPTION("test_eigen_interface: eigen_map did not throw for a 0-irrep Matrix.");
+    }
+    eigen_map_threw = false;
+    try {
+        Matrix multiple_irreps("multiple_irreps", Dimension(std::vector<int>{1, 1}),
+                               Dimension(std::vector<int>{1, 1}));
+        (void)eigen_map(multiple_irreps);
+    } catch (const PsiException&) {
+        eigen_map_threw = true;
+    }
+    if (!eigen_map_threw) {
+        throw PSIEXCEPTION("test_eigen_interface: eigen_map did not throw for a multi-irrep Matrix.");
+    }
+
     // The same checks for eigen_maps, with multiple irreps and non-square blocks.
     const Dimension rowdims(std::vector<int>{2, 3});
     const Dimension coldims(std::vector<int>{4, 5});
@@ -182,9 +205,13 @@ void test_eigen_interface() {
     }
 
     // The same checks for a non-totally-symmetric matrix. For C = P * Q,
-    // block h of C is P[h] * Q[h ^ P.symmetry()].
-    Matrix sym_P("sym_P", rowdims, coldims, 1);
-    Matrix sym_Q("sym_Q", coldims, qcoldims, 1);
+    // block h of C is P[h] * Q[h ^ P.symmetry()]. The dimensions also include
+    // empty blocks where colspi_[h] differs from colspi_[h ^ symmetry_].
+    const Dimension sym_rowdims(std::vector<int>{2, 0});
+    const Dimension sym_coldims(std::vector<int>{0, 3});
+    const Dimension sym_qcoldims(std::vector<int>{4, 2});
+    Matrix sym_P("sym_P", sym_rowdims, sym_coldims, 1);
+    Matrix sym_Q("sym_Q", sym_coldims, sym_qcoldims, 1);
     for (int h = 0; h != sym_P.nirrep(); ++h) {
         for (int i = 0; i != sym_P.rowdim(h); ++i) {
             for (int j = 0; j != sym_P.coldim(h ^ sym_P.symmetry()); ++j) {
@@ -212,10 +239,10 @@ void test_eigen_interface() {
         }
     }
 
-    Matrix sym_M("sym_M", rowdims, coldims, 1);
+    Matrix sym_M("sym_M", sym_rowdims, sym_coldims, 1);
     auto sym_M_maps = eigen_maps(sym_M);
-    sym_M_maps[1](2, 3) = 42.0;
-    if (sym_M.get(1, 2, 3) != 42.0) {
+    sym_M_maps[0](1, 2) = 42.0;
+    if (sym_M.get(0, 1, 2) != 42.0) {
         throw PSIEXCEPTION(
             "test_eigen_interface: eigen_maps edit did not propagate to a non-totally-symmetric Matrix.");
     }
