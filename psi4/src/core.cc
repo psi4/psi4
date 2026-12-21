@@ -84,8 +84,14 @@ bool brianEnableEnvValue = false;
 
 BrianCookie brianCookie = 0;
 
+// Master switch for BrianQC handling the non-XC parts of SCF (J/K, one-electron integrals,
+// diagonalization, CPHF). Set by the BRIANQC_ENABLE option or environment variable.
 bool brianEnable = false;
-bool brianEnableDFT = true;
+// True iff brianCOMInitDFT has been called on brianCookie for the current SCF, which happens only
+// when "BRIANQC" is in DFT_XC_INTEGRATOR_PACKAGES and BrianQCBase::initialize() succeeds. When true,
+// BrianQC's own J/K builds already carry the functional's exact-exchange weights, so Psi4 must
+// not apply x_alpha/x_beta again. Reset by HF::subclass_init() before the potential is set up.
+bool brianDFTInitialized = false;
 brianInt brianRestrictionType = 0;
 bool brianCPHFFlag = false;
 bool brianCPHFLeftSideFlag = false;
@@ -1142,9 +1148,6 @@ bool psi4_python_module_initialize() {
             brianInit();
         }
     }
-
-    const char* brianEnableDFTEnv = getenv("BRIANQC_ENABLE_DFT");
-    brianEnableDFT = brianEnableDFTEnv ? (bool)atoi(brianEnableDFTEnv) : true;
 #endif
 
     initialized = true;

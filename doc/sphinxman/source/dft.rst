@@ -340,11 +340,12 @@ any of these options, see the relevant section below, or in the preceding
 Integrators
 ~~~~~~~~~~~
 |PSIfour| performs the numerical integrations necessary for KS-DFT through an integrator. |PSIfour| has its own
-integrator, "internal", and an interface to :ref:`GauXC <sec:gauxc>`, "gauxc", which also provides GPU support.
+integrator, "internal", and interfaces to :ref:`GauXC <sec:gauxc>`, "gauxc", and :ref:`BrianQC <sec:brianqc>`,
+"brianqc", both of which provide GPU support.
 
 |PSIfour| allows multiple integrators to be initialized. |PSIfour| will attempt the computation with each initialized integrator and fall back to the next integrator if the current one cannot perform the desired computation.
 
-The integrators to be tried, in order, are set by the array |scf__dft_xc_integrator_packages|, which defaults to ``["internal"]``. Acceptable values are "internal" and, when |PSIfour| is built with GauXC, "gauxc".
+The integrators to be tried, in order, are set by the array |scf__dft_xc_integrator_packages|, which defaults to ``["internal"]``. Acceptable values are "internal" and, when |PSIfour| is built with them, "gauxc" and "brianqc".
 
 Spin/Symmetry Treatment
 ~~~~~~~~~~~~~~~~~~~~~~~
