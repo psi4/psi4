@@ -254,7 +254,19 @@ void export_functional(py::module &m) {
             return std::make_shared<DFTGrid>(mol, basis, int_opts, string_opts, Process::environment.options);
         });
 
-    py::class_<VBase, std::shared_ptr<VBase>>(m, "VBase", "docstring")
+    py::class_<DensityFunctionalIntegratorManager, std::shared_ptr<DensityFunctionalIntegratorManager>>(
+        m, "DensityFunctionalIntegratorManager", "Backend-neutral Kohn-Sham integration manager.")
+        .def("get_name", &DensityFunctionalIntegratorManager::get_name, "Returns the integration backend name.")
+        .def("basis", &DensityFunctionalIntegratorManager::basis, "Returns the integration basis set.")
+        .def("functional", &DensityFunctionalIntegratorManager::functional, "Returns the superfunctional.")
+        .def("quadrature_values", &DensityFunctionalIntegratorManager::quadrature_values,
+             "Returns the quadrature values.")
+        .def("collocation_size", &DensityFunctionalIntegratorManager::collocation_size,
+             "Returns the number of doubles stored as basis functions and their derivatives evaluated on the grid.")
+        .def("Dao", &DensityFunctionalIntegratorManager::Dao, "Returns the internal AO densities.");
+
+    py::class_<VBase, DensityFunctionalIntegratorManager, std::shared_ptr<VBase>>(
+        m, "VBase", "Psi4's internal Kohn-Sham integrator.")
         .def_static("build",
                     [](std::shared_ptr<BasisSet> &basis, std::shared_ptr<SuperFunctional> &func, std::string type) {
                         return VBase::build_V(basis, func, Process::environment.options, type);
@@ -272,7 +284,7 @@ void export_functional(py::module &m) {
              "Constructs a collocation cache to prevent recomputation.")
         .def("clear_collocation_cache", &VBase::clear_collocation_cache, "Clears the collocation cache.")
         .def("set_D", &VBase::set_D, "Sets the internal density.")
-        .def("Dao", &VBase::set_D, "Returns internal AO density.")
+        .def("Dao", &VBase::Dao, "Returns internal AO densities.")
         .def("compute_V", &VBase::compute_V, "doctsring")
         .def("compute_Vx", &VBase::compute_Vx, "doctsring")
         .def("compute_gradient", &VBase::compute_gradient, "Compute the DFT nuclear gradient contribution.")
