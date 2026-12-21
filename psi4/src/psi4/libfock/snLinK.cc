@@ -193,6 +193,14 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
     // => Part #1: Options Processing <= //
     timer_on("snLinK: Options Processing");
 
+    // validate GPU memory percentage
+    const int gpu_mem = options_.get_int("SNLINK_GPU_MEM");
+    if (gpu_mem < 1 || gpu_mem > 100) {
+        throw PSIEXCEPTION("Invalid input for option SNLINK_GPU_MEM (" + std::to_string(gpu_mem) +
+                           "). SNLINK_GPU_MEM is the percentage of available GPU memory to allocate "
+                           "to snLinK and must be between 1 and 100.");
+    }
+
     // set a few Psi4-specific parameters
     incfock_iter_ = false;
   
@@ -225,7 +233,7 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
 #ifdef GAUXC_HAS_DEVICE 
     if (use_gpu_) {
         on_device([&] {
-            rt = std::make_unique<GauXC::DeviceRuntimeEnvironment>( GAUXC_MPI_CODE(MPI_COMM_WORLD,) 0.01*options_.get_int("SNLINK_GPU_MEM"));
+            rt = std::make_unique<GauXC::DeviceRuntimeEnvironment>( GAUXC_MPI_CODE(MPI_COMM_WORLD,) 0.01*gpu_mem);
         });
     } else { 
         rt = std::make_unique<GauXC::RuntimeEnvironment>( GAUXC_MPI_CODE(MPI_COMM_WORLD) );
