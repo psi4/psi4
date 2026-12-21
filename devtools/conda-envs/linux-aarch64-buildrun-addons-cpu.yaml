@@ -24,7 +24,7 @@ dependencies:
   - libint
   #- libint-cxx-devel=*=lite*  # opt'l with libint; Optionally for linux-64, use a low-AM libint to be supplemented with libcint. Needs `-DMAX_AM_ERI=4`
   - libint-cxx-devel          # req'd with libint; Required to bring libboost-headers and eigen to compile against.
-  - libxc-c=7.1.2
+  - libxc-c=7.2.1=cpu_*
   - optking>=0.5.0
   - qcelemental>=0.50.4
   - qcengine>=0.52.0
@@ -33,7 +33,7 @@ dependencies:
   - dkh
   - exchcxx                   # req'd with gauxc
   - fortran-compiler<2
-  - gauxc
+  - gauxc=*=cpu_nompi*
   - highfive                  # req'd with gauxc
   - integratorxx
   - libcint>=6.1.2

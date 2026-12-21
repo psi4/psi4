@@ -1240,14 +1240,14 @@ mv env_p4dev.yaml {full_conda_envs}/linux-64-buildrun-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-aarch64 --lapack openblas --disable addons docs
 CONDA_SUBDIR=linux-aarch64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
-mv env_p4dev.yaml {full_conda_envs}/linux-aarch64-buildrun.yaml
+mv env_p4dev.yaml {full_conda_envs}/linux-aarch64-buildrun-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-64 --lapack mkl --disable addons docs
 CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 mv env_p4dev.yaml {full_conda_envs}/osx-64-buildrun-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-arm64 --lapack newaccelerate --disable addons docs
-CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
+CONDA_OVERRIDE_OSX=13.3 CONDA_SUBDIR=osx-arm64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 mv env_p4dev.yaml {full_conda_envs}/osx-arm64-buildrun-cpu.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform win-64 --lapack mkl --disable addons docs
@@ -1281,8 +1281,8 @@ mv env_p4dev.yaml          {full_conda_envs}/linux-64-buildrun-addons-cuda.yaml
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform linux-aarch64 --lapack openblas --disable docs
 CONDA_SUBDIR=linux-aarch64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
 conda-lock -f env_p4dev.yaml -f temp_override.yaml --kind env -p linux-aarch64
-mv conda-linux-aarch64.lock.yml {full_conda_envs}/linux-aarch64-buildrun-addons-py{pyver}.lock.yaml
-mv env_p4dev.yaml          {full_conda_envs}/linux-aarch64-buildrun-addons.yaml
+mv conda-linux-aarch64.lock.yml {full_conda_envs}/linux-aarch64-buildrun-addons-cpu-py{pyver}.lock.yaml
+mv env_p4dev.yaml          {full_conda_envs}/linux-aarch64-buildrun-cpu-addons.yaml
 
 {full_cmake_S}/conda/psi4-path-advisor.py env --platform osx-64 --lapack mkl --disable docs
 CONDA_OVERRIDE_OSX=13 CONDA_SUBDIR=osx-64 conda env create -n $PNAME -f env_p4dev.yaml --dry-run
