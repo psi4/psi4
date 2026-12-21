@@ -1948,7 +1948,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         tmp.add(std::string("INTERNAL"));
         /*- The array of DFT integrators to try, falling back to the next if the other has an
         error (usually not supporting the desired feature). Available integrators depend on
-        your local Psi configuration. Currently, only INTERNAL is available. -*/
+        your local Psi configuration. At most, they are INTERNAL and GAUXC. -*/
         options.add("DFT_XC_INTEGRATOR_PACKAGES", new ArrayType(tmp));
         /*- Number of spherical points (A :ref:`Lebedev Points <table:lebedevorder>` number). -*/
         options.add_int("DFT_SPHERICAL_POINTS", 302);
@@ -2023,6 +2023,32 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_str("UHF_NOONS", "3");
         /*- Save the UHF NOs -*/
         options.add_bool("SAVE_UHF_NOS", false);
+
+        /*- SUBSECTION GAUXCDFT -*/
+#ifdef USING_gauxc
+        /*- Load Balancer kernel for KS !expert -*/
+        options.add_str("GAUXC_LOAD_BALANCER_KERNEL", "DEFAULT", "DEFAULT REPLICATED REPLICATED-PETITE REPLICATED-FILLIN");
+        /*- Pruning scheme for KS grids. If not set, pulls from DFT_PRUNING_SCHEME, sending unsupported options to robust.
+	    The recommended scheme is robust. !expert -*/
+        options.add_str("GAUXC_PRUNING_SCHEME", "NONE", "ROBUST TREUTLER NONE");
+        /*- Radial Scheme for KS grid. If not explicitly set, taken from DFT_RADIAL_SCHEME, sending unsupported options to treutler. -*/
+        options.add_str("GAUXC_RADIAL_SCHEME", "TREUTLER", "MURA TREUTLER EM");
+        /*- Maximum number of grid points per grid block for GauXC !expert -*/ 
+        options.add_int("GAUXC_GRID_BATCH_SIZE", 512);
+        /*- Number of spherical points in GauXC grid. Pulls from DFT_SPHERICAL_POINTS if not explicitly set. !expert -*/
+        options.add_int("GAUXC_SPHERICAL_POINTS", 302);
+        /*- Number of radial points in GauXC grid. Pulls from DFT_RADIAL_POINTS if not explicitly set. !expert -*/
+        options.add_int("GAUXC_RADIAL_POINTS", 75);
+        /*- Tolerance when evaluating GauXC basis functions. Pulls from DFT_BASIS_TOLERANCE if not explicitly set. !expert -*/
+        options.add_double("GAUXC_BASIS_TOLERANCE", 1e-12);
+        /*- Nuclear weights scheme. Pulls from DFT_NUCLEAR_SCHEME if not set, sending unsupported options to Stratmann.
+	    Stratmann is called SSF in GauXC. -*/
+        options.add_str("GAUXC_NUCLEAR_SCHEME", "STRATMANN", "BECKE STRATMANN");
+        /*- Use GPU for GauXC? -*/
+        options.add_bool("GAUXC_USE_GPU", false);
+        /*- Proportion (in %) of available GPU memory to allocate to GauXC. !expert-*/
+        options.add_int("GAUXC_GPU_MEM", 90);
+#endif
 
         /*- SUBSECTION TDSCF -*/
         /*- Number of roots (excited states) we should seek to converge. This
