@@ -194,7 +194,7 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
     timer_on("snLinK: Options Processing");
 
     // validate GPU memory percentage
-    int gpu_mem = options_.get_int("SNLINK_GPU_MEM");
+    const int gpu_mem = options_.get_int("SNLINK_GPU_MEM");
     if (gpu_mem < 1 || gpu_mem > 100) {
         throw PSIEXCEPTION("Invalid input for option SNLINK_GPU_MEM (" + std::to_string(gpu_mem) +
                            "). SNLINK_GPU_MEM is the percentage of available GPU memory to allocate "
