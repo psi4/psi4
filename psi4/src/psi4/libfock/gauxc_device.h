@@ -31,6 +31,7 @@
 
 /*! \file gauxc_device.h
  *  \brief Readable failures for GauXC GPU requests, used by the following interfaces:
+ *         - KS-DFT (GAUXC_USE_GPU)
  *         - sn-LinK (SNLINK_USE_GPU)
  */
 

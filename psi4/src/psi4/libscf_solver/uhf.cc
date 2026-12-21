@@ -44,6 +44,9 @@
 #include "psi4/libciomr/libciomr.h"
 #include "psi4/libfock/jk.h"
 #include "psi4/libfock/v.h"
+#ifdef USING_gauxc
+#include "psi4/libfock/gauxc_int.h"
+#endif
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libiwl/iwl.hpp"
 #include "psi4/libmints/basisset.h"
@@ -1244,6 +1247,11 @@ void UHF::setup_potential() {
             if (integrator == "INTERNAL") {
                 managers.push_back(std::make_shared<UV>(functional_, basisset_, options_));
             }
+#ifdef USING_gauxc
+            else if (integrator == "GAUXC") {
+                managers.push_back(std::make_shared<GauUV>(functional_, basisset_, options_));
+            }
+#endif
             else {
                     throw PSIEXCEPTION("Integrator name " + integrator + " didn't match any registered integrator.");
             }
