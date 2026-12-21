@@ -26,6 +26,7 @@
  * @END LICENSE
  */
 
+#include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pytypes.h>
@@ -43,6 +44,7 @@
 #include "psi4/libmints/local.h"
 #include "psi4/libmints/vector3.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libmints/eigen_interface.h"
 #include "psi4/libmints/pointgrp.h"
 #include "psi4/libmints/extern.h"
 #include "psi4/libmints/sobasis.h"
@@ -717,6 +719,12 @@ void export_mints(py::module& m) {
             py::return_value_policy::reference_internal);
 
     // Free functions
+    m.def("eigen_map", &linalg::eigen_map, py::keep_alive<0, 1>(),
+          "Map a single-irrep Matrix onto its underlying Eigen data.", "matrix"_a);
+    m.def("eigen_maps", &linalg::eigen_maps,
+          "Map each irrep block of a Matrix onto its underlying Eigen data.", "matrix"_a);
+    m.def("matrix_from_eigen", &linalg::matrix_from_eigen,
+          "Create a Matrix from an Eigen matrix.", "eigen_mat"_a, "name"_a = "");
     typedef Matrix (*doublet_shared)(const Matrix&, const Matrix&, bool, bool);
     typedef Matrix (*triplet_shared)(const Matrix&, const Matrix&, const Matrix&, bool, bool, bool);
     m.def("doublet", doublet_shared(&linalg::doublet),
