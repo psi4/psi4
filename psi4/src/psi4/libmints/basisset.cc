@@ -1327,17 +1327,19 @@ GauXC::BasisSet<T> BasisSet::to_gauxc_basisset(double basis_tol, bool force_cart
 
     for (auto ishell = 0; ishell != nshell(); ++ishell) {
         auto psi4_shell = shell(ishell);
+	// TODO: Outsource validation to GauXC, when Psi's minimum required version includes
+	//       PR#176.
         if(static_cast<size_t>(psi4_shell.nprimitive()) > GauXC::detail::shell_nprim_max) {
             std::ostringstream oss;
             oss << "Shell has " << psi4_shell.nprimitive() <<
               " primitives but the shell datatype in GauXC is limited to " << GauXC::detail::shell_nprim_max <<
               "!\nTo work around this issue, segment your basis set!\n";
-            throw std::runtime_error(oss.str());
+            throw PSIEXCEPTION(oss.str());
         }
 
         const auto nprim = GauXC::PrimSize(psi4_shell.nprimitive());
-        prim_array alpha;
-        prim_array coeff;
+        prim_array alpha{};
+        prim_array coeff{};
 
         for (auto iprim = 0; iprim != psi4_shell.nprimitive(); ++iprim) {
             alpha.at(iprim) = psi4_shell.exp(iprim);

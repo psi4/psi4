@@ -47,10 +47,9 @@
 #include <memory>
 
 #ifdef USING_gauxc
-#include <gauxc/basisset.hpp>
 namespace GauXC {
 template <typename T>
-class BasisSet;
+struct BasisSet;
 }
 #endif
 

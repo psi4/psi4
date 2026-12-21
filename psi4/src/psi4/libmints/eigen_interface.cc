@@ -26,14 +26,17 @@
  * @END LICENSE
  */
 
+#include "psi4/libmints/basisset.h"
 #include "psi4/libmints/eigen_interface.h"
+
+#include <libint2/config.h>
 
 namespace psi {
 namespace linalg {
 
 Eigen::Map<RowMatrixXd> eigen_map(Matrix& matrix) {
     if (matrix.nirrep() != 1) {
-        std::string message = "linalg::eigen_map() called, but matrix only has one irrep! ";
+        std::string message = "linalg::eigen_map() called, but matrix only has multiple irreps! ";
         message += "Use linalg::eigen_maps() instead.";
         throw PSIEXCEPTION(message);
     }
@@ -85,6 +88,10 @@ std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate
 
     for (int ish = 0, ibf = 0; ish != basis.nshell(); ++ish) {
         auto& sh = basis.shell(ish);
+        if (!sh.is_pure()) {
+            throw PSIEXCEPTION("Does Psi support mixed AM basis sets now? If so, this function needs "
+                               "to be rewritten. Either way, buy a dev more coffee.");
+        }
         auto am = sh.am();
 
         auto ibf_base = ibf;

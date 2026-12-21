@@ -28,7 +28,6 @@
 
 #pragma once
 
-#include "psi4/libmints/basisset.h"
 #include "psi4/libmints/matrix.h"
 
 #include <eigen3/Eigen/Core>
@@ -36,6 +35,7 @@
 #include <optional>
 
 namespace psi {
+class BasisSet;
 namespace linalg {
 
 using RowMatrixXd = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
