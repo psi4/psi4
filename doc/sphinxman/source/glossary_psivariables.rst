@@ -900,9 +900,13 @@ PSI Variables by Alpha
    When dispersion parameters are untweaked for a functional and dispersion
    level, labeled QCVariable also defined.
 
+.. psivar:: DLPNO DIPOLE ENERGY
+
+   Dipole correction [E_h] for distant occupied orbital pairs screened out
+   of DLPNO-MP2, DLPNO-CCSD, and DLPNO-CCSD(T). Each pair contributes once.
+
 .. psivar:: DLPNO LMP2 WEAK PAIR ENERGY
    DLPNO SC-LMP2 PAIR ENERGY
-   DLPNO DIPOLE ENERGY
    DLPNO PNO TRUNCATION ERROR
 
    Various corrections in the overall DLPNO-CCSD correlation energy

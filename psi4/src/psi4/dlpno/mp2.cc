@@ -284,6 +284,7 @@ double DLPNOMP2::compute_energy() {
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_mp2_corr);
     set_scalar_variable("MP2 TOTAL ENERGY", e_mp2_total);
     set_scalar_variable("CURRENT ENERGY", e_mp2_total);
+    set_scalar_variable("DLPNO DIPOLE ENERGY", de_dipole_);
 
     set_scalar_variable("MP2 SINGLES ENERGY", 0.0);
     set_scalar_variable("MP2 DOUBLES ENERGY", e_mp2_corr);

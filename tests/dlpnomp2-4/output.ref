@@ -1,0 +1,462 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+                         Git: Rev {} zzzzzzz
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Monday, 21 December 2026 03:53PM
+
+    Process ID: 14
+    Host:       localhost
+    PSIDATADIR: $CONDA_PREFIX/share/psi4
+    Memory:     500.0 MiB
+    Threads:    1
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶p̶p̶e̶, d̶d̶x̶,
+                d̶f̶t̶d̶3̶, d̶f̶t̶d̶4̶, dkh, ecpint, einsums, f̶o̶r̶t̶e̶, gauxc, g̶c̶p̶,
+                g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶, i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶,
+                i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶, ooo,
+                o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, pcmsolver, p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶,
+                p̶y̶e̶i̶n̶s̶u̶m̶s̶, r̶e̶s̶p̶, s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶,
+                v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+#! DLPNO-MP2 dipole correction for a water dimer with a 10 Angstrom O--O separation.
+
+molecule dimer {
+    0 1
+    O    0.000000    0.000000    0.000000
+    H    0.757000    0.586000    0.000000
+    H   -0.757000    0.586000    0.000000
+    --
+    0 1
+    O    0.000000    0.000000   10.000000
+    H    0.000000    0.757000   10.586000
+    H    0.000000   -0.757000   10.586000
+    symmetry c1
+}
+
+set {
+    basis cc-pvdz
+    freeze_core true
+    scf_type df
+    d_convergence 1.0e-10
+    e_convergence 1.0e-10
+    r_convergence 1.0e-9
+    t_cut_pre 1.0e-3
+}
+
+# All 16 unique intermolecular pairs are treated by the dipole approximation.
+energy('dlpno-mp2')
+
+compare_values(-0.000000284626, variable('DLPNO DIPOLE ENERGY'), 9, 'dipole correction')  #TEST
+compare_values(-0.403199922082, variable('MP2 CORRELATION ENERGY'), 7, 'MP2 correlation energy')  #TEST
+--------------------------------------------------------------------------
+
+Scratch directory: /tmp/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on cd59955b5f14
+*** at Mon Dec 21 15:53:22 2026
+
+   => Loading Basis Set <=
+
+    Name: CC-PVDZ
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4     entry O          line   198 file $CONDA_PREFIX/share/psi4/basis/cc-pvdz.gbs
+    atoms 2-3, 5-6 entry H          line    22 file $CONDA_PREFIX/share/psi4/basis/cc-pvdz.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    500 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: Cs
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.032791057873     5.032791057873     0.000000000000    15.994914619570
+         H           -0.553208942127     5.032791057873     0.757000000000     1.007825032230
+         H           -0.553208942127     5.032791057873    -0.757000000000     1.007825032230
+         O            0.032791057873    -4.967208942127     0.000000000000    15.994914619570
+         H           -0.724208942127    -5.553208942127     0.000000000000     1.007825032230
+         H            0.789791057873    -5.553208942127     0.000000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =      5.76371  B =      0.01844  C =      0.01843 [cm^-1]
+  Rotational constants: A = 172791.79647  B =    552.81784  C =    552.44640 [MHz]
+  Nuclear repulsion =   23.613810426328634
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 20
+  Nalpha       = 10
+  Nbeta        = 10
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-10
+  Density threshold  = 1.00e-10
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: CC-PVDZ
+    Blend: CC-PVDZ
+    Number of shells: 24
+    Number of basis functions: 48
+    Number of Cartesian functions: 50
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+   => Loading Basis Set <=
+
+    Name: (CC-PVDZ AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1, 4     entry O          line   221 file $CONDA_PREFIX/share/psi4/basis/cc-pvdz-jkfit.gbs
+    atoms 2-3, 5-6 entry H          line    51 file $CONDA_PREFIX/share/psi4/basis/cc-pvdz-jkfit.gbs
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.003 GiB; user supplied 0.366 GiB.
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               1
+    Memory [MiB]:               375
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):      49.6528
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (CC-PVDZ AUX)
+    Blend: CC-PVDZ-JKFIT
+    Number of shells: 84
+    Number of basis functions: 232
+    Number of Cartesian functions: 262
+    Spherical Harmonics?: true
+    Max angular momentum: 3
+
+  Minimum eigenvalue in the overlap matrix is 3.4186788456E-02.
+  Reciprocal condition number of the overlap matrix is 9.2164336968E-03.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A         48      48
+   -------------------------
+    Total      48      48
+   -------------------------
+
+  ==> Iterations <==
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-RHF iter SAD:  -151.02285529919010   -1.51023e+02   0.00000e+00
+   @DF-RHF iter   1:  -151.90806236234141   -8.85207e-01   1.23110e-02 DIIS/ADIIS
+   @DF-RHF iter   2:  -152.01463032294825   -1.06568e-01   7.02879e-03 DIIS/ADIIS
+   @DF-RHF iter   3:  -152.05263580250011   -3.80055e-02   7.01219e-04 DIIS/ADIIS
+   @DF-RHF iter   4:  -152.05347547993924   -8.39677e-04   1.46768e-04 DIIS/ADIIS
+   @DF-RHF iter   5:  -152.05351367309962   -3.81932e-05   2.69935e-05 DIIS
+   @DF-RHF iter   6:  -152.05351549561829   -1.82252e-06   4.29241e-06 DIIS
+   @DF-RHF iter   7:  -152.05351554691256   -5.12943e-08   5.98151e-07 DIIS
+   @DF-RHF iter   8:  -152.05351554793793   -1.02537e-09   1.38898e-07 DIIS
+   @DF-RHF iter   9:  -152.05351554800171   -6.37783e-11   2.36443e-08 DIIS
+   @DF-RHF iter  10:  -152.05351554800347   -1.76215e-12   2.11083e-09 DIIS
+   @DF-RHF iter  11:  -152.05351554800339    8.52651e-14   6.68823e-10 DIIS
+   @DF-RHF iter  12:  -152.05351554800359   -1.98952e-13   1.93826e-10 DIIS
+   @DF-RHF iter  13:  -152.05351554800342    1.70530e-13   2.41673e-11 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.550217     2A    -20.548221     3A     -1.336437
+       4A     -1.334440     5A     -0.699039     6A     -0.697048
+       7A     -0.566317     8A     -0.564340     9A     -0.492906
+      10A     -0.490900
+
+    Virtual:
+
+      11A      0.185764    12A      0.187758    13A      0.256435
+      14A      0.258408    15A      0.789528    16A      0.791508
+      17A      0.854513    18A      0.856509    19A      1.163904
+      20A      1.165870    21A      1.200688    22A      1.202707
+      23A      1.253637    24A      1.255603    25A      1.445211
+      26A      1.447180    27A      1.476879    28A      1.478887
+      29A      1.675464    30A      1.677470    31A      1.867787
+      32A      1.869798    33A      1.935693    34A      1.937676
+      35A      2.453131    36A      2.455119    37A      2.490757
+      38A      2.492748    39A      3.286504    40A      3.288500
+      41A      3.339594    42A      3.341590    43A      3.511382
+      44A      3.513364    45A      3.866671    46A      3.868663
+      47A      4.147990    48A      4.149968
+
+    Final Occupation by Irrep:
+              A
+    DOCC [    10 ]
+    NA   [    10 ]
+    NB   [    10 ]
+
+  @DF-RHF Final Energy:  -152.05351554800342
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             23.6138104263286337
+    One-Electron Energy =                -256.7749212880902405
+    Two-Electron Energy =                  81.1075953137581962
+    Total Energy =                       -152.0535155480034177
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.1670388           -0.9754366           -0.8083978
+ Dipole Y            :          0.1657199           -0.9754366           -0.8097167
+ Dipole Z            :         -0.0000000            0.0000000           -0.0000000
+ Magnitude           :                                                    1.1441802
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on cd59955b5f14 at Mon Dec 21 15:53:23 2026
+Module time:
+	user time   =       0.69 seconds =       0.01 minutes
+	system time =       0.13 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       0.69 seconds =       0.01 minutes
+	system time =       0.13 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+*** tstart() called on cd59955b5f14
+*** at Mon Dec 21 15:53:23 2026
+
+
+  //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
+  //             DLPNO-MP2             //
+  //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
+
+   => Loading Basis Set <=
+
+    Name: (CC-PVDZ AUX)
+    Role: RIFIT
+    Keyword: DF_BASIS_MP2
+    atoms 1, 4     entry O          line   235 file $CONDA_PREFIX/share/psi4/basis/cc-pvdz-ri.gbs
+    atoms 2-3, 5-6 entry H          line    19 file $CONDA_PREFIX/share/psi4/basis/cc-pvdz-ri.gbs
+
+   --------------------------------------------
+                     DLPNO-MP2
+                   by Zach Glick
+   --------------------------------------------
+
+  DLPNO convergence set to NORMAL.
+
+  Detailed DLPNO thresholds and cutoffs:
+    T_CUT_DO     = 1.000e-02
+    T_CUT_PNO    = 1.000e-08
+    T_CUT_DO_IJ  = 1.000e-05
+    T_CUT_PRE    = 1.000e-03
+    T_CUT_DO_PRE = 3.000e-02
+    T_CUT_MKN    = 1.000e-03
+    T_CUT_CLMO   = 1.000e-04
+    T_CUT_CPAO   = 1.000e-04
+    S_CUT        = 1.000e-08
+    F_CUT        = 1.000e-05
+
+  ==> Boys Localizer <==
+
+    Convergence =   1.000E-12
+    Maxiter     =        1000
+
+    Iteration                   Metric       Residual
+    @Boys    0   7.2797074608335254E+02              -
+    @Boys    1   7.3183417551739228E+02   5.307122E-03
+    @Boys    2   7.3266584319203832E+02   1.136415E-03
+    @Boys    3   7.3269158958199421E+02   3.514070E-05
+    @Boys    4   7.3269479770495263E+02   4.378545E-06
+    @Boys    5   7.3269496607185624E+02   2.297913E-07
+    @Boys    6   7.3269497809026291E+02   1.640302E-08
+    @Boys    7   7.3269498048404455E+02   3.267092E-09
+    @Boys    8   7.3269498101650322E+02   7.267126E-10
+    @Boys    9   7.3269498114203395E+02   1.713274E-10
+    @Boys   10   7.3269498116082502E+02   2.564651E-11
+    @Boys   11   7.3269498116303805E+02   3.020395E-12
+    @Boys   12   7.3269498116324075E+02   2.766549E-13
+
+    Boys Localizer converged.
+
+  ==> Forming Local MO Domains <==
+
+    Auxiliary BFs per Local MO:
+      Average =   84 AUX BFs (3 atoms)
+      Min     =   84 AUX BFs (3 atoms)
+      Max     =   84 AUX BFs (3 atoms)
+
+    Projected AOs per Local MO:
+      Average =   24 PAOs (3 atoms)
+      Min     =   24 PAOs (3 atoms)
+      Max     =   24 PAOs (3 atoms)
+
+    Local MOs per Local MO:
+      Average =    4 LMOs
+      Min     =    4 LMOs
+      Max     =    4 LMOs
+
+    Screened 32 of 64 LMO pairs (50.00 %)
+             32 pairs met overlap criteria
+             40 pairs met energy criteria
+
+    Screened LMO pair energy =  -0.000000284626
+
+  ==> Merging LMO Domains into LMO Pair Domains <==
+
+    Auxiliary BFs per Local MO pair:
+      Average =   84 AUX BFs (3 atoms)
+      Min     =   84 AUX BFs (3 atoms)
+      Max     =   84 AUX BFs (3 atoms)
+
+    Local MOs per Local MO pair:
+      Average =    4 LMOs
+      Min     =    4 LMOs
+      Max     =    4 LMOs
+
+    Projected AOs per Local MO pair:
+      Average =   24 PAOs (3 atoms)
+      Min     =   24 PAOs (3 atoms)
+      Max     =   24 PAOs (3 atoms)
+
+    Coefficient sparsity in AO -> LMO transform:  50.00 %
+    Coefficient sparsity in AO -> PAO transform:  50.00 %
+    Coefficient sparsity in combined transforms:  75.00 %
+
+    Storing transformed LMO/PAO integrals in sparse format.
+    Required memory: 0.000 GiB (75.00 % reduction from dense format)
+
+  ==> Transforming 3-Index Integrals to LMO/PAO basis <==
+
+  ==> Forming Pair Natural Orbitals <==
+
+    Natural Orbitals per Local MO pair:
+      Avg:  18 NOs
+      Min:  18 NOs
+      Max:  19 NOs
+
+    PNO truncation energy = -0.000000112404
+
+  ==> Local MP2 <==
+
+    E_CONVERGENCE = 1.00e-10
+    R_CONVERGENCE = 1.00e-09
+
+                     Corr. Energy    Delta E     Max R
+  @LMP2 iter   0:  -0.398845141395 -3.988e-01  1.301e-03
+  @LMP2 iter   1:  -0.403005729059 -4.161e-03  3.495e-04
+  @LMP2 iter   2:  -0.403185151167 -1.794e-04  6.923e-05
+  @LMP2 iter   3:  -0.403199025263 -1.387e-05  1.344e-05
+  @LMP2 iter   4:  -0.403199516785 -4.915e-07  1.574e-06
+  @LMP2 iter   5:  -0.403199524839 -8.054e-09  2.840e-07
+  @LMP2 iter   6:  -0.403199525044 -2.046e-10  5.552e-08
+  @LMP2 iter   7:  -0.403199525052 -7.805e-12  1.047e-08
+  @LMP2 iter   8:  -0.403199525052 -3.351e-13  1.788e-09
+  @LMP2 iter   9:  -0.403199525052 -9.159e-15  3.331e-10
+
+  Total DLPNO-MP2 Correlation Energy:  -0.403199922082
+    MP2 Correlation Energy:            -0.403199525052
+    LMO Truncation Correction:         -0.000000284626
+    PNO Truncation Correction:         -0.000000112404
+
+*** tstop() called on cd59955b5f14 at Mon Dec 21 15:53:23 2026
+Module time:
+	user time   =       0.10 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.79 seconds =       0.01 minutes
+	system time =       0.13 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+    dipole correction.....................................................................PASSED
+    MP2 correlation energy................................................................PASSED
+
+    Psi4 stopped on: Monday, 21 December 2026 03:53PM
+    Psi4 wall time for execution: 0:00:00.98
+
+*** Psi4 exiting successfully. Buy a developer a beer!
