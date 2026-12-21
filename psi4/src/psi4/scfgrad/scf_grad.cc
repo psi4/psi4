@@ -48,7 +48,7 @@
 #include "psi4/libmints/extern.h"
 #include "psi4/libmints/mintshelper.h"
 #include "psi4/psi4-dec.h"
-#include "psi4/libfock/v.h"
+#include "psi4/libfock/integrator_dispatcher.h"
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libdisp/dispersion.h"
 #include "psi4/libscf_solver/hf.h"
@@ -164,8 +164,10 @@ SharedMatrix SCFDeriv::compute_gradient()
     if (functional_->needs_xc()) {
         if (options_.get_str("REFERENCE") == "RKS") {
             potential_->set_D({Da_});
+            potential_->set_Cocc({Ca_occ});
         } else {
             potential_->set_D({Da_, Db_});
+            potential_->set_Cocc({Ca_occ, Cb_occ});
         }
     }
 
@@ -403,13 +405,13 @@ SharedMatrix SCFDeriv::compute_hessian()
     }
 
     // => Potential/Functional <= //
-    std::shared_ptr<VBase> potential;
-
     if (functional_->needs_xc()) {
         if (options_.get_str("REFERENCE") == "RKS") {
             potential_->set_D({Da_});
+            potential_->set_Cocc({Ca});
         } else {
             potential_->set_D({Da_, Db_});
+            potential_->set_Cocc({Ca, Cb});
         }
     }
 

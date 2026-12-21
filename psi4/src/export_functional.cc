@@ -36,9 +36,10 @@
 #include "psi4/libmints/typedefs.h"
 #include "psi4/libmints/numinthelper.h"
 #include "psi4/libdisp/dispersion.h"
-#include "psi4/libfock/v.h"
-#include "psi4/libfock/points.h"
 #include "psi4/libfock/cubature.h"
+#include "psi4/libfock/integrator_dispatcher.h"
+#include "psi4/libfock/points.h"
+#include "psi4/libfock/v.h"
 #include "psi4/libmints/basisset.h"
 #include "psi4/libsapt_solver/fdds_disp.h"
 #include "psi4/libqt/qt.h"
@@ -263,7 +264,9 @@ void export_functional(py::module &m) {
              "Returns the quadrature values.")
         .def("collocation_size", &DensityFunctionalIntegratorManager::collocation_size,
              "Returns the number of doubles stored as basis functions and their derivatives evaluated on the grid.")
-        .def("Dao", &DensityFunctionalIntegratorManager::Dao, "Returns the internal AO densities.");
+        .def("Dao", &DensityFunctionalIntegratorManager::Dao, "Returns the internal AO densities.")
+        .def("Coccao", &DensityFunctionalIntegratorManager::Coccao,
+             "Returns the occupied-orbital coefficients supplied in the AO basis.");
 
     py::class_<VBase, DensityFunctionalIntegratorManager, std::shared_ptr<VBase>>(
         m, "VBase", "Psi4's internal Kohn-Sham integrator.")
@@ -296,6 +299,26 @@ void export_functional(py::module &m) {
         .def("initialize", &VBase::initialize, "Initializes the V object.")
         .def("finalize", &VBase::finalize, "Finalizes the V object.")
         .def("print_header", &VBase::print_header, "Prints the objects header.");
+
+    py::class_<DensityFunctionalIntegratorDispatcher, std::shared_ptr<DensityFunctionalIntegratorDispatcher>>(m, "DensityFunctionalIntegratorDispatcher",
+      "A list of integrators. If one fails, fallback to the next.")
+        .def("functional", &DensityFunctionalIntegratorDispatcher::functional, "Returns the internal superfunctional.")
+        .def("collocation_size", &DensityFunctionalIntegratorDispatcher::collocation_size, "Returns the maximum number of doubles stored as basis functions and their derivatives evaluated on the grid.")
+        .def("quadrature_values", &DensityFunctionalIntegratorDispatcher::quadrature_values, "Returns the quadrature values.")
+        .def("build_collocation_cache", &DensityFunctionalIntegratorDispatcher::build_collocation_cache,
+             "Constructs collocation caches to prevent recomputation.")
+        .def("clear_collocation_cache", &DensityFunctionalIntegratorDispatcher::clear_collocation_cache, "Clears the collocation cache.")
+        .def("set_Cocc", &DensityFunctionalIntegratorDispatcher::set_Cocc,
+             "Supplies AO-basis occupied-orbital coefficients to each integration manager.")
+        .def(
+            "manager",
+            [](const DensityFunctionalIntegratorDispatcher& dispatcher, const std::string& name) -> py::object {
+                auto manager = dispatcher.manager(name);
+                if (!manager) return py::none();
+                if (auto internal = std::dynamic_pointer_cast<VBase>(manager)) return py::cast(internal);
+                return py::cast(manager);
+            },
+            "name"_a, "Returns the initialized integration manager with this backend name, or None. Use 'internal' for the native VBase.");
 
     py::class_<RKSFunctions, std::shared_ptr<RKSFunctions>, PointFunctions>(m, "RKSFunctions", "docstring")
         .def(py::init<std::shared_ptr<BasisSet>, int, int>());
