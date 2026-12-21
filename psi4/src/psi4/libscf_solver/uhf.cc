@@ -47,6 +47,9 @@
 #ifdef USING_gauxc
 #include "psi4/libfock/gauxc_int.h"
 #endif
+#ifdef USING_BrianQC
+#include "psi4/libfock/brianqc_int.h"
+#endif
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libiwl/iwl.hpp"
 #include "psi4/libmints/basisset.h"
@@ -76,7 +79,7 @@
 extern void checkBrian();
 extern BrianCookie brianCookie;
 extern bool brianEnable;
-extern bool brianEnableDFT;
+extern bool brianDFTInitialized;
 
 #endif
 
@@ -223,7 +226,7 @@ void UHF::form_G() {
     double beta = functional_->x_beta();
 
 #ifdef USING_BrianQC
-    if (brianEnable and brianEnableDFT) {
+    if (brianEnable and brianDFTInitialized) {
         // BrianQC multiplies with the exact exchange factors inside the Fock building, so we must not do it here
         alpha = 1.0;
         beta = 1.0;
@@ -383,7 +386,7 @@ double UHF::compute_E() {
     double beta = functional_->x_beta();
 
 #ifdef USING_BrianQC
-    if (brianEnable and brianEnableDFT) {
+    if (brianEnable and brianDFTInitialized) {
         // BrianQC multiplies with the exact exchange factors inside the Fock building, so we must not do it here
         alpha = 1.0;
         beta = 1.0;
@@ -644,7 +647,7 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
     double beta = functional_->x_beta();
 
 #ifdef USING_BrianQC
-    if (brianEnable and brianEnableDFT) {
+    if (brianEnable and brianDFTInitialized) {
         // BrianQC multiplies with the exact exchange factors inside the Fock building, so we must not do it here
         alpha = 1.0;
         beta = 1.0;
@@ -1252,6 +1255,11 @@ void UHF::setup_potential() {
                 managers.push_back(std::make_shared<GauUV>(functional_, basisset_, options_));
             }
 #endif
+#ifdef USING_BrianQC
+            else if (integrator == "BRIANQC") {
+                managers.push_back(std::make_shared<BrianUV>(functional_, basisset_, options_));
+            }
+#endif
             else {
                     throw PSIEXCEPTION("Integrator name " + integrator + " didn't match any registered integrator.");
             }
@@ -1344,7 +1352,7 @@ bool UHF::openorbital_scf() {
     double beta = functional_->x_beta();
 
 #ifdef USING_BrianQC
-    if (brianEnable and brianEnableDFT) {
+    if (brianEnable and brianDFTInitialized) {
       // BrianQC multiplies with the exact exchange factors inside the Fock building, so we must not do it here
       alpha = 1.0;
       beta = 1.0;
