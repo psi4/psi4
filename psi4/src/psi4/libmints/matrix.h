@@ -557,7 +557,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
             return nullptr;
     }
     const double* get_const_pointer(const int& h = 0) const {
-        if (rowspi_[h] * (size_t)colspi_[h] > 0)
+        if (rowspi_[h] * (size_t)colspi_[h ^ symmetry_] > 0)
             return const_cast<const double*>(&(matrix_[h][0][0]));
         else
             return nullptr;
