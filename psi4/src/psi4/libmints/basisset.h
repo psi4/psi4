@@ -428,9 +428,9 @@ class PSI_API BasisSet {
     void negative_gaussian_normalization_to_coefficients();
 
 #ifdef USING_gauxc
-// converts a Psi4::BasisSet object to a GauXC::BasisSet object
-template <typename T>
-GauXC::BasisSet<T> to_gauxc_basisset(double basis_tol, bool force_cartesian) const;
+    // converts a Psi4::BasisSet object to a GauXC::BasisSet object
+    template <typename T>
+    GauXC::BasisSet<T> to_gauxc_basisset(double basis_tol, bool force_cartesian) const;
 #endif
 
    private:

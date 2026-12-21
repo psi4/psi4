@@ -52,5 +52,8 @@ Matrix matrix_from_eigen(const Eigen::MatrixXd& eigen_mat, const std::string& na
 /// Returns std::nullopt when no reordering is required (standard ordering or Cartesian basis).
 std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate_permutation_to_cca(const BasisSet& basis);
 
+/// Run self-tests for the Eigen interface.
+void test_eigen_interface();
+
 }  // namespace linalg
 }  // namespace psi

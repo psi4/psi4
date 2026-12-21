@@ -2,7 +2,7 @@ import itertools
 
 import numpy as np
 import pytest
-from psi4.core import Dimension, Matrix, Slice, doublet, eigen_map, eigen_maps, matrix_from_eigen
+from psi4.core import Dimension, Matrix, Slice, doublet
 import psi4
 from utils import compare_arrays
 
@@ -418,61 +418,6 @@ def test_power(alpha):
         assert np.allclose(mat.nph[h], ref, rtol=0, atol=1.0e-8 * np.abs(ref).max())
 
 
-def test_eigen_map_product():
-    """eigen_map(P) @ eigen_map(Q) == eigen_map(P @ Q) for non-square matrices."""
-    rng = np.random.default_rng(42)
-    P = Matrix.from_array(rng.standard_normal((3, 5)))
-    Q = Matrix.from_array(rng.standard_normal((5, 2)))
-    assert P.rows() != P.cols()
-    assert Q.rows() != Q.cols()
-
-    product = doublet(P, Q)
-    assert product.rows() != product.cols()
-    assert compare_arrays(eigen_map(P) @ eigen_map(Q), eigen_map(product))
-
-
-def test_eigen_map_edit_propagates():
-    """Edits through eigen_map(M) mutate the underlying Matrix."""
-    M = Matrix.from_array(np.arange(15, dtype=float).reshape(3, 5))
-    eigen_map(M)[2, 4] = 42.0
-    assert M.get(2, 4) == 42.0
-
-
-def test_eigen_maps_product():
-    """eigen_maps(P)[h] @ eigen_maps(Q)[h] == eigen_maps(P @ Q)[h] for non-square blocks."""
-    rng = np.random.default_rng(43)
-    P = Matrix.from_array([rng.standard_normal((2, 4)), rng.standard_normal((3, 5))])
-    Q = Matrix.from_array([rng.standard_normal((4, 3)), rng.standard_normal((5, 2))])
-    assert P.nirrep() == Q.nirrep() == 2
-
-    product = doublet(P, Q)
-    P_maps = eigen_maps(P)
-    Q_maps = eigen_maps(Q)
-    PQ_maps = eigen_maps(product)
-    assert len(P_maps) == len(Q_maps) == len(PQ_maps) == 2
-    for h in range(2):
-        assert P_maps[h].shape[0] != P_maps[h].shape[1]
-        assert Q_maps[h].shape[0] != Q_maps[h].shape[1]
-        assert PQ_maps[h].shape[0] != PQ_maps[h].shape[1]
-        assert compare_arrays(P_maps[h] @ Q_maps[h], PQ_maps[h])
-
-
-def test_eigen_maps_edit_propagates():
-    """Edits through eigen_maps(M)[h] mutate the corresponding irrep block of M."""
-    M = Matrix("M", Dimension([2, 3]), Dimension([4, 5]))
-    maps = eigen_maps(M)
-    assert len(maps) == M.nirrep() == 2
-    maps[1][2, 4] = 42.0
-    assert M.get(1, 2, 4) == 42.0
-
-
-def test_matrix_from_eigen():
-    """matrix_from_eigen copies an Eigen matrix into a Psi4 Matrix."""
-    eigen_mat = np.arange(15, dtype=float).reshape(3, 5)
-    expected = Matrix.from_array(eigen_mat.copy())
-    mat = matrix_from_eigen(eigen_mat)
-    assert psi4.compare_matrices(mat, expected)
-
-    # matrix_from_eigen makes a copy; changing the Eigen source does not affect the Matrix.
-    eigen_mat[1, 2] = -99.0
-    assert psi4.compare_matrices(mat, expected)
+def test_eigen_interface():
+    """Run the C++ self-tests for the Eigen interface."""
+    psi4.core.test_eigen_interface()

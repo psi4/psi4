@@ -1326,9 +1326,9 @@ GauXC::BasisSet<T> BasisSet::to_gauxc_basisset(double basis_tol, bool force_cart
     gauxc_basisset.reserve(nshell());
 
     for (auto ishell = 0; ishell != nshell(); ++ishell) {
-        auto psi4_shell = shell(ishell);
-	// TODO: Outsource validation to GauXC, when Psi's minimum required version includes
-	//       PR#176.
+        const auto& psi4_shell = shell(ishell);
+        // TODO: Outsource validation to GauXC, when Psi's minimum required version includes
+        //       PR#176.
         if(static_cast<size_t>(psi4_shell.nprimitive()) > GauXC::detail::shell_nprim_max) {
             std::ostringstream oss;
             oss << "Shell has " << psi4_shell.nprimitive() <<

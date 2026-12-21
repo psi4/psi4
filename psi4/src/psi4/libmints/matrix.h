@@ -551,7 +551,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @return pointer to h-th subblock in block-matrix form
      */
     double* get_pointer(const int& h = 0) const {
-        if (rowspi_[h] * (size_t)colspi_[h] > 0)
+        if (rowspi_[h] * (size_t)colspi_[h ^ symmetry_] > 0)
             return &(matrix_[h][0][0]);
         else
             return nullptr;
