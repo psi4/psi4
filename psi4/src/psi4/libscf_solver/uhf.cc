@@ -178,6 +178,7 @@ void UHF::form_V() {
     // Va_ = V[0];
     // Vb_ = V[1];
     potential_->set_D({Da_, Db_});
+    potential_->set_Cocc({Ca_subset("AO", "OCC"), Cb_subset("AO", "OCC")});
     potential_->compute_V({Va_, Vb_});
     // Vb_ = Va_;
 }
@@ -1235,7 +1236,20 @@ std::shared_ptr<UHF> UHF::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
 
 void UHF::setup_potential() {
     if (functional_->needs_xc()) {
-        potential_ = std::make_shared<UV>(functional_, basisset_, options_);
+        std::vector<std::shared_ptr<DensityFunctionalIntegratorManager>> managers;
+        for (auto integrator: options_.get_string_vector("DFT_XC_INTEGRATOR_PACKAGES")) {
+            std::ranges::transform(integrator, integrator.begin(), [](unsigned char c){
+                return std::toupper(c);
+            });
+            if (integrator == "INTERNAL") {
+                managers.push_back(std::make_shared<UV>(functional_, basisset_, options_));
+            }
+            else {
+                    throw PSIEXCEPTION("Integrator name " + integrator + " didn't match any registered integrator.");
+            }
+        }
+        if (managers.empty()) throw PSIEXCEPTION("No IntegratorManagers found, but requested DFT.");
+        potential_ = std::make_shared<DensityFunctionalIntegratorDispatcher>(managers);
         potential_->initialize();
     } else {
         potential_ = nullptr;
@@ -1725,6 +1739,7 @@ OTR::c_int UHF::otr_obj_func(const OTR::c_real* kappa, OTR::c_real* func) {
     wKb_->copy(wKb_save);
     if (functional_->needs_xc()) {
         potential_->set_D({Da_, Db_});
+        potential_->set_Cocc({Ca_subset("AO", "OCC"), Cb_subset("AO", "OCC")});
     }
 
     return 0;
