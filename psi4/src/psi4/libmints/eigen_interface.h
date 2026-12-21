@@ -28,18 +28,29 @@
 
 #pragma once
 
+#include "psi4/libmints/basisset.h"
 #include "psi4/libmints/matrix.h"
 
 #include <eigen3/Eigen/Core>
 
+#include <optional>
+
 namespace psi {
 namespace linalg {
 
+using RowMatrixXd = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+
 /// Map a single-irrep Psi4 Matrix onto its underlying data.
-PSI_API Eigen::Map<Eigen::MatrixXd> eigen_map(Matrix& matrix);
+PSI_API Eigen::Map<RowMatrixXd> eigen_map(Matrix& matrix);
 
 /// Map each irrep block of a Psi4 Matrix onto its underlying data.
-PSI_API std::vector<Eigen::Map<Eigen::MatrixXd>> eigen_maps(Matrix& matrix);
+PSI_API std::vector<Eigen::Map<RowMatrixXd>> eigen_maps(Matrix& matrix);
+
+Matrix matrix_from_eigen(const Eigen::MatrixXd& eigen_mat, const std::string& name = "");
+
+/// Generates the PermutationMatrix that transforms AOs from Gaussian to CCA/standard order.
+/// Returns std::nullopt when no reordering is required (standard ordering or Cartesian basis).
+std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate_permutation_to_cca(const BasisSet& basis);
 
 }  // namespace linalg
 }  // namespace psi

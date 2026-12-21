@@ -46,6 +46,14 @@
 #include <algorithm>
 #include <memory>
 
+#ifdef USING_gauxc
+#include <gauxc/basisset.hpp>
+namespace GauXC {
+template <typename T>
+class BasisSet;
+}
+#endif
+
 namespace libint2 {
 struct Shell;
 }
@@ -419,7 +427,13 @@ class PSI_API BasisSet {
     void compute_phi(double *phi_ao, double x, double y, double z);
     // Remove normalization from an s-function and negate.
     void negative_gaussian_normalization_to_coefficients();
-    
+
+#ifdef USING_gauxc
+// converts a Psi4::BasisSet object to a GauXC::BasisSet object
+template <typename T>
+GauXC::BasisSet<T> to_gauxc_basisset(double basis_tol, bool force_cartesian) const;
+#endif
+
    private:
     /// Helper functions for frozen core to reduce LOC
     int atom_to_period(int Z);
