@@ -554,6 +554,13 @@ class DLPNOCCSDT : public DLPNOCCSD_T {
 
     // Write expensive integrals (q_{ijk}| m_{ijk} a_{ijk}) and (q_{ijk} | a_{ijk} b_{ijk}) to disk?
     bool disk_ints_;
+    /// T3 and T4 only change in the first microiteration, and their contributions to R1 (T3) and
+    /// R2 (T4) do not depend on T1 or T2. Later microiterations reuse the stored contributions.
+    bool reuse_t3_t4_contributions_ = false;
+    /// T3 contribution to the singles residual
+    std::vector<SharedMatrix> R_ia_t3_;
+    /// T4 contribution to the doubles residual (DLPNO-CCSDTQ only)
+    std::vector<SharedMatrix> R_iajb_t4_;
     /// DLPNO_CCSDT_DAMPING: fraction of the previous T1/T2/T3 amplitude retained when damping is activated
     double ccsdt_damping_;
 

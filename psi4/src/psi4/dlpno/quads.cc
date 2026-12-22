@@ -27,6 +27,7 @@
  */
 
 #include "dlpno.h"
+#include "tensor_transform.h"
 #include "sparse.h"
 
 #include "psi4/lib3index/3index.h"
@@ -275,65 +276,8 @@ Tensor<double, 4> DLPNOCCSDT_Q::matmul_4d_permuted(
     const Tensor<double, 4>& A, const SharedMatrix& X, int dim_old, int dim_new,
     int i, int j, int k, int l) {
     // Transform A'[i,j,k,l] = A[I,J,K,L] X[i,I] X[j,J] X[k,K] X[l,L].
-    // Before every contraction, the old index is explicitly moved to the
-    // contiguous final axis. Consequently each einsum is a matrix multiply.
-    // Only the current and next rank-four buffers coexist.
-    Tensor<double, 2> Xview("Xview", dim_new, dim_old);
-    ::memcpy(Xview.data(), X->get_pointer(),
-             static_cast<size_t>(dim_new) * dim_old * sizeof(double));
-
-    Tensor<double, 4> work("rank4_transform_1", dim_old, dim_old, dim_old, dim_new);
-    einsum(0.0, Indices{index::I, index::J, index::K, index::l}, &work,
-           1.0, Indices{index::I, index::J, index::K, index::L}, A,
-           Indices{index::l, index::L}, Xview);
-
-    {
-        Tensor<double, 4> contiguous("rank4_transform_perm_2", dim_old, dim_old,
-                                      dim_new, dim_old);
-        permute(Indices{index::I, index::J, index::l, index::K}, &contiguous,
-                Indices{index::I, index::J, index::K, index::l}, work);
-        work = Tensor<double, 4>("released", 0, 0, 0, 0);
-        Tensor<double, 4> next("rank4_transform_2", dim_old, dim_old, dim_new,
-                                dim_new);
-        einsum(0.0, Indices{index::I, index::J, index::l, index::k}, &next,
-               1.0, Indices{index::I, index::J, index::l, index::K}, contiguous,
-               Indices{index::k, index::K}, Xview);
-        work = std::move(next);
-    }
-
-    {
-        Tensor<double, 4> contiguous("rank4_transform_perm_3", dim_old, dim_new,
-                                      dim_new, dim_old);
-        permute(Indices{index::I, index::l, index::k, index::J}, &contiguous,
-                Indices{index::I, index::J, index::l, index::k}, work);
-        work = Tensor<double, 4>("released", 0, 0, 0, 0);
-        Tensor<double, 4> next("rank4_transform_3", dim_old, dim_new, dim_new,
-                                dim_new);
-        einsum(0.0, Indices{index::I, index::l, index::k, index::j}, &next,
-               1.0, Indices{index::I, index::l, index::k, index::J}, contiguous,
-               Indices{index::j, index::J}, Xview);
-        work = std::move(next);
-    }
-
-    {
-        Tensor<double, 4> contiguous("rank4_transform_perm_4", dim_new, dim_new,
-                                      dim_new, dim_old);
-        permute(Indices{index::l, index::k, index::j, index::I}, &contiguous,
-                Indices{index::I, index::l, index::k, index::j}, work);
-        work = Tensor<double, 4>("released", 0, 0, 0, 0);
-        Tensor<double, 4> next("rank4_transform_4", dim_new, dim_new, dim_new,
-                                dim_new);
-        einsum(0.0, Indices{index::l, index::k, index::j, index::i}, &next,
-               1.0, Indices{index::l, index::k, index::j, index::I}, contiguous,
-               Indices{index::i, index::I}, Xview);
-        work = std::move(next);
-    }
-
-    Tensor<double, 4> result("rank4_transform_result", dim_new, dim_new, dim_new,
-                              dim_new);
-    permute(Indices{index::i, index::j, index::k, index::l}, &result,
-            Indices{index::l, index::k, index::j, index::i}, work);
-    work = Tensor<double, 4>("released", 0, 0, 0, 0);
+    Tensor<double, 4> result =
+        transform_all_indices<4>("rank4_transform_result", A, X->get_pointer(), dim_old, dim_new);
 
     // Transforming before the occupied-column permutation makes every
     // contraction a GEMM regardless of the requested order.  Only the smaller
@@ -350,7 +294,7 @@ Tensor<double, 4> DLPNOCCSDT_Q::matmul_4d_permuted(
 
 Tensor<double, 4> DLPNOCCSDT_Q::quadruples_permuter(const Tensor<double, 4>& X, int i, int j, int k, int l) {
     // Direct occupied/QNO permutation map P_(i,j,k,l), manuscript Eqs. (51)-(55).
-    Tensor<double, 4> Xperm = X;
+    Tensor<double, 4> Xperm("Xperm", X.dim(0), X.dim(1), X.dim(2), X.dim(3));
 
     if (i <= j && j <= l && l <= k) {
         permute(Indices{index::a, index::b, index::c, index::d}, &Xperm, Indices{index::a, index::b, index::d, index::c}, X);
@@ -398,6 +342,8 @@ Tensor<double, 4> DLPNOCCSDT_Q::quadruples_permuter(const Tensor<double, 4>& X, 
         permute(Indices{index::a, index::b, index::c, index::d}, &Xperm, Indices{index::d, index::c, index::a, index::b}, X);
     } else if (l <= k && k <= j && j <= i) {
         permute(Indices{index::a, index::b, index::c, index::d}, &Xperm, Indices{index::d, index::c, index::b, index::a}, X);
+    } else {
+        return X;
     }
 
     return Xperm;
@@ -1268,7 +1214,7 @@ double DLPNOCCSDT_Q::compute_gamma_ijkl(bool store_amplitudes) {
                        Indices{index::Q, index::a}, q_iv_list[i_idx],
                        Indices{index::Q, index::m}, q_io_list[j_idx]);
 
-                if (i_idx > j_idx) continue;
+                if (i_idx >= j_idx) continue;
 
                 // T_mkl = T_mlk with the last two virtual axes transposed, so only
                 // the ten unordered positional pairs need an explicit transform.
@@ -1300,7 +1246,7 @@ double DLPNOCCSDT_Q::compute_gamma_ijkl(bool store_amplitudes) {
         std::array<Tensor<double, 3>, 4> T_mkac_list;
         auto build_gamma_term_3 = [&]() {
             for (int i_idx = 0; i_idx < n_occupied_positions; ++i_idx) {
-                for (int j_idx = i_idx; j_idx < n_occupied_positions; ++j_idx) {
+                for (int j_idx = i_idx + 1; j_idx < n_occupied_positions; ++j_idx) {
                     const int ij_position = pair_position(i_idx, j_idx);
                     K_minj_list[ij_position] =
                         Tensor<double, 2>("(mi|nj)", nlmo_ijkl, nlmo_ijkl);
@@ -1347,7 +1293,7 @@ double DLPNOCCSDT_Q::compute_gamma_ijkl(bool store_amplitudes) {
 
             for (int i_idx = 0; i_idx < n_occupied_positions; ++i_idx) {
                 int i = ijkl_list[i_idx];
-                for (int j_idx = i_idx; j_idx < n_occupied_positions; ++j_idx) {
+                for (int j_idx = i_idx + 1; j_idx < n_occupied_positions; ++j_idx) {
                     int j = ijkl_list[j_idx];
                     int ij = i_j_to_ij_[i][j];
                     const int ij_position = pair_position(i_idx, j_idx);
@@ -2101,6 +2047,7 @@ double DLPNOCCSDT_Q::lccsdt_q_iterations() {
 
         std::time_t time_start = std::time(nullptr);
 
+        std::vector<char> was_skipped(n_lmo_quadruplets, 0);
         std::vector<Tensor<double, 4>> next_t4_bank;
         if (!disk_t4) next_t4_bank.resize(n_lmo_quadruplets);
 
@@ -2113,6 +2060,7 @@ double DLPNOCCSDT_Q::lccsdt_q_iterations() {
             if (std::fabs(e_ijkl_[ijkl] - e_ijkl_old[ijkl]) <
                 std::fabs(e_ijkl_old[ijkl] * t_cut_iter)) {
                 ++skipped;
+                was_skipped[ijkl] = 1;
                 // A skipped quadruplet is unchanged, but it must still be
                 // present in the complete next Jacobi generation.
                 if (disk_t4) {
@@ -2286,6 +2234,11 @@ double DLPNOCCSDT_Q::lccsdt_q_iterations() {
         for (int ijkl_sorted = 0; ijkl_sorted < n_lmo_quadruplets; ++ijkl_sorted) {
             int ijkl = sorted_quadruplets_[ijkl_sorted];
             double e_ijkl = 0.0;
+            // The energy of a skipped quadruplet is unchanged
+            if (was_skipped[ijkl]) {
+                e_curr += e_ijkl_[ijkl];
+                continue;
+            }
             if (write_quadruples_intermediates_) {
                 auto energy_intermediates = load_quadruplet_energy_intermediates(ijkl);
                 if (disk_t4) {
@@ -2798,8 +2751,10 @@ void DLPNOCCSDTQ::estimate_memory() {
              2 * old_dim * new3,
              old_dim * new3 + new4,
              2 * new4});
+        // The (me|ni) term is contracted in the QNO basis before the projection.
+        const size_t qno_contraction = 2 * old2 * old2 + old3 + old_dim;
         const size_t cross_domain_t4 =
-            old_dim * new_dim + transform_buffers + 3 * new4 + 5 * ntno3;
+            old_dim * new_dim + std::max(transform_buffers + 3 * new4, qno_contraction) + 5 * ntno3;
         triples_t4_workspace_per_thread =
             std::max(triples_t4_workspace_per_thread, t1_dressed_df + local_integrals + cross_domain_t4);
     }
@@ -2871,8 +2826,9 @@ void DLPNOCCSDTQ::estimate_memory() {
 
     const size_t t4_bank_memory = quadruples_amplitude_memory + n_lmo_quadruplets * sizeof(T_iajbkcld_[0]) / sizeof(double);
     const size_t xpno_cache_words = (xpno_cache_bytes + sizeof(double) - 1) / sizeof(double);
+    // Includes the stored T3 -> R1 and T4 -> R2 contributions.
     const size_t lower_rank_residual_memory =
-        singles_words + 2 * doubles_words + triples_words;
+        2 * singles_words + 3 * doubles_words + triples_words;
     const size_t thread_accumulation_buffers = nthreads * (singles_words + doubles_words);
     // The legacy CCSD estimate does not explicitly include PNO transforms,
     // T1 amplitudes, or the pair-domain T1 projections retained by CCSDTQ.
@@ -3469,38 +3425,28 @@ void DLPNOCCSDTQ::load_qab_qno(int ijkl) {
 
 inline Tensor<double, 4> DLPNOCCSDTQ::form_alpha_ijkl(const Tensor<double, 4>& T_ijkl) {
     // Closed-shell spin adaptation of T4; Jiang et al., main-text Eq. (30).
-    int nqno_ijkl = T_ijkl.dim(0);
     Tensor<double, 4> alpha_ijkl = T_ijkl;
     alpha_ijkl *= 2.0;
 
-    for (int a = 0; a < nqno_ijkl; ++a) {
-        for (int b = 0; b < nqno_ijkl; ++b) {
-            for (int c = 0; c < nqno_ijkl; ++c) {
-                for (int d = 0; d < nqno_ijkl; ++d) {
-                    alpha_ijkl(a, b, c, d) -= (T_ijkl(b, a, c, d) + T_ijkl(c, b, a, d) + T_ijkl(d, b, c, a));
-                } // end d
-            } // end c
-        } // end b
-    } // end a
+    permute(1.0, Indices{index::a, index::b, index::c, index::d}, &alpha_ijkl, -1.0,
+            Indices{index::b, index::a, index::c, index::d}, T_ijkl);
+    permute(1.0, Indices{index::a, index::b, index::c, index::d}, &alpha_ijkl, -1.0,
+            Indices{index::c, index::b, index::a, index::d}, T_ijkl);
+    permute(1.0, Indices{index::a, index::b, index::c, index::d}, &alpha_ijkl, -1.0,
+            Indices{index::d, index::b, index::c, index::a}, T_ijkl);
 
     return alpha_ijkl;
 }
 
 inline Tensor<double, 4> DLPNOCCSDTQ::form_beta_ijkl(const Tensor<double, 4>& alpha_ijkl) {
     // Second spin-adapted T4 combination; Jiang et al., main-text Eq. (31).
-    int nqno_ijkl = alpha_ijkl.dim(0);
     Tensor<double, 4> beta_ijkl = alpha_ijkl;
     beta_ijkl *= 2.0;
 
-    for (int a = 0; a < nqno_ijkl; ++a) {
-        for (int b = 0; b < nqno_ijkl; ++b) {
-            for (int c = 0; c < nqno_ijkl; ++c) {
-                for (int d = 0; d < nqno_ijkl; ++d) {
-                    beta_ijkl(a, b, c, d) -= (alpha_ijkl(a, c, b, d) + alpha_ijkl(a, d, c, b));
-                } // end d
-            } // end c
-        } // end b
-    } // end a
+    permute(1.0, Indices{index::a, index::b, index::c, index::d}, &beta_ijkl, -1.0,
+            Indices{index::a, index::c, index::b, index::d}, alpha_ijkl);
+    permute(1.0, Indices{index::a, index::b, index::c, index::d}, &beta_ijkl, -1.0,
+            Indices{index::a, index::d, index::c, index::b}, alpha_ijkl);
 
     return beta_ijkl;
 }
@@ -3622,6 +3568,11 @@ void DLPNOCCSDTQ::add_t4_to_doubles_residual(std::vector<SharedMatrix>& R_iajb, 
     // Compute residual from CCSDT
     DLPNOCCSDT::compute_R_iajb_triples(R_iajb, Rn_iajb, R_iajb_buffer);
 
+    if (reuse_t3_t4_contributions_) {
+        for (int ij = 0; ij < n_lmo_pairs; ++ij) R_iajb[ij]->add(R_iajb_t4_[ij]);
+        return;
+    }
+
     // Clean buffers
 #pragma omp parallel for
     for (int thread = 0; thread < nthread_; ++thread) {
@@ -3706,14 +3657,18 @@ void DLPNOCCSDTQ::add_t4_to_doubles_residual(std::vector<SharedMatrix>& R_iajb, 
         });
     }
 
+    R_iajb_t4_.resize(n_lmo_pairs);
     // Flush buffers
 #pragma omp parallel for
     for (int ij = 0; ij < n_lmo_pairs; ++ij) {
         int ji = ij_to_ji_[ij];
-        for (int thread = 0; thread < nthread_; ++thread) {
-            R_iajb[ij]->add(R_iajb_buffer[thread][ij]);
-            R_iajb[ij]->add(R_iajb_buffer[thread][ji]->transpose());
+        R_iajb_t4_[ij] = R_iajb_buffer[0][ij]->clone();
+        R_iajb_t4_[ij]->add(R_iajb_buffer[0][ji]->transpose());
+        for (int thread = 1; thread < nthread_; ++thread) {
+            R_iajb_t4_[ij]->add(R_iajb_buffer[thread][ij]);
+            R_iajb_t4_[ij]->add(R_iajb_buffer[thread][ji]->transpose());
         } // end thread
+        R_iajb[ij]->add(R_iajb_t4_[ij]);
     } // end ij
 }
 
@@ -3912,21 +3867,31 @@ void DLPNOCCSDTQ::add_t4_to_triples_residual(std::vector<SharedMatrix>& R_iajbkc
                     S_ijk_mnjk = linalg::triplet(
                         X_tno_[ijk], S_ijk_mnjk, X_qno_[mnjk], true, false,
                         false);
-                    Tensor<double, 4> T_mnjk = matmul_4d_permuted(
-                        T_iajbkcld_[mnjk], S_ijk_mnjk, n_qno_[mnjk],
-                        ntno_ijk, m, n, p_j, p_k);
+                    Tensor<double, 4> T_mnjk = quadruples_permuter(
+                        T_iajbkcld_[mnjk], m, n, p_j, p_k);
                     Tensor<double, 4> alpha_mnjk = form_alpha_ijkl(T_mnjk);
                     T_mnjk = Tensor<double, 4>("released", 0, 0, 0, 0);
 
                     // (me|ni) contribution: canonical Eq. (35), local
-                    // main-text Eq. (96), and SI Eq. (S19).  Copy the strided
-                    // tensor view into a contiguous vector for one GEMV.
+                    // main-text Eq. (96), and SI Eq. (S19).  Transform the
+                    // integrals to the QNO basis and contract there, so that
+                    // only a rank-three tensor has to be projected onto TNOs.
+                    const int nqno_mnjk = n_qno_[mnjk];
                     Tensor<double, 1> K_meni("K_meni", ntno_ijk);
                     K_meni = K_menj_list[i_idx](All, m_ijk, n_ijk);
-                    einsum(1.0, Indices{index::a, index::b, index::c},
-                           &R_short_permutation[perm_idx], -1.0,
+                    Tensor<double, 1> K_meni_qno("K_meni_qno", nqno_mnjk);
+                    C_DGEMV('T', ntno_ijk, nqno_mnjk, 1.0,
+                            S_ijk_mnjk->get_pointer(), nqno_mnjk,
+                            K_meni.data(), 1, 0.0, K_meni_qno.data(), 1);
+                    Tensor<double, 3> R_qno("R_qno", nqno_mnjk, nqno_mnjk,
+                                            nqno_mnjk);
+                    einsum(0.0, Indices{index::a, index::b, index::c}, &R_qno,
+                           -1.0,
                            Indices{index::e, index::a, index::b, index::c},
-                           alpha_mnjk, Indices{index::e}, K_meni);
+                           alpha_mnjk, Indices{index::e}, K_meni_qno);
+                    alpha_mnjk = Tensor<double, 4>("released", 0, 0, 0, 0);
+                    R_short_permutation[perm_idx] += matmul_3d_einsums(
+                        R_qno, S_ijk_mnjk, nqno_mnjk, ntno_ijk);
                 }
             }
         }
@@ -5551,6 +5516,7 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
         std::time_t time_start = std::time(nullptr);
 
         for (int miter = 0; miter < n_microiterations; ++miter) {
+            reuse_t3_t4_contributions_ = miter > 0;
 
             // Project T1 into the pair, triplet, and quadruplet virtual spaces.
     #pragma omp parallel for schedule(dynamic, 1)
@@ -5597,6 +5563,7 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
 
     #pragma omp parallel for schedule(dynamic, 1)
             for (int ijkl_sorted = 0; ijkl_sorted < n_lmo_quadruplets; ++ijkl_sorted) {
+                if (miter > 0) continue;  // only needed for the quadruples residual
                 int ijkl = sorted_quadruplets_[ijkl_sorted];
                 int nlmo_ijkl = lmoquadruplet_to_lmos_[ijkl].size();
 
@@ -5625,6 +5592,7 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
             // Matthews and Stanton Eq. (27). Since S(D(S(T))) = S(T), one spin-summation suffices.
         #pragma omp parallel for schedule(dynamic, 1)
             for (int ijk_sorted = 0; ijk_sorted < n_lmo_triplets; ++ijk_sorted) {
+                if (miter > 0) continue;  // already projected
                 int ijk = sorted_triplets_[ijk_sorted];
 
                 T_iajbkc_clone_[ijk] = Tensor<double, 3>("T_ijk", n_tno_[ijk], n_tno_[ijk], n_tno_[ijk]);
@@ -5640,6 +5608,7 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
             // spin-adapt and then de-adapt quadruples amplitudes
         #pragma omp parallel for schedule(dynamic, 1)
             for (int ijkl_sorted = 0; ijkl_sorted < n_lmo_quadruplets; ++ijkl_sorted) {
+                if (miter > 0) continue;  // already projected
                 int ijkl = sorted_quadruplets_[ijkl_sorted];
 
                 T_iajbkcld_[ijkl] = quadruples_spin_desummation(quadruples_spin_summation(T_iajbkcld_[ijkl]));
