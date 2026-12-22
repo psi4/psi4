@@ -1518,7 +1518,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Tolerance for partial Cholesky decomposition of overlap matrix. -*/
         options.add_double("S_CHOLESKY_TOLERANCE", 1E-8);
         /*- Screening threshold for the chosen screening method (SCHWARZ, CSAM, DENSITY)
-          Absolute value below which TEI are neglected. -*/
+          Absolute value below which TEI are neglected. Shell pairs dropped by this sieve are
+          also left out of the nuclear attraction integrals, so that no shell pair feels the
+          nuclei without the electron repulsion that cancels it. -*/
         options.add_double("INTS_TOLERANCE", 1E-12);
         /*- The type of guess orbitals. See :ref:`sec:scfguess` for what the options mean and
          what the defaults are. -*/
