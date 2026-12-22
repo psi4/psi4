@@ -72,10 +72,10 @@ struct psio_address {
     size_t offset;
 };
 
-// Historically a PSIO unit could be striped across several files ("volumes"),
-// so the backing path and stream lived in a separate psio_vol struct. That
-// feature was removed: each unit is now backed by a single file, so the path
-// and stream live directly on the unit descriptor.
+// psio_vol and psio_ud -- the per-unit file descriptor and path, and the
+// striping that once sat above them -- are gone with the I/O core that used
+// them. libspill owns the handle and the layout now, so there is nothing left
+// for Psi4 to describe. psio_tocentry stays: psio_tocscan still hands one back.
 
 typedef struct psio_entry {
     char key[PSIO_KEYLEN];
@@ -84,13 +84,6 @@ typedef struct psio_entry {
     struct psio_entry *next;
     struct psio_entry *last;
 } psio_tocentry;
-
-struct psio_ud {
-    char *path;
-    int stream;
-    size_t toclen;
-    psio_tocentry *toc;
-};
 
 /** A convenient address initialization struct */
 extern PSI_API psio_address PSIO_ZERO;
