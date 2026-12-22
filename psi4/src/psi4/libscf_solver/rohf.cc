@@ -971,6 +971,12 @@ bool ROHF::stability_analysis() {
     if (scf_type_ == "DF" || scf_type_ == "CD") {
         throw PSIEXCEPTION("Stability analysis has not been implemented for density fitted wavefunctions yet.");
     } else {
+        // Check here, before any scratch file is opened: an exception raised later would leave them open.
+        const int nsave = options_.get_int("SOLVER_N_ROOT");
+        if (nsave < 0) {
+            throw PSIEXCEPTION("ROHF stability analysis: SOLVER_N_ROOT must not be negative.");
+        }
+
         auto nvirpi = nmopi_ - nalphapi_;
         auto zero = Dimension(nirrep_);
         auto docc = doccpi();
@@ -1211,7 +1217,6 @@ bool ROHF::stability_analysis() {
                                "ROHF Hessian");
 
         // Allocate some space for the eigenvalues
-        int nsave = options_.get_int("SOLVER_N_ROOT");
         std::vector<int> onevec(nirrep_, 1);
         std::vector<int> dimvec(nirrep_, nsave);
         Dimension ones(onevec);
