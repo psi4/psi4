@@ -114,6 +114,20 @@ There are two ways to enable BrianQC for a specific calculation:
 If both the input option and the environment variable are specified,
 then the environment variable takes precedence.
 
+Enabling BrianQC hands the non-exchange-correlation parts of SCF (Fock
+building, one-electron integrals, diagonalization, CPHF) to BrianQC. Whether
+BrianQC also performs the KS-DFT exchange-correlation integration is controlled
+separately, by |scf__dft_xc_integrator_packages|. To use BrianQC for the
+exchange-correlation potential, include ``"brianqc"`` in that list, *e.g.*,
+``["brianqc", "internal"]``. BrianQC computes only the exchange-correlation
+potential and energy, so keep ``"internal"`` in the list when gradients,
+Hessians, or response properties are needed. See :ref:`notes <sec:ks-integrators>`
+on how integrators are tried in order.
+
+Currently, the ``"brianqc"`` integrator also requires BrianQC to be enabled
+as above. Range-separated hybrid functionals require BrianQC to perform the
+exchange-correlation integration as well.
+
 When to enable BrianQC
 """"""""""""""""""""""
 

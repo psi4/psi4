@@ -83,6 +83,7 @@
 extern void checkBrian();
 extern BrianCookie brianCookie;
 extern bool brianEnable;
+extern bool brianDFTInitialized;
 
 #endif
 
@@ -273,6 +274,11 @@ void HF::common_init() {
 }
 
 void HF::subclass_init() {
+#ifdef USING_BrianQC
+    // Only a BrianQC integrator manager (re)initializes the cookie's DFT state; until one does,
+    // BrianQC J/K builds must be treated as unscaled. See core.cc.
+    brianDFTInitialized = false;
+#endif
     // DFT stuff
     setup_potential();
 
