@@ -1,5 +1,9 @@
+import functools
 import os
+import re
+import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from typing import List
 
@@ -12,10 +16,17 @@ import psi4
 
 __all__ = [
     "hardware_nvidia_gpu",
+    "xfail_on_pubchem_unavailable",
+    "nvidia_compute_capability",
     "using",
     "uusing",
     "ctest_labeler",
     "ctest_runner",
+    "orbital_optimizer_combinations",
+    "first_order_optimizer_combinations",
+    "second_order_optimizer_combinations",
+    "internal_and_ooootr_combinations",
+    "orbital_optimizer_setenv",
     "integral_package_combinations",
     "integral_package_setenv",
 ]
@@ -45,7 +56,10 @@ def is_nvidia_gpu_present():
             # who knows?
             return False
         else:
-            return gpu_dfcc.cudaGetDeviceCount() > 0
+            try:
+                return gpu_dfcc.cudaGetDeviceCount() > 0
+            except AttributeError:
+                return False
     else:
         try:
             ngpu = len(GPUtil.getGPUs())
@@ -54,6 +68,72 @@ def is_nvidia_gpu_present():
             return False
         else:
             return ngpu > 0
+
+
+def _cuda_visible_devices():
+    """Return the device selectors CUDA_VISIBLE_DEVICES admits, or None when it is unset.
+
+    Mirrors the CUDA runtime: entries are indices or GPU-/MIG- UUIDs, and parsing stops at the
+    first invalid entry, so "", "-1", "NoDevFiles", and "-1,0" all admit no device (empty list).
+    """
+    cvd = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if cvd is None:
+        return None
+
+    devices = []
+    for entry in cvd.split(","):
+        entry = entry.strip()
+        if entry.isdigit() or entry.startswith(("GPU-", "MIG-")):
+            devices.append(entry)
+        else:
+            break
+    return devices
+
+
+def _query_compute_cap(*selector):
+    try:
+        completed = subprocess.run(
+            ["nvidia-smi", *selector, "--query-gpu=compute_cap", "--format=csv,noheader"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return None
+    return completed
+
+
+@functools.lru_cache(maxsize=1)
+def nvidia_compute_capability():
+    """Return the min/max compute capabilities of NVIDIA GPUs visible to CUDA, or None."""
+    visible = _cuda_visible_devices()
+    if visible == []:
+        # GPUs hidden on purpose (CUDA_VISIBLE_DEVICES="" or "-1", or a scheduler's "NoDevFiles")
+        return None
+
+    completed = None
+    if visible is not None:
+        completed = _query_compute_cap("-i", ",".join(visible))
+    if completed is None:
+        # no CUDA_VISIBLE_DEVICES, or nvidia-smi can't resolve its selectors (e.g., MIG UUIDs):
+        # describe all host GPUs so that GPU tests still run (and fail loud) rather than skip
+        completed = _query_compute_cap()
+    if completed is None:
+        return None
+
+    capabilities = []
+    for line in completed.stdout.splitlines():
+        try:
+            major, minor = line.strip().split(".", maxsplit=1)
+            capabilities.append((int(major), int(minor)))
+        except ValueError:
+            pass
+
+    if not capabilities:
+        return None
+
+    return min(capabilities), max(capabilities)
 
 
 # Figure out what is imported
@@ -97,9 +177,17 @@ _programs = {
     "einsums": psi4.addons("einsums"),
     "pyeinsums": which_import("einsums", return_bool=True),
     "gauxc": psi4.addons("gauxc"),
+    "gauxc_cpu": psi4.addons("gauxc"),
+    "gauxc_gpu": psi4.addons("gauxc_gpu"),
     "ooo": psi4.addons("ooo"),
     "pandas": which_import("pandas", return_bool=True),
+    "otr": psi4.addons("otr"),
     "cint": psi4.addons("cint"),
+    # nvidia_compute_capability() is cached, so nvidia-smi runs once per session
+    # cuda_cc8 needs *every* visible GPU >=8.0 since psi4 will run on CUDA's default device,
+    #   and nvidia-smi's order needn't match CUDA's.
+    "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[0] >= (8, 0),
+    "cuda": nvidia_compute_capability() is not None,
 }
 
 
@@ -125,13 +213,24 @@ _using_cache = {}
 def _using(program: str) -> None:
 
     if program not in _using_cache:
-        import_message = f"Not detecting module {program}. Install package if necessary to enable tests."
+        if program == "cuda_cc8":
+            import_message = ("Not detecting Nvidia GPU (8.0) on every visible device. Switch hardware, "
+                              "or on a mixed node set CUDA_VISIBLE_DEVICES to the >=8.0 GPU, to enable tests.")
+        elif program == "cuda":
+            import_message = "Not detecting Nvidia GPU. Switch hardware to enable tests."
+        else:
+            import_message = f"Not detecting module {program}. Install package if necessary to enable tests."
         skip = pytest.mark.skipif(has_program(program) is False, reason=import_message)
         general = pytest.mark.addon
         particular = getattr(pytest.mark, program)
 
-        if program == "qcmanybody":
+        if program in ["cuda", "cuda_cc8"]:
+            # hardware, not an addon: keep out of `-m addon` selections
+            all_marks = (skip, particular)
+        elif program == "qcmanybody":
             all_marks = (skip, general, particular, getattr(pytest.mark, "nbody"))
+        elif program in ["gauxc_cpu", "gauxc_gpu"]:
+            all_marks = (skip, general, particular, getattr(pytest.mark, "gauxc"))
         else:
             all_marks = (skip, general, particular)
         _using_cache[program] = [_compose_decos(all_marks), all_marks]
@@ -201,6 +300,73 @@ hardware_nvidia_gpu = pytest.mark.skipif(
     reason='Psi4 not detecting Nvidia GPU via `nvidia-smi`. Install one')
 
 
+@contextmanager
+def xfail_on_pubchem_unavailable():
+    """Xfail, rather than fail, a test whose PubChem lookup didn't get through: PubChem busy (HTTP 503,
+    PUGREST.ServerBusy), timed out (HTTP 504), or not reachable at all. Any other failure still fails.
+    After QCElemental's ``xfail_on_pubchem_busy``, but reading the psi4 output that ``ctest_runner`` reports.
+
+    """
+    try:
+        yield
+    except AssertionError as e:
+        if re.search(r"HTTP Error 50[34]|urlopen error", str(e)):
+            pytest.xfail("PubChem unavailable")
+        raise
+
+
+#: The six meaningful combinations of orbital optimizer packages. ORBITAL_OPTIMIZER_PACKAGE
+#: drives the first-order iterations; SECOND_ORDER_ORBITAL_OPTIMIZER_PACKAGE takes over once
+#: SOSCF turns second-order iterations on, so it is only meaningful when SOSCF is true.
+orbital_optimizer_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None,     id="internal"),
+    pytest.param("ooo", None,     id="ooo", marks=using("ooo")),
+    pytest.param(None,  "soscf",  id="internal-soscf"),
+    pytest.param(None,  "otr",    id="internal-otr", marks=using("otr")),
+    pytest.param("ooo", "soscf",  id="ooo-soscf", marks=using("ooo")),
+    pytest.param("ooo", "otr",    id="ooo-otr", marks=[*using("ooo"), *using("otr")]),
+])
+
+
+#: For tests whose method rules out second-order convergence altogether -- a VV10 or
+#: meta-GGA functional, say -- so that only the first-order package is worth varying.
+first_order_optimizer_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None, id="internal"),
+    pytest.param("ooo", None, id="ooo", marks=using("ooo")),
+])
+
+
+#: For tests that turn |scf__soscf| on themselves, so only the two packages are worth
+#: varying. Unlike the six-way, this never runs a first-order-only case.
+second_order_optimizer_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None,  id="internal-soscf"),
+    pytest.param("ooo", None,  id="ooo-soscf", marks=using("ooo")),
+    pytest.param(None,  "otr", id="internal-otr", marks=using("otr")),
+    pytest.param("ooo", "otr", id="ooo-otr", marks=[*using("ooo"), *using("otr")]),
+])
+
+
+#: For expensive downstream tests -- gradients, hessians, finite differences -- where the
+#: optimizer only sets up the SCF reference and the full cross-product is not worth the
+#: runtime. A baseline and one configuration exercising both add-ons at once.
+internal_and_ooootr_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None,  id="internal"),
+    pytest.param("ooo", "otr", id="ooo-otr", marks=[*using("ooo"), *using("otr")]),
+])
+
+
+def orbital_optimizer_setenv(oopkg, soopkg):
+    """Environment flags for one entry of :data:`orbital_optimizer_combinations`."""
+    setenv = []
+    if oopkg == "ooo":
+        setenv.append("_PSI4_USE_OOPKG")
+    if soopkg == "soscf":
+        setenv.append("_PSI4_USE_SOSCF")
+    elif soopkg == "otr":
+        setenv.append("_PSI4_USE_OTRPKG")
+    return setenv or None
+
+
 def ctest_runner(inputdatloc, *, extra_infiles: List = None, outfiles: List = None, setenv: List = None):
     """Called from a mock PyTest function, this takes a full path ``inputdatloc`` to an ``"input.dat"`` file set up for
     CTest and submits it to the ``psi4`` executable. Any auxiliary files with names listed in ``extra_infiles`` that reside
@@ -255,5 +421,14 @@ def ctest_runner(inputdatloc, *, extra_infiles: List = None, outfiles: List = No
         command = [sys.executable, psi4.executable, inputdat]
     _, output = execute(command, infiles_with_contents, outfiles, environment=env, scratch_messy=False)
 
-    success = output["proc"].poll() == 0
-    assert success, output["stdout"] + output["stderr"]
+    retcode = output["proc"].poll()
+    success = retcode == 0
+    if not success:
+        # Report the return code, not just the streams. A crash before Psi4 prints anything
+        # -- an illegal instruction in a linked add-on, say -- leaves stdout and stderr empty,
+        # and then the return code is the only clue there is.
+        report = f"psi4 exited {retcode}"
+        if retcode is not None and retcode < 0:
+            report += f" (killed by signal {-retcode})"
+        report += "\n\n=== stdout ===\n" + output["stdout"] + "\n=== stderr ===\n" + output["stderr"]
+    assert success, report

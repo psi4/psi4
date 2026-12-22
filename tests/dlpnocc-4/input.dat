@@ -72,10 +72,8 @@ set e_convergence 1.0e-8
 set d_convergence 1.0e-8
 set r_convergence 1.0e-8
 
-if psi4.core.get_option("scf", "orbital_optimizer_package") == "INTERNAL":  # KP-TOL
-    tol = 7
-else:
-    tol = 3e-7
+# normal-PNO correlated energies shift ~1e-7 with orbital optimizer and BLAS (Accelerate vs OpenBLAS)  # KP-TOL
+tol = 3e-7
 
 print('   Testing DLPNO-CCSD(T) loose...')
 set pno_convergence loose
@@ -97,14 +95,14 @@ set pno_convergence normal
 val = energy('dlpno-ccsd(t)')
 
 compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                                #TEST
-compare_values(ref_ccsd_corl_normal, variable('CCSD CORRELATION ENERGY'), tol, 'ccsd corl')          #TEST
-compare_values(ref_ccsd_tot_normal, variable('CCSD TOTAL ENERGY'), 7, 'ccsd tot')                  #TEST
-compare_values(ref_ccsd_t_corl_normal, variable('CCSD(T) CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_ccsd_t_tot_normal, variable('CCSD(T) TOTAL ENERGY'), 7, 'ccsd(t) tot')          #TEST
+compare_values(ref_ccsd_corl_normal, variable('CCSD CORRELATION ENERGY'), tol, 'ccsd corl')        #TEST
+compare_values(ref_ccsd_tot_normal, variable('CCSD TOTAL ENERGY'), tol, 'ccsd tot')                #TEST
+compare_values(ref_ccsd_t_corl_normal, variable('CCSD(T) CORRELATION ENERGY'), tol, 'ccsd(t) corl')  #TEST
+compare_values(ref_ccsd_t_tot_normal, variable('CCSD(T) TOTAL ENERGY'), tol, 'ccsd(t) tot')        #TEST
 compare_values(ref_scf, variable('CURRENT REFERENCE ENERGY'), 7, 'scf ref')                        #TEST
-compare_values(ref_ccsd_t_corl_normal, variable('CURRENT CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_ccsd_t_tot_normal, variable('CURRENT ENERGY'), 7, 'ccsd(t) tot')                #TEST
-compare_values(ref_ccsd_t_tot_normal, val, 7, 'ccsd(t) return')                                    #TEST
+compare_values(ref_ccsd_t_corl_normal, variable('CURRENT CORRELATION ENERGY'), tol, 'ccsd(t) corl')  #TEST
+compare_values(ref_ccsd_t_tot_normal, variable('CURRENT ENERGY'), tol, 'ccsd(t) tot')              #TEST
+compare_values(ref_ccsd_t_tot_normal, val, tol, 'ccsd(t) return')                                  #TEST
 clean()
 
 print('   Testing DLPNO-CCSD(T) tight...')
