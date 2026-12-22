@@ -42,6 +42,11 @@
 #include "typedefs.h"
 #include "coordentry.h"
 
+#ifdef USING_gauxc
+namespace GauXC {
+class Molecule;
+}
+#endif
 namespace psi {
 class PointGroup;
 class BasisSet;
@@ -402,7 +407,7 @@ class PSI_API Molecule {
     Matrix distance_matrix() const;
 
     /// Compute inertia tensor.
-    Matrix* inertia_tensor() const;
+    SharedMatrix inertia_tensor() const;
 
     /// Compute the rotational constants and return them in wavenumbers
     Vector rotational_constants(double tol = FULL_PG_TOL) const;
@@ -685,6 +690,10 @@ class PSI_API Molecule {
      * of the variables. The atoms list is cleared, and then rebuilt by this routine.
      */
     void update_geometry();
+
+#ifdef USING_gauxc
+    GauXC::Molecule to_gauxc_molecule() const;
+#endif
 };
 
 }  // namespace psi

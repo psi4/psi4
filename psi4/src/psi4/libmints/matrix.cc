@@ -89,6 +89,8 @@ Matrix::Matrix(const Matrix &c) : rowspi_(c.rowspi_), colspi_(c.colspi_) {
 }
 
 Matrix &Matrix::operator=(const Matrix &c) {
+    if (this == &c) return *this;
+
     release();
     nirrep_ = c.nirrep_;
     symmetry_ = c.symmetry_;
@@ -459,9 +461,17 @@ void Matrix::release() {
 
 void Matrix::copy_from(double ***c) {
     for (int h = 0; h < nirrep_; ++h) {
-        size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
-        if (size) memcpy(&(matrix_[h][0][0]), &(c[h][0][0]), size);
+        // For historical reasons, Psi permits callers to let c[h] be whatever garbage
+	// the caller wants, so long as there's no need to actually copy into irrep h.
+        if (rowspi_[h] && colspi_[h ^ symmetry_]) copy_into_irrep(c[h][0], h);
     }
+}
+
+void Matrix::copy_into_irrep(const double *const data, size_t h) {
+    if (h >= nirrep_) throw PSIEXCEPTION("Matrix::copy_into_irrep: Irrep out of bounds.");
+    size_t size = rowspi_[h] * (size_t)colspi_[h ^ symmetry_] * sizeof(double);
+    if ((size) && (data == nullptr)) throw PSIEXCEPTION("Matrix::copy_into_irrep: Can't copy from nullptr into nonempty symmetry block");
+    if (size) memcpy(&(matrix_[h][0][0]), data, size);
 }
 
 // Sets all elements of matrix to val
@@ -2349,15 +2359,22 @@ Dimension Matrix::power(double alpha, double cutoff) {
 
         memcpy(static_cast<void *>(A1[0]), static_cast<void *>(A[0]), sizeof(double) * n * n);
 
-        // Eigendecomposition
+        // Eigendecomposition with DSYEVR (MRRR): the eigenvectors go to A2, and unlike DSYEVD it needs
+        // no O(n^2) workspace.
+        int m;
+        std::vector<int> isuppz(2 * static_cast<size_t>(n));
         double lwork;
-        int stat = C_DSYEV('V', 'U', n, A1[0], n, a.data(), &lwork, -1);
-        std::vector<double> work((int)lwork);
-        stat = C_DSYEV('V', 'U', n, A1[0], n, a.data(), work.data(), (int)lwork);
+        int liwork;
+        int stat = C_DSYEVR('V', 'A', 'U', n, A1[0], n, 0.0, 0.0, 0, 0, 0.0, &m, a.data(), A2[0], n, isuppz.data(),
+                            &lwork, -1, &liwork, -1);
+        std::vector<double> work(static_cast<size_t>(lwork));
+        std::vector<int> iwork(liwork);
+        stat = C_DSYEVR('V', 'A', 'U', n, A1[0], n, 0.0, 0.0, 0, 0, 0.0, &m, a.data(), A2[0], n, isuppz.data(),
+                        work.data(), static_cast<int>(lwork), iwork.data(), liwork);
 
-        if (stat) throw PSIEXCEPTION("Matrix::power: C_DSYEV failed");
+        if (stat || m != n) throw PSIEXCEPTION("Matrix::power: C_DSYEVR failed");
 
-        memcpy(static_cast<void *>(A2[0]), static_cast<void *>(A1[0]), sizeof(double) * n * n);
+        memcpy(static_cast<void *>(A1[0]), static_cast<void *>(A2[0]), sizeof(double) * n * n);
 
         double max_a = (std::fabs(a[n - 1]) > std::fabs(a[0]) ? std::fabs(a[n - 1]) : std::fabs(a[0]));
         int remain = 0;
@@ -2668,19 +2685,40 @@ void Matrix::transform(const Matrix &a, const Matrix &transformer) {
     transform(transformer, a, transformer);
 }
 
-void Matrix::apply_symmetry(const SharedMatrix &a, const SharedMatrix &transformer) {
+void Matrix::apply_symmetry(const Matrix &a, const Matrix &transformer) {
+
     // Check dimensions of the two matrices and symmetry
-    if (a->nirrep() > 1) {
-        throw PSIEXCEPTION("Matrix::apply_symmetry: first matrix must have no symmetry.\n");
+    if (a.nirrep() != 1) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: first matrix must only have the totally symmetric irrep.\n");
     }
-    if (a->nrow() != transformer->rowdim(0) || a->ncol() != transformer->ncol()) {
-        a->print();
-        transformer->print();
+    if (transformer.nirrep() == 0) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: AO->SO matrix needs irreps.\n");
+    }
+    if (a.nrow() != transformer.rowdim(0) || a.ncol() != transformer.rowdim(0)) {
+        a.print();
+        transformer.print();
         throw PSIEXCEPTION("Matrix::apply_symmetry: simple to regular. Sizes are not compatible.\n");
+    }
+    if (nirrep() != transformer.nirrep()) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: target matrix and transformer need same number of irreps.");
+    }
+    if (colspi() != transformer.colspi()) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: target matrix's colspi must match transformer's colspi");
+    }
+    if (rowspi() != transformer.colspi()) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: target matrix's rowspi must match transformer's colspi");
+    }
+    if (transformer.symmetry()) {
+        throw PSIEXCEPTION("Matrix::apply_symmetry: transformer must be totally symmetric");
+    }
+    for (size_t h = 0; h < transformer.nirrep(); h++) {
+        if (transformer.rowdim(0) != transformer.rowdim(h)) {
+            throw PSIEXCEPTION("Matrix::apply_symmetry: all transformer rows need same number of AOs");
+	}
     }
 
     // Create temporary matrix of proper size.
-    Matrix temp(nirrep(), a->nrow(), transformer->colspi());
+    Matrix temp(nirrep(), a.nrow(), transformer.colspi());
 
     char ta = 'n';
     char tb = 'n';
@@ -2692,13 +2730,13 @@ void Matrix::apply_symmetry(const SharedMatrix &a, const SharedMatrix &transform
     for (int h = 0; h < nirrep_; ++h) {
         m = temp.rowdim(h);
         n = temp.coldim(h ^ symmetry());
-        k = a->ncol();
+        k = a.ncol();
         nca = k;
         ncb = n;
         ncc = n;
 
         if (m && n && k) {
-            C_DGEMM(ta, tb, m, n, k, 1.0, &(a->matrix_[0][0][0]), nca, &(transformer->matrix_[h ^ symmetry()][0][0]),
+            C_DGEMM(ta, tb, m, n, k, 1.0, &(a.matrix_[0][0][0]), nca, &(transformer.matrix_[h ^ symmetry()][0][0]),
                     ncb, 0.0, &(temp.matrix_[h ^ symmetry()][0][0]), ncc);
         }
     }
@@ -2708,16 +2746,19 @@ void Matrix::apply_symmetry(const SharedMatrix &a, const SharedMatrix &transform
     for (int h = 0; h < nirrep_; ++h) {
         m = rowdim(h);
         n = coldim(h ^ symmetry());
-        k = transformer->rowdim(h);
+        k = transformer.rowdim(h);
         nca = m;
         ncb = n;
         ncc = n;
 
         if (m && n && k) {
-            C_DGEMM(ta, tb, m, n, k, 1.0, &(transformer->matrix_[h][0][0]), nca, &(temp.matrix_[h ^ symmetry()][0][0]),
+            C_DGEMM(ta, tb, m, n, k, 1.0, &(transformer.matrix_[h][0][0]), nca, &(temp.matrix_[h ^ symmetry()][0][0]),
                     ncb, 0.0, &(matrix_[h][0][0]), ncc);
         }
     }
+}
+void Matrix::apply_symmetry(const SharedMatrix &a, const SharedMatrix &transformer) {
+    apply_symmetry(*a, *transformer);
 }
 
 void Matrix::remove_symmetry(const SharedMatrix &a, const SharedMatrix &SO2AO) {

@@ -29,6 +29,7 @@
 #      aux_build_names: !!set          # Field optional. Use to list add'l packages needed to build Psi4 against dummy that aren't deps of dummy (e.g., mkl-devel for mkl).
 #      cmake: !!map                    # Field required. Use to specify CMake variables relevant to this package. Those starting with // aren't usually set. May involve substitutions.
 #      skip_win: !!bool                # Field optional. Use to list packages not adapted for Windows. Perhaps should be in 'use' block?
+#      skip_aarch64: !!bool            # Field optional. Use to list packages not adapted for linux-aarch64.
 #      brings_psi4: !!bool             # Field optional. Use to indicate its conda pkg brings Psi4 as a dep, so needs to be commented for a Psi4 *build* env.
 
 data:
@@ -54,6 +55,9 @@ data:
       cmake:
         # {CMAKE_CXX_COMPILER_ID}_{Conda_platform}
         GNU_linux-64:
+          CMAKE_C_COMPILER:       "${CONDA_PREFIX}/bin/${HOST}-gcc"
+          //CMAKE_C_FLAGS:        null
+        GNU_linux-aarch64:
           CMAKE_C_COMPILER:       "${CONDA_PREFIX}/bin/${HOST}-gcc"
           //CMAKE_C_FLAGS:        null
         Clang_osx-64:
@@ -114,6 +118,9 @@ data:
         GNU_linux-64:
           CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-g++"
           //CMAKE_CXX_FLAGS:      null
+        GNU_linux-aarch64:
+          CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-g++"
+          //CMAKE_CXX_FLAGS:      null
         Clang_osx-64:
           CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-clang++"
           //CMAKE_CXX_FLAGS:      null
@@ -162,6 +169,9 @@ data:
       cmake:
         # {CMAKE_CXX_COMPILER_ID}_{Conda_platform}
         GNU_linux-64:
+          CMAKE_Fortran_COMPILER: "${CONDA_PREFIX}/bin/${HOST}-gfortran"
+          //CMAKE_Fortran_FLAGS:  null
+        GNU_linux-aarch64:
           CMAKE_Fortran_COMPILER: "${CONDA_PREFIX}/bin/${HOST}-gfortran"
           //CMAKE_Fortran_FLAGS:  null
         Clang_osx-64:
@@ -409,17 +419,31 @@ data:
       name: libblas
       name_note: "Examplar -- other blas/lapack implementations like OpenBLAS and netlib work, too, but are much less tested."
       constraint:
-        linux-64: "=*=*mkl"
-        osx-64: "=*=*mkl"
-        osx-arm64: "=*=*accelerate"
-        win-64: "=*=*mkl"
+        linux-64: "=*=*_mkl"
+        linux-aarch64: "=*=*_openblas"
+        osx-64: "=*=*_mkl"
+        osx-arm64: "=*=*_newaccelerate"
+        win-64: "=*=*_mkl"
       aux_build_names:
-        - blas-devel
+        linux-64:
+          - blas-devel
+        linux-aarch64:
+          - blas-devel
+          - "openblas=*=openmp*"
+        osx-64:
+          - blas-devel
+        osx-arm64:
+          - blas-devel
+        win-64:
+          - blas-devel
       aux_build_names_note:
-        "openblas=*=openmp*": "For the case of linux-64 and OpenBLAS, the openmp variant needs to be specified."
+        "openblas=*=openmp*": "For the case of linux-64 or linux-aarch64 and OpenBLAS, the openmp variant needs to be specified."
       cmake:
         # {libblas}_{Conda_platform}
         accelerate:
+          LAPACK_LIBRARIES:    ${CONDA_PREFIX}/lib/libblas${SHLIB_EXT}
+        # newer conda-forge libblas builds for Accelerate carry the newaccelerate variant
+        newaccelerate:
           LAPACK_LIBRARIES:    ${CONDA_PREFIX}/lib/libblas${SHLIB_EXT}
         mkl:
           LAPACK_LIBRARIES:    ${CONDA_PREFIX}/lib/libmkl_rt${SHLIB_EXT}
@@ -449,39 +473,37 @@ data:
       host: github
       account: evaleev
       name: libint
-      commit: v2.8.1
+      commit: v2.14.1
     cmake:
       name: Libint2
-      constraint: 2.8.1
+      constraint: 2.13.1
+      constraint_note: "Minimum the libmints src strictly needs is v2.8.0 to provide rt-switchable solid harmonics ordering. Minimum to work with the src and buildsys unchanged is v2.13.0 to provide CMake codes and C++ functions to introspect supported integrals. It is possible to use >=2.8.1,<2.13.0 with Psi4 provided you revert the find_package() and interface sugar (e.g., libint2_citation) added by https://github.com/psi4/psi4/pull/3353 ."
       target: Libint2::cxx
-    #  components:
-    #    - gss
-    #    - CXX_ho
-    #    - impure_sh
-    #    - "eri_c4_d0_l${MAX_AM_ERI}"
-    #    - eri_c4_d1_l2
-    #    - eri_c4_d2_l2
-    #    - eri_c3_d0_l4
-    #    - eri_c3_d1_l3
-    #    - eri_c3_d2_l3
-    #    - eri_c2_d0_l4
-    #    - eri_c2_d1_l3
-    #    - eri_c2_d2_l3
-    #    - onebody_d0_l4
-    #    - onebody_d1_l3
-    #    - onebody_d2_l3
+      components:
+        - ss
+        - "eri_${amchar}_d0"
+        - eri_dddd_d1
+        - eri_ggg_d0
+        - eri_fff_d1
+        - eri_gg_d0
+        - eri_ff_d1
+        - onebody_gg_d0
+        - onebody_ff_d1
+        - onebody_ff_d2
     conda:
       channel: conda-forge
       name: libint
-      name_note: "On the psi4 channel, libint/libint2 were used c.2021-23 to distinguish v1/v2. c-f always used libint as the package name. Starting with the v2.8 reunification with upstream, the supplementary 'bigAM' packages published on the psi4 channel will use the name libint for consistency with c-f."
-      constraint: "<2.14.0"
-      constraint_note: "v2.8.0 provides rt-switchable ordering (src) and derivative integrals (build)."
+      name_note: "On the psi4 channel, libint/libint2 were used c.2021-23 to distinguish v1/v2. c-f always used libint as the package name. Starting with the v2.8 reunification with upstream, the supplementary 'bigAM' packages published on the psi4 channel will use the name libint for consistency with c-f. With libcint taking over routine high-AM supplementary roles, no psi4 channel packages are presently useable w/o moderate cmake workarounds."
+      constraint: null
+      constraint_note: "v2.13.1 provides introspection of supported integrals (cmake+cmake)."
       aux_build_names:
-        - //psi4::libint
-        - libboost-headers
-        - eigen
+        - libint-cxx-devel
+        - "//libint<2.14"
+        - "//libint-cxx-devel=*=lite*"
       aux_build_names_note:
-        "//psi4::libint": "Optionally for linux-64, an AM=7 build is available here."
+        libint-cxx-devel: "Required to bring libboost-headers and eigen to compile against."
+        "//libint<2.14": "Optionally, use libint=2.13.1 but add libboost-headers and eigen, too."
+        "//libint-cxx-devel=*=lite*": "Optionally for linux-64, use a low-AM libint to be supplemented with libcint. Needs `-DMAX_AM_ERI=4`"
       cmake:
         BOOST_ROOT:
           unix: ${CONDA_PREFIX}
@@ -560,6 +582,7 @@ data:
       channel: conda-forge
       name:
         linux-64: llvm-openmp
+        linux-aarch64: llvm-openmp
         osx-64: llvm-openmp
         osx-arm64: llvm-openmp
         win-64: llvm-openmp
@@ -743,7 +766,7 @@ data:
       host: github
       account: pybind
       name: pybind11
-      commit: v2.13.1
+      commit: v2.13.6
     cmake:
       name: pybind11  # detect Python before pybind11
       constraint: 2.12.0
@@ -869,6 +892,7 @@ data:
       name: ambit
       constraint: null
       skip_win: true
+      skip_aarch64: true
       cmake:
         ENABLE_ambit: true
         ambit_DIR:
@@ -946,7 +970,7 @@ data:
     conda:
       channel: conda-forge
       name: libxc-c
-      constraint: null
+      constraint: "=7.1.2"
       cmake:
         Libxc_DIR:
           unix: ${CONDA_PREFIX}/lib/cmake/Libxc
@@ -1015,7 +1039,7 @@ data:
       host: github
       account: MolSSI
       name: QCElemental
-      commit: v0.50.4
+      commit: v0.51.4
       githttps: true
     cmake:
       name: qcelemental
@@ -1033,7 +1057,7 @@ data:
         - "pydantic>=2.11.0,<3"
       aux_run_names_note:
         "setuptools": "Needed for qcelemental cmake detection."
-        "pydantic>=2.11.0,<3": "For Py v3.14, require Pydantic v2.12."
+        "pydantic>=2.11.0,<3": "For Py >=v3.14, require Pydantic v2.12."
       cmake:
         //CMAKE_INSIST_FIND_PACKAGE_qcelemental: true
         //CMAKE_DISABLE_FIND_PACKAGE_qcelemental: true
@@ -1203,17 +1227,17 @@ data:
       host: github
       account: MolSSI
       name: QCEngine
-      commit: v0.50.0
+      commit: v0.52.0
       githttps: true
     cmake:
       name: qcengine
-      constraint: ATLEAST 0.50.0
+      constraint: ATLEAST 0.52.0
       target:
     conda:
       channel: conda-forge
       name: qcengine
-      constraint: ">=0.50.0"
-      constraint_note: "v0.50 needed for QCSchema v2. v0.34.2/v0.50.0 have SAPT*-D4 parameters"
+      constraint: ">=0.52.0"
+      constraint_note: "v0.50 needed for QCSchema v2 and SAPT*-D4 parameters. v0.52 for dftd3 hessians and ecp stdsuite."
       cmake:
         //CMAKE_INSIST_FIND_PACKAGE_qcengine: true
         //CMAKE_DISABLE_FIND_PACKAGE_qcengine: true
@@ -1259,15 +1283,16 @@ data:
       host: github
       account: robashaw
       name: libecpint
-      commit: v1.0.7
+      commit: v1.1.0
     cmake:
       name: ecpint
-      constraint: "1.0.7"
+      constraint: "1.1.0"
       target: ECPINT::ecpint
     conda:
       channel: conda-forge
       name: libecpint
       constraint: null
+      constraint_note: "v1.1.0 improves diffuse basis and high-AM accuracy."
       cmake:
         ENABLE_ecpint: true
         ecpint_DIR:
@@ -1431,6 +1456,7 @@ data:
       aux_build_names_note:
         "hdf5": "Use 1.14.3 or 1.14.6 (so far) as .4 and .5 not setting HDF5_VERSION."
       skip_win: true
+      skip_aarch64: true
       cmake:
         ENABLE_Einsums: true
         Einsums_DIR:
@@ -1551,7 +1577,7 @@ data:
         //CMAKE_INSIST_FIND_PACKAGE_qcmanybody: true
         //CMAKE_DISABLE_FIND_PACKAGE_qcmanybody: true
       cmake_note: "Primarily OTF runtime detected. With package present, CMake enabling only relevant for CTest."
-      
+
   - project: openorbitaloptimizer
     use:
       added: "1.10"
@@ -1601,6 +1627,36 @@ data:
       constraint: null
       cmake: null
       cmake_note: "Primarily OTF runtime detected."
+
+  - project: opentrustregion
+    use:
+      added: 1.12
+      required: false
+      buildable: true
+      buildtime: true
+      cms: true
+    repository:
+      host: github
+      account: eriksen-lab
+      name: opentrustregion
+      commit: v3.0.0
+    cmake:
+      name: OpenTrustRegion
+      constraint: "3.0.0"
+      components:
+        - int32
+      target: OpenTrustRegion::OpenTrustRegion
+    conda:
+      channel: conda-forge
+      name: opentrustregion
+      constraint: null
+      cmake:
+        ENABLE_OpenTrustRegion: true
+        OpenTrustRegion_DIR:
+          unix: ${CONDA_PREFIX}/lib/cmake/OpenTrustRegion
+          win-64: ${CONDA_PREFIX}/Library/OpenTrustRegion/CMake
+        //CMAKE_INSIST_FIND_PACKAGE_OpenTrustRegion: true
+        //CMAKE_DISABLE_FIND_PACKAGE_OpenTrustRegion: true
 
   - project: libcint
     use:

@@ -31,10 +31,11 @@ for scheme in SCHEMES:
     energy('pbe/sto-3g')
     compare_integers(SCHEMES[scheme], int(variable('XC GRID TOTAL POINTS')), 'grid points for ' + scheme)  #TEST
 
-# screening based on small weights
+# screening based on small nuclear partition weights; the default (machine
+# epsilon) discards only points that are covered by the grids of other atoms
 set DFT_PRUNING_SCHEME ROBUST
-for val, points, error in [(1e-12, 45198, 0), (1e-14, 45429, 0), (1e-16, 45679, 5)]:
+for val, points in [(1e-12, 45375), (1e-14, 45542), (2.220446049250313e-16, 45659), (0.0, 45929)]:
     set DFT_WEIGHTS_TOLERANCE $val
     energy('pbe/sto-3g')
-    compare_integers(True, abs(points - int(variable('XC GRID TOTAL POINTS'))) <= error,
+    compare_integers(points, int(variable('XC GRID TOTAL POINTS')),
                      'grid points for weights_tolerance: ' + str(val))  #TEST
