@@ -29,6 +29,7 @@
 #      aux_build_names: !!set          # Field optional. Use to list add'l packages needed to build Psi4 against dummy that aren't deps of dummy (e.g., mkl-devel for mkl).
 #      cmake: !!map                    # Field required. Use to specify CMake variables relevant to this package. Those starting with // aren't usually set. May involve substitutions.
 #      skip_win: !!bool                # Field optional. Use to list packages not adapted for Windows. Perhaps should be in 'use' block?
+#      skip_aarch64: !!bool            # Field optional. Use to list packages not adapted for linux-aarch64.
 #      brings_psi4: !!bool             # Field optional. Use to indicate its conda pkg brings Psi4 as a dep, so needs to be commented for a Psi4 *build* env.
 
 data:
@@ -54,6 +55,9 @@ data:
       cmake:
         # {CMAKE_CXX_COMPILER_ID}_{Conda_platform}
         GNU_linux-64:
+          CMAKE_C_COMPILER:       "${CONDA_PREFIX}/bin/${HOST}-gcc"
+          //CMAKE_C_FLAGS:        null
+        GNU_linux-aarch64:
           CMAKE_C_COMPILER:       "${CONDA_PREFIX}/bin/${HOST}-gcc"
           //CMAKE_C_FLAGS:        null
         Clang_osx-64:
@@ -114,6 +118,9 @@ data:
         GNU_linux-64:
           CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-g++"
           //CMAKE_CXX_FLAGS:      null
+        GNU_linux-aarch64:
+          CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-g++"
+          //CMAKE_CXX_FLAGS:      null
         Clang_osx-64:
           CMAKE_CXX_COMPILER:     "${CONDA_PREFIX}/bin/${HOST}-clang++"
           //CMAKE_CXX_FLAGS:      null
@@ -162,6 +169,9 @@ data:
       cmake:
         # {CMAKE_CXX_COMPILER_ID}_{Conda_platform}
         GNU_linux-64:
+          CMAKE_Fortran_COMPILER: "${CONDA_PREFIX}/bin/${HOST}-gfortran"
+          //CMAKE_Fortran_FLAGS:  null
+        GNU_linux-aarch64:
           CMAKE_Fortran_COMPILER: "${CONDA_PREFIX}/bin/${HOST}-gfortran"
           //CMAKE_Fortran_FLAGS:  null
         Clang_osx-64:
@@ -409,14 +419,25 @@ data:
       name: libblas
       name_note: "Examplar -- other blas/lapack implementations like OpenBLAS and netlib work, too, but are much less tested."
       constraint:
-        linux-64: "=*=*mkl"
-        osx-64: "=*=*mkl"
-        osx-arm64: "=*=*accelerate"
-        win-64: "=*=*mkl"
+        linux-64: "=*=*_mkl"
+        linux-aarch64: "=*=*_openblas"
+        osx-64: "=*=*_mkl"
+        osx-arm64: "=*=*_newaccelerate"
+        win-64: "=*=*_mkl"
       aux_build_names:
-        - blas-devel
+        linux-64:
+          - blas-devel
+        linux-aarch64:
+          - blas-devel
+          - "openblas=*=openmp*"
+        osx-64:
+          - blas-devel
+        osx-arm64:
+          - blas-devel
+        win-64:
+          - blas-devel
       aux_build_names_note:
-        "openblas=*=openmp*": "For the case of linux-64 and OpenBLAS, the openmp variant needs to be specified."
+        "openblas=*=openmp*": "For the case of linux-64 or linux-aarch64 and OpenBLAS, the openmp variant needs to be specified."
       cmake:
         # {libblas}_{Conda_platform}
         accelerate:
@@ -561,6 +582,7 @@ data:
       channel: conda-forge
       name:
         linux-64: llvm-openmp
+        linux-aarch64: llvm-openmp
         osx-64: llvm-openmp
         osx-arm64: llvm-openmp
         win-64: llvm-openmp
@@ -870,6 +892,7 @@ data:
       name: ambit
       constraint: null
       skip_win: true
+      skip_aarch64: true
       cmake:
         ENABLE_ambit: true
         ambit_DIR:
@@ -1433,6 +1456,7 @@ data:
       aux_build_names_note:
         "hdf5": "Use 1.14.3 or 1.14.6 (so far) as .4 and .5 not setting HDF5_VERSION."
       skip_win: true
+      skip_aarch64: true
       cmake:
         ENABLE_Einsums: true
         Einsums_DIR:
