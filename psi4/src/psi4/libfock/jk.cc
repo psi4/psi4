@@ -650,7 +650,12 @@ void JK::compute() {
     }
 
     timer_on("JK: JK");
-    compute_JK();
+    try {
+        compute_JK();
+    } catch (...) {
+        timer_off("JK: JK");
+        throw;
+    }
     timer_off("JK: JK");
 
     if (C1()) {
