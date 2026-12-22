@@ -1729,20 +1729,23 @@ Tensor<double, 3> DLPNOCCSDT::triples_spin_summation(const Tensor<double, 3> &X)
     return Xnew;
 }
 
-Tensor<double, 3> DLPNOCCSDT::triples_spin_desummation(const Tensor<double, 3> &X) {
+Tensor<double, 3> DLPNOCCSDT::triples_spin_projection(const Tensor<double, 3>& X) {
+    // Spin summation followed by the pseudoinverse of Matthews and Stanton, Eq. (27),
+    // J. Chem. Phys. 142, 064108 (2015), DOI: 10.1063/1.4907278. The product removes the
+    // totally symmetric component of X, i.e. its average over the six permutations.
+    Tensor<double, 3> projected = X;
+    projected *= 5.0 / 6.0;
 
-    // Matthews and Stanton Eq. (27), using their fully spin-summed three-body form:
-    // t = (1/4) X - (1/12) P_(jki) X - (1/12) P_(kij) X. The inverse is not unique
-    // because the spin-summation transformation is singular; this sparse pseudoinverse
-    // recovers an equivalent orbital tensor without retaining a second amplitude copy.
+    auto subtract = [&](auto permuted_indices) {
+        permute(1.0, Indices{index::a, index::b, index::c}, &projected, -1.0 / 6.0, permuted_indices, X);
+    };
+    subtract(Indices{index::a, index::c, index::b});
+    subtract(Indices{index::b, index::a, index::c});
+    subtract(Indices{index::b, index::c, index::a});
+    subtract(Indices{index::c, index::a, index::b});
+    subtract(Indices{index::c, index::b, index::a});
 
-    Tensor<double, 3> Xnew = X;
-    Xnew *= 3.0;
-    Xnew -= triples_permuter_einsums(X, 2, 0, 1);
-    Xnew -= triples_permuter_einsums(X, 1, 2, 0);
-    Xnew *= 1.0 / 12.0;
-
-    return Xnew;
+    return projected;
 }
 
 void DLPNOCCSDT::print_header() {
@@ -3522,8 +3525,8 @@ void DLPNOCCSDT::lccsdt_iterations() {
             t1_ints();
             t1_fock();
 
-            // Copy T3 amplitudes to Einsums, spin-sum into U_iajbkc_, and project through
-            // Matthews and Stanton Eq. (27). Since S(D(S(T))) = S(T), one spin-summation suffices.
+            // Copy T3 amplitudes to Einsums, project out their redundant spin component, and
+            // spin-sum them into U_iajbkc_.
         #pragma omp parallel for schedule(dynamic, 1)
             for (int ijk_sorted = 0; ijk_sorted < n_lmo_triplets; ++ijk_sorted) {
                 if (miter > 0) continue;  // already projected
@@ -3533,8 +3536,8 @@ void DLPNOCCSDT::lccsdt_iterations() {
                 ::memcpy(T_iajbkc_clone_[ijk].data(), T_iajbkc_[ijk]->get_pointer(),
                          static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
 
+                T_iajbkc_clone_[ijk] = triples_spin_projection(T_iajbkc_clone_[ijk]);
                 U_iajbkc_[ijk] = triples_spin_summation(T_iajbkc_clone_[ijk]);
-                T_iajbkc_clone_[ijk] = triples_spin_desummation(U_iajbkc_[ijk]);
                 ::memcpy(T_iajbkc_[ijk]->get_pointer(), T_iajbkc_clone_[ijk].data(),
                          static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
             }
@@ -3552,7 +3555,7 @@ void DLPNOCCSDT::lccsdt_iterations() {
 
                     Tensor<double, 3> R3_spinad("R3_spinad", n_tno_[ijk], n_tno_[ijk], n_tno_[ijk]);
                     ::memcpy(R3_spinad.data(), R_iajbkc[ijk]->get_pointer(), static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
-                    R3_spinad = triples_spin_desummation(triples_spin_summation(R3_spinad));
+                    R3_spinad = triples_spin_projection(R3_spinad);
                     ::memcpy(R_iajbkc[ijk]->get_pointer(), R3_spinad.data(), static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
                 }
 

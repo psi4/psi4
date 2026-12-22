@@ -603,8 +603,8 @@ class DLPNOCCSDT : public DLPNOCCSD_T {
     einsums::Tensor<double, 3> triples_permuter_einsums(const einsums::Tensor<double, 3> &X, int i, int j, int k, bool reverse=false);
     /// Spin-sum a triples orbital tensor following Matthews and Stanton, JCP 142, 064108 (2015)
     einsums::Tensor<double, 3> triples_spin_summation(const einsums::Tensor<double, 3> &X);
-    /// Recover an equivalent orbital triples tensor using Matthews and Stanton Eq. (27)
-    einsums::Tensor<double, 3> triples_spin_desummation(const einsums::Tensor<double, 3> &X);
+    /// Remove the redundant spin component of a triples tensor (Matthews and Stanton Eq. (27))
+    einsums::Tensor<double, 3> triples_spin_projection(const einsums::Tensor<double, 3> &X);
 
     /// Factorized cross-domain contribution implied by rho_k(d,b,c), manuscript Eq. (101) and SI Algorithm S3
     std::vector<einsums::Tensor<double, 3>> rho_dbck_contribution();
@@ -778,12 +778,10 @@ class DLPNOCCSDTQ : public DLPNOCCSDT_Q {
     inline einsums::Tensor<double, 4> form_alpha_ijkl(const einsums::Tensor<double, 4>& T_ijkl);
     /// Form beta_ijkl from alpha_ijkl (main-text Eq. (31)).
     inline einsums::Tensor<double, 4> form_beta_ijkl(const einsums::Tensor<double, 4>& alpha_ijkl);
-    /// Form the spin-summed quadruples tensor used by the closed-shell equations.
-    einsums::Tensor<double, 4> quadruples_spin_summation(const einsums::Tensor<double, 4> &X);
-    /// Apply the minimum-norm spin pseudoinverse of Matthews and Stanton, Eq. (28)
-    /// (JCP 142, 064108, 2015; DOI: 10.1063/1.4907278), removing the redundant
-    /// components of the nonorthogonal spin-adapted quadruples representation.
-    einsums::Tensor<double, 4> quadruples_spin_desummation(const einsums::Tensor<double, 4> &X);
+    /// Remove the redundant spin components of a quadruples tensor: spin summation followed by the
+    /// minimum-norm pseudoinverse of Matthews and Stanton, Eq. (28)
+    /// (JCP 142, 064108, 2015; DOI: 10.1063/1.4907278).
+    einsums::Tensor<double, 4> quadruples_spin_projection(const einsums::Tensor<double, 4> &X);
 
     /// Flatten Psi4 matrices and, optionally, native Einsums T4/R4 tensors into one DIIS vector.
     SharedVector flatten_ccsdtq_diis(const std::vector<SharedMatrix>& matrices,
