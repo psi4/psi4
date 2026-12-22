@@ -57,6 +57,7 @@ if(${ENABLE_Einsums})
                        -DEINSUMS_BUILD_PYTHON=ON
                        -DEINSUMS_INSTALL_PYMODDIR=${CMAKE_INSTALL_LIBDIR}${PYMOD_INSTALL_LIBDIR}
                        -DEINSUMS_WITH_EXAMPLES=OFF
+                       -DCPPTRACE_DISABLE_CXX_20_MODULES=ON  # cpptrace enables modules for GCC 15+ even if the generator lacks support
             CMAKE_CACHE_ARGS -DCMAKE_C_FLAGS:STRING=${CMAKE_C_FLAGS}
                              -DCMAKE_CXX_FLAGS:STRING=${CMAKE_CXX_FLAGS}
                              -DCMAKE_C_COMPILER_ARG1:STRING=${CMAKE_C_COMPILER_ARG1}
