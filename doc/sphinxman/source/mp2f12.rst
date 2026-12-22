@@ -48,7 +48,7 @@ MP2-F12: Explicitly Correlated MP2
    and thus the total MP2-F12 energy are wrong, and no error is raised at runtime.
    See `issue #3718 on GitHub <https://github.com/psi4/psi4/issues/3718>`_.
    MP2-F12 results computed without external potentials are completely unaffected by this bug.
-   A fix is expected in Psi4 1.13 and the 1.12.1 release.
+   This affects all releases containing the F12 module (v1.10 and later). A fix is expected in Psi4 1.13 and the 1.12.1 release.
 
 Introduction
 ------------
