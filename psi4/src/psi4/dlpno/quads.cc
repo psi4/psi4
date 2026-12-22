@@ -2429,7 +2429,6 @@ double DLPNOCCSDT_Q::compute_energy() {
     estimate_memory(false);
     double E_Q0 = compute_gamma_ijkl(false);
     e_lccsdt_q_ = E_Q0;
-    E_Q_ = E_Q0;
     outfile->Printf("    (Total) DLPNO-(Q0) Correlation Energy:      %16.12f\n", E_Q0 + de_lccsdt_q_screened_);
     outfile->Printf("    * Screened Quadruplets Contribution:        %16.12f\n", de_lccsdt_q_screened_);
 
@@ -2471,7 +2470,6 @@ double DLPNOCCSDT_Q::compute_energy() {
         double E_Q0_iteration_domains = compute_gamma_ijkl(true);
         double E_Q = lccsdt_q_iterations();
         double dE_Q = E_Q - E_Q0_iteration_domains;
-        E_Q_ = E_Q;
         e_lccsdt_q_ = E_Q0 + dE_Q;
 
         if (write_quadruples_intermediates_) {

@@ -679,7 +679,6 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     /// final energies
     double de_lccsdt_q_screened_; ///< energy contribution from screened quadruples
     double e_lccsdt_q_; ///< local (Q) correlation energy
-    double E_Q_; ///< raw iterative (Q) energy at weaker quadruples cutoffs
 
     /// Create sparsity maps for quadruples
     void quadruples_sparsity(bool prescreening);

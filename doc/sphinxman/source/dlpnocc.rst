@@ -427,12 +427,16 @@ Representative Benzene-Dimer DLPNO-CCSDTQ Calculation
 A cofacial benzene sandwich dimer with a 3.9 Angstrom interplanar separation
 provides a representative noncovalent test of the complete local hierarchy through
 DLPNO-CCSDTQ. The calculations used the frozen-core ``cc-pVDZ`` basis,
-default post-CCSD(T) thresholds, Pipek--Mezey localized orbitals, direct SCF, energy
+the post-CCSD(T) thresholds listed below, Pipek--Mezey localized orbitals, direct SCF, energy
 and residual convergence thresholds of ``1.0e-7``, and 48 OpenMP threads on an
 AMD Genoa node. The dimer and counterpoise (CP) monomer calculations each used
 228 primary basis functions; 114 of the CP-monomer functions were ghosts on the
 partner fragment. The non-counterpoise (noCP) monomer used 114 primary basis
 functions.
+
+To reproduce the dimer and monomer results, set ``T_CUT_XPNO_DIAG_SCALE = 1.0``.
+The benchmark used the same XPNO occupation cutoff for diagonal and off-diagonal
+pairs. The current default of ``0.33`` scales the cutoff for diagonal pairs only.
 
 For the symmetric dimer, the interaction energies were evaluated as
 
@@ -586,7 +590,8 @@ monomer.
    ``T_CUT_QNO_STRONG = T_CUT_QNO_WEAK = T_CUT_QNO_FULL = 3.33e-6``, and
    ``T_CUT_XPNO = 9.99e-6``. To reproduce these occupation cutoffs in the current
    DLPNO-CCSDTQ implementation, set ``T_CUT_TNO_FULL = 1.0e-7``,
-   ``T_CUT_QNO_FULL = 3.33e-6``, and ``T_CUT_XPNO = 9.99e-6``.
+   ``T_CUT_QNO_FULL = 3.33e-6``, ``T_CUT_XPNO = 9.99e-6``, and
+   ``T_CUT_XPNO_DIAG_SCALE = 1.0``.
    The tables retain the original benchmark units. Current memory estimates
    are reported in GiB (one GiB is :math:`2^{30}` bytes).
 
@@ -675,6 +680,15 @@ Practical Advice
   higher-order correction is formed as the difference between DLPNO-CCSDT(Q) and a canonical
   DF-CCSD(T) or rank-corrected DLPNO-CCSD(T) energy. Such combinations can provide favorable
   cancellation of local-correlation truncation errors [Jiang:2025:144102]_.
+
+  .. warning::
+
+     Until `issue #3754 <https://github.com/psi4/psi4/issues/3754>`_ is resolved,
+     avoid using the CBS driver to combine a CCSD(T)/CBS energy with a DLPNO
+     post-CCSD(T) correction. When canonical and DLPNO methods share an energy
+     label in the same basis, the driver can silently use zero for a required
+     energy. Compute the CBS reference and the two terms of the correction
+     separately, then add the energy difference to the reference.
 
 * In DLPNO methods, it is recommended to freeze core orbitals (by setting |globals__freeze_core|
   to ``True``), since core excitations are known to be more sensitive to PNO truncations than
