@@ -74,6 +74,7 @@ Configuring, Building, and Installing |PSIfour| via Source
 #. :ref:`faq:setupprefix`
 #. :ref:`faq:condapsi4dev`
 #. :ref:`faq:setupmaxameri`
+#. :ref:`faq:setupipo`
 #. :ref:`faq:cmakeverbose`
 #. :ref:`faq:doconfigure`
 #. :ref:`faq:cray`
