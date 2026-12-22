@@ -682,7 +682,7 @@ void VBase::set_grac_shift(double grac_shift) {
     }
 }
 void VBase::print_header() const {
-    outfile->Printf("  ==> DFT Potential <==\n\n");
+    outfile->Printf("  ===> DFT Potential <===\n\n");
     functional_->print("outfile", print_);
     grid_->print("outfile", print_);
     if (print_ > 2) grid_->print_details("outfile", print_);

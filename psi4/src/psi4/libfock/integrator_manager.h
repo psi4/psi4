@@ -62,6 +62,8 @@ class PSI_API DensityFunctionalIntegratorManager {
     std::map<std::string, double> quad_values_;
     /// Vector of C1 D matrices (built by USO2AO)
     std::vector<SharedMatrix> D_AO_;
+    /// Vector of C1 occupied-orbital coefficient matrices supplied by the SCF driver
+    std::vector<SharedMatrix> Cocc_AO_;
     /// AO2USO matrix (if not C1)
     SharedMatrix AO2USO_;
     SharedMatrix USO2AO_;
@@ -70,6 +72,10 @@ class PSI_API DensityFunctionalIntegratorManager {
     DensityFunctionalIntegratorManager(std::shared_ptr<BasisSet> primary, Options& options) : options_(options), primary_(primary) {};
     virtual ~DensityFunctionalIntegratorManager() = default;
     void set_D(std::vector<SharedMatrix> Dvec);
+    /// Supply occupied orbitals to integrations that require more than the density.
+    /// Unlike set_D, the coefficients must already be in the C1/AO basis; no USO->AO
+    /// transform is performed, and a non-C1 input is rejected.
+    virtual void set_Cocc(std::vector<SharedMatrix> Coccvec);
     virtual void initialize() = 0;
     virtual void print_header() const = 0;
     virtual std::string get_name() const = 0;
@@ -103,6 +109,7 @@ class PSI_API DensityFunctionalIntegratorManager {
     virtual size_t collocation_size() const { return 0; } ;
 
     const std::vector<SharedMatrix>& Dao() const { return D_AO_; } ;
+    const std::vector<SharedMatrix>& Coccao() const { return Cocc_AO_; } ;
     std::shared_ptr<BasisSet> basis() const { return primary_; } ;
 
     // Return the functional object, if any.
