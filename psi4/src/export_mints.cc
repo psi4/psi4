@@ -43,6 +43,7 @@
 #include "psi4/libmints/local.h"
 #include "psi4/libmints/vector3.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libmints/eigen_interface.h"
 #include "psi4/libmints/pointgrp.h"
 #include "psi4/libmints/extern.h"
 #include "psi4/libmints/sobasis.h"
@@ -144,9 +145,9 @@ std::shared_ptr<BasisSet> construct_basisset_from_pydict(const std::shared_ptr<M
      * Handle the ECP terms, if needed
      */
     map_ssv basis_atom_ecpshell;
-    std::map<std::string, std::map<std::string, int>> basis_atom_ncore;
+    std::map<std::string, std::map<std::string, int>> ecp_nelec_for_basis_atom;
     // basisname is uniform; fill map with key/value (gbs entry) pairs of elements from pybs['shell_map']
-    int totalncore = 0;
+    int total_necp_core = 0;
     if (pybs.contains("ecp_shell_map")) {
 #ifndef USING_ecpint
         throw PSIEXCEPTION("BasisSet contains ECP shells but libecpint addon not enabled. Re-compile with `-D ENABLE_ecpint=ON`.");
@@ -188,11 +189,12 @@ std::shared_ptr<BasisSet> construct_basisset_from_pydict(const std::shared_ptr<M
                     vec_shellinfo.push_back(ShellInfo(am, coefficients, exponents, ns));
                 }
             }
-            basis_atom_ncore[name][atomlabel] = ncore;
+            // count only ECPs actually attached, so total_necp_core agrees with addecpforatom (all-ghost labels add none)
             if (addecpforatom) {
+                ecp_nelec_for_basis_atom[name][atomlabel] = ncore;
                 basis_atom_ecpshell[name][atomlabel] = vec_shellinfo;
+                total_necp_core += ncore;
             }
-            totalncore += ncore;
         }
     }
 
@@ -207,7 +209,7 @@ std::shared_ptr<BasisSet> construct_basisset_from_pydict(const std::shared_ptr<M
             if (mol->Z(atom) > 0) {
                 const std::string& basis = mol->basis_on_atom(atom);
                 const std::string& alabel = mol->label(atom);
-                if (totalncore) ncore = basis_atom_ncore[basis][alabel];
+                if (total_necp_core) ncore = ecp_nelec_for_basis_atom[basis][alabel];
                 int Z = mol->true_atomic_number(atom) - ncore;
                 mol->set_nuclear_charge(atom, Z);
                 basisset->set_n_ecp_core(alabel, ncore);
@@ -512,6 +514,7 @@ void export_mints(py::module& m) {
     typedef void (Matrix::*matrix_one)(const SharedMatrix&);
     typedef double (Matrix::*double_matrix_one)(const SharedMatrix&);
     typedef void (Matrix::*matrix_two)(const SharedMatrix&, const SharedMatrix&);
+    typedef void (Matrix::*matrix_two_ref)(const Matrix&, const Matrix&);
     typedef void (Matrix::*matrix_save)(const std::string&, bool, bool, bool);
     typedef void (Matrix::*matrix_save2)(psi::PSIO* const, size_t, Matrix::SaveType);
     typedef void (Matrix::*matrix_set1)(double);
@@ -663,6 +666,8 @@ void export_mints(py::module& m) {
         .def("load", matrix_load_psio2(&Matrix::load),
              "Load a matrix from a PSIO object from fileno and with toc position of the name of the matrix", "psio"_a,
              "fileno"_a, "savetype"_a = Matrix::SaveType::LowerTriangle)
+        .def("apply_symmetry", matrix_two_ref(&Matrix::apply_symmetry), "Apply symmetry from a matrix A with PetiteList::aotoso()",
+             "a"_a, "transformer"_a)
         // should this take Petite List's sotoao() function as a default transfomer argument? has to be set C++ side
         // first i think
         .def("remove_symmetry", &Matrix::remove_symmetry, "Remove symmetry from a matrix A with PetiteList::sotoao()",
@@ -714,6 +719,7 @@ void export_mints(py::module& m) {
             py::return_value_policy::reference_internal);
 
     // Free functions
+    m.def("test_eigen_interface", &linalg::test_eigen_interface, "Run self-tests for the Eigen interface.");
     typedef Matrix (*doublet_shared)(const Matrix&, const Matrix&, bool, bool);
     typedef Matrix (*triplet_shared)(const Matrix&, const Matrix&, const Matrix&, bool, bool, bool);
     m.def("doublet", doublet_shared(&linalg::doublet),
@@ -1225,10 +1231,19 @@ void export_mints(py::module& m) {
              ":term:`FREEZE_CORE <FREEZE_CORE (GLOBALS)>`, `(n_ecp_core()/2 + n_frozen_core()) = constant`.",
              "local"_a="", "molecule"_a=nullptr)
         .def("n_ecp_core", ncore_no_args(&BasisSet::n_ecp_core),
-             "Returns the total number of core electrons associated with all ECPs in this basis.")
+             "Returns the total number of ECP core electrons on this basis set's molecule (sum of "
+             "n_ecp_core_on_center over its atoms; ghosts contribute none).")
         .def("n_ecp_core", ncore_one_arg(&BasisSet::n_ecp_core),
-             "Returns the number of core electrons associated with any ECP on the specified atom type for this basis "
-             "set.")
+             "Returns the number of ECP core electrons this basis set assigns to atoms with the given label, i.e., "
+             "what a *kind* of atom carries. Labels are shared by an atom and its ghost and survive between a dimer, "
+             "its ghosted monomers, and lone monomers, so use this to look up the ECP of an atom in a molecule other "
+             "than this basis set's, skipping ghosts yourself. For whether an atom of this basis set's own molecule "
+             "has an ECP, use n_ecp_core_on_center.", "label"_a)
+        .def("n_ecp_core_on_center", &BasisSet::n_ecp_core_on_center,
+             "Returns the number of ECP core electrons on center A of this basis set's own molecule: the labeled count "
+             "if the center carries ECP shells, else 0 (ghosts get no ECP shells). Use this when iterating over this "
+             "basis set's atoms. The index is meaningless for any other molecule (a dimer and its monomers number "
+             "atoms differently); use n_ecp_core(label) there.", "A"_a)
         .def("has_ECP", &BasisSet::has_ECP, "Whether this basis set object has an ECP associated with it.")
         .def("max_am", &BasisSet::max_am, "Returns maximum angular momentum used")
         .def("has_puream", &BasisSet::has_puream, "Spherical harmonics?")

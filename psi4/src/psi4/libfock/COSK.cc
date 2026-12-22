@@ -317,7 +317,7 @@ COSK::COSK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(primar
     auto dist = primary_->molecule()->distance_matrix();
     int nshell = primary_->nshell();
 
-    for (auto& [ gridname, grid ] : grids_) {
+    for (const auto& [ gridname, grid ] : grids_) {
         // per-thread BasisFunctions objects (for computing basis function values at grid points)
         auto& bf_computers = bf_computers_[gridname];
         for (size_t thread = 0; thread < nthreads_; thread++) {
