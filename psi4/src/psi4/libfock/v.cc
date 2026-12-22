@@ -138,9 +138,9 @@ std::shared_ptr<VBase> VBase::build_V(std::shared_ptr<BasisSet> primary, std::sh
     return v;
 }
 void VBase::initialize() {
-    timer_on("V: Grid");
+    timer_on(get_timer_name() + ": Grid");
     grid_ = std::make_shared<DFTGrid>(primary_->molecule(), primary_, options_);
-    timer_off("V: Grid");
+    timer_off(get_timer_name() + ": Grid");
 
     for (size_t i = 0; i < num_threads_; i++) {
         // Need a functional worker per thread
@@ -635,8 +635,6 @@ void VBase::initialize() {
     }
 #endif
 }
-SharedMatrix VBase::compute_gradient() { throw PSIEXCEPTION("VBase: gradient not implemented for this V instance."); }
-SharedMatrix VBase::compute_hessian() { throw PSIEXCEPTION("VBase: hessian not implemented for this V instance."); }
 void VBase::set_grac_shift(double grac_shift) {
     // Well this is a flaw in my plan
     if (!grac_initialized_) {
@@ -691,15 +689,19 @@ std::shared_ptr<BlockOPoints> VBase::get_block(int block) { return grid_->blocks
 size_t VBase::nblocks() { return grid_->blocks().size(); }
 void VBase::finalize() { grid_.reset(); }
 size_t VBase::collocation_size() const {
-    size_t collocation_size = grid_->collocation_size();
-    if (functional_->ansatz() == 1) {
-        collocation_size *= 4;  // For gradients
+    if (!grid_) {
+        return 0;
     }
-    if (functional_->ansatz() == 2) {
-        collocation_size *= 10;  // For gradients and Hessians
+    size_t collocation_size = grid_->collocation_size();
+    if (functional_) {
+        if (functional_->ansatz() == 1) {
+            collocation_size *= 4;  // For gradients
+        } else if (functional_->ansatz() == 2) {
+            collocation_size *= 10;  // For gradients and Hessians
+        }
     }
     return collocation_size;
-};
+}
 void VBase::build_collocation_cache(size_t memory) {
     // Figure out stride as closest whole number to amount we need
     size_t stride = (size_t)(std::ceil(collocation_size() / (double)memory));
@@ -1219,11 +1221,11 @@ void RV::initialize() {
 void RV::finalize() { VBase::finalize(); }
 std::map<std::string, double> RV::compute_V(std::vector<SharedMatrix> ret) {
     // => Validate object <=
-    timer_on(get_timer_name() + ": Form V");
-    
     if ((D_AO_.size() != 1) || (ret.size() != 1)) {
         throw PSIEXCEPTION("V: RKS should have only one D/V Matrix");
     }
+
+    timer_on(get_timer_name() + ": Form V");
     
     // => Special BrianQC Logic <=
 #ifdef USING_BrianQC
@@ -1250,6 +1252,7 @@ std::map<std::string, double> RV::compute_V(std::vector<SharedMatrix> ret) {
         quad_values_["RHO_BY"] = 0.0;
         quad_values_["RHO_BZ"] = 0.0;
         
+        timer_off(get_timer_name() + ": Form V");
         return quad_values_;
     }
 #endif
@@ -1393,12 +1396,6 @@ std::map<std::string, double> RV::compute_V(std::vector<SharedMatrix> ret) {
 }
 
 std::vector<SharedMatrix> RV::compute_fock_derivatives() {
-    timer_on(get_timer_name() + ": Form Fx");
-
-    int natoms = primary_->molecule()->natom();
-    std::vector<SharedMatrix> Vx(3*natoms);
-    for(int n = 0; n < 3*natoms; ++n)
-        Vx[n] = std::make_shared<Matrix>("Vx for Perturbation " + std::to_string(n), nbf_, nbf_);
     if (D_AO_.size() != 1) {
         throw PSIEXCEPTION("DFT Hessian: RKS should have only one D Matrix");
     }
@@ -1415,6 +1412,13 @@ std::vector<SharedMatrix> RV::compute_fock_derivatives() {
     if (ansatz >= 1) {
         throw PSIEXCEPTION("DFT Hessian: RKS does not support GGAs or MGGAs yet");
     }
+
+    timer_on(get_timer_name() + ": Form Fx");
+
+    int natoms = primary_->molecule()->natom();
+    std::vector<SharedMatrix> Vx(3*natoms);
+    for(int n = 0; n < 3*natoms; ++n)
+        Vx[n] = std::make_shared<Matrix>("Vx for Perturbation " + std::to_string(n), nbf_, nbf_);
 
     int old_func_deriv = functional_->deriv();
 
@@ -1633,8 +1637,6 @@ std::vector<SharedMatrix> RV::compute_fock_derivatives() {
 }
 
 void RV::compute_Vx_full(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret, bool singlet) {
-    timer_on(get_timer_name() + ": Form Vx");
-
     // => Validate object / inputs <=
     if (D_AO_.size() != 1) {
         throw PSIEXCEPTION("Vx: RKS should have only one D Matrix");
@@ -1643,7 +1645,7 @@ void RV::compute_Vx_full(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix>
         throw PSIEXCEPTION("Vx: RKS input and output sizes should be the same.");
     }
     if (Dx.size() == 0) {
-        throw PSIEXCEPTION("Vx: Can't compute with matrix-vector prodcuts with no vectors.");
+        throw PSIEXCEPTION("Vx: Can't compute matrix-vector products with no vectors.");
     }
     if (functional_->needs_vv10()) {
         throw PSIEXCEPTION("Vx: RKS cannot compute VV10 Vx contribution.");
@@ -1658,6 +1660,8 @@ void RV::compute_Vx_full(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix>
     if (ansatz >= 2) {
         throw PSIEXCEPTION("Vx: RKS does not support rotated V builds for MGGA's");
     }
+
+    timer_on(get_timer_name() + ": Form Vx");
 
     auto old_point_deriv = point_workers_[0]->deriv();
     auto old_func_deriv = functional_->deriv();
@@ -1927,13 +1931,14 @@ void RV::compute_Vx_full(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix>
     timer_off(get_timer_name() + ": Form Vx");
 }
 SharedMatrix RV::compute_gradient() {
-    timer_on(get_timer_name() + ": Form gradient");
     // => Validation <= //
     if ((D_AO_.size() != 1)) throw PSIEXCEPTION("V: RKS should have only one D Matrix");
 
     if (functional_->needs_vv10()) {
         throw PSIEXCEPTION("V: RKS cannot compute VV10 gradient contribution.");
     }
+
+    timer_on(get_timer_name() + ": Form gradient");
 
     // => Setup <= //
     int natom = primary_->molecule()->natom();
@@ -2055,7 +2060,6 @@ SharedMatrix RV::compute_gradient() {
 }
 
 SharedMatrix RV::compute_hessian() {
-    timer_on(get_timer_name() + ": Form hessian");
     // => Validation <=
     if (functional_->is_gga() || functional_->is_meta())
         throw PSIEXCEPTION("Hessians for GGA and meta GGA functionals are not yet implemented.");
@@ -2065,6 +2069,8 @@ SharedMatrix RV::compute_hessian() {
     if (functional_->needs_vv10()) {
         throw PSIEXCEPTION("V: RKS cannot compute VV10 Hessian contribution.");
     }
+
+    timer_on(get_timer_name() + ": Form hessian");
 
     // => Setup <=
     // ==> Build the target Hessian Matrix <==
@@ -2559,7 +2565,6 @@ void UV::initialize() {
 void UV::finalize() { VBase::finalize(); }
 std::map<std::string, double> UV::compute_V(std::vector<SharedMatrix> ret) {
     // => Validate object <=
-    timer_on(get_timer_name() + ": Form V");
     if ((D_AO_.size() != 2) || (ret.size() != 2)) {
         throw PSIEXCEPTION("V: UKS should have two D/V Matrices");
     }
@@ -2567,6 +2572,8 @@ std::map<std::string, double> UV::compute_V(std::vector<SharedMatrix> ret) {
     if (functional_->needs_grac()) {
         throw PSIEXCEPTION("V: UKS cannot compute GRAC corrections.");
     }
+
+    timer_on(get_timer_name() + ": Form V");
 
     // => Special BrianQC Logic <=
 #ifdef USING_BrianQC
@@ -2592,6 +2599,7 @@ std::map<std::string, double> UV::compute_V(std::vector<SharedMatrix> ret) {
         quad_values_["RHO_BY"] = 0.0;
         quad_values_["RHO_BZ"] = 0.0;
         
+        timer_off(get_timer_name() + ": Form V");
         return quad_values_;
     }
 #endif
@@ -2886,14 +2894,6 @@ std::map<std::string, double> UV::compute_V(std::vector<SharedMatrix> ret) {
     return quad_values_;
 }
 std::vector<SharedMatrix> UV::compute_fock_derivatives() {
-    timer_on(get_timer_name() + ": Form Fx");
-
-    int natoms = primary_->molecule()->natom();
-    std::vector<SharedMatrix> Vx(6*natoms);
-    for(int n = 0; n < Vx.size(); ++n) {
-        std::string spin = (n % 2) ? "beta" : "alpha";
-        Vx[n] = std::make_shared<Matrix>("Vx for Perturbation " + std::to_string(n / 2) + ", " + spin, nbf_, nbf_);
-    }
     if (D_AO_.size() != 2) {
         throw PSIEXCEPTION("DFT Hessian: UKS should have two D Matrices");
     }
@@ -2909,6 +2909,15 @@ std::vector<SharedMatrix> UV::compute_fock_derivatives() {
     int ansatz = functional_->ansatz();
     if (ansatz >= 1) {
         throw PSIEXCEPTION("DFT Hessian: UKS does not support GGAs or MGGAs yet");
+    }
+
+    timer_on(get_timer_name() + ": Form Fx");
+
+    int natoms = primary_->molecule()->natom();
+    std::vector<SharedMatrix> Vx(6*natoms);
+    for(int n = 0; n < Vx.size(); ++n) {
+        std::string spin = (n % 2) ? "beta" : "alpha";
+        Vx[n] = std::make_shared<Matrix>("Vx for Perturbation " + std::to_string(n / 2) + ", " + spin, nbf_, nbf_);
     }
 
     int old_func_deriv = functional_->deriv();
@@ -3195,8 +3204,6 @@ std::vector<SharedMatrix> UV::compute_fock_derivatives() {
     return Vx;
 }
 void UV::compute_Vx(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) {
-    timer_on(get_timer_name() + ": Form Vx");
-
     // => Validate object / inputs <=
     if (D_AO_.size() != 2) {
         throw PSIEXCEPTION("Vx: UKS should have two D matrices.");
@@ -3221,6 +3228,8 @@ void UV::compute_Vx(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret)
     if (ansatz >= 2) {
         throw PSIEXCEPTION("Vx: UKS does not support rotated V builds for MGGA's");
     }
+
+    timer_on(get_timer_name() + ": Form Vx");
 
     auto old_point_deriv = point_workers_[0]->deriv();
     auto old_func_deriv = functional_->deriv();
@@ -3708,13 +3717,14 @@ void UV::compute_Vx(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret)
     timer_off(get_timer_name() + ": Form Vx");
 }
 SharedMatrix UV::compute_gradient() {
-    timer_on(get_timer_name() + ": Form gradient");
     // => Validation <= //
     if ((D_AO_.size() != 2)) throw PSIEXCEPTION("V: UKS should have two D Matrices");
 
     if (functional_->needs_vv10()) {
         throw PSIEXCEPTION("V: UKS cannot compute VV10 gradient contribution.");
     }
+
+    timer_on(get_timer_name() + ": Form gradient");
 
     // => Setup <= //
 
@@ -4069,7 +4079,6 @@ SharedMatrix UV::compute_gradient() {
     return G;
 }
 SharedMatrix UV::compute_hessian() {
-    timer_on(get_timer_name() + ": Form hessian");
     // => Validation <=
     if (functional_->is_gga() || functional_->is_meta())
         throw PSIEXCEPTION("Hessians for GGA and meta GGA functionals are not yet implemented.");
@@ -4079,6 +4088,8 @@ SharedMatrix UV::compute_hessian() {
     if (functional_->needs_vv10()) {
         throw PSIEXCEPTION("V: RKS cannot compute VV10 Hessian contribution.");
     }
+
+    timer_on(get_timer_name() + ": Form hessian");
 
     // => Setup <=
     // ==> Build the target Hessian Matrix <==

@@ -3,7 +3,7 @@
  *
  * Psi4: an open-source quantum chemistry software package
  *
- * Copyright (c) 2007-2025 The Psi4 Developers.
+ * Copyright (c) 2007-2026 The Psi4 Developers.
  *
  * The copyrights for code used from other parties are included in
  * the corresponding files.
@@ -56,7 +56,7 @@ class PSI_API DensityFunctionalIntegratorManager {
     Options& options_;
     /// Basis set used in the integration
     std::shared_ptr<BasisSet> primary_;
-    /// Number of basis functions. Populated by set_D.
+    /// Number of AO basis functions
     size_t nbf_;
     /// Quadrature values obtained during integration
     std::map<std::string, double> quad_values_;
@@ -67,7 +67,7 @@ class PSI_API DensityFunctionalIntegratorManager {
     SharedMatrix USO2AO_;
 
    public:
-    DensityFunctionalIntegratorManager(std::shared_ptr<BasisSet> primary, Options& options) : options_(options), primary_(primary) {};
+    DensityFunctionalIntegratorManager(std::shared_ptr<BasisSet> primary, Options& options);
     virtual ~DensityFunctionalIntegratorManager() = default;
     void set_D(std::vector<SharedMatrix> Dvec);
     virtual void initialize() = 0;
@@ -88,25 +88,28 @@ class PSI_API DensityFunctionalIntegratorManager {
     virtual void compute_Vx_triplet(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret);
     /// Computes second derivative of functional w.r.t. nuclear centers.
     virtual SharedMatrix compute_hessian();
-    /// Computes first derivative of KS potential w.r.t. D matrix elts.
+    /// Computes first derivative of KS potential w.r.t. nuclear coordinates.
     virtual std::vector<SharedMatrix> compute_fock_derivatives();
-    const std::shared_ptr<Molecule> molecule();
-    virtual bool can_compute_gradient() { return false; } ;
-    virtual bool can_compute_Vx() { return false; } ;
-    virtual bool can_compute_Vx_triplet() { return false; } ;
-    virtual bool can_compute_hessian() { return false; } ;
-    virtual bool can_compute_fock_derivatives() { return false; } ;
-    virtual bool can_compute_grac() { return false; } ;
-    std::map<std::string, double>& quadrature_values() { return quad_values_; } ;
+    /// Sets the bulk asymptotic shift for GRAC.
+    virtual void set_grac_shift(double value);
+    std::shared_ptr<Molecule> molecule() const;
+    virtual bool can_compute_gradient() const { return false; }
+    virtual bool can_compute_Vx() const { return false; }
+    virtual bool can_compute_Vx_triplet() const { return false; }
+    virtual bool can_compute_hessian() const { return false; }
+    virtual bool can_compute_fock_derivatives() const { return false; }
+    virtual bool can_compute_grac() const { return false; }
+    std::map<std::string, double>& quadrature_values() { return quad_values_; }
+    const std::map<std::string, double>& quadrature_values() const { return quad_values_; }
 
     /// Size of collocation matrices. Default to 0, which means no information.
-    virtual size_t collocation_size() const { return 0; } ;
+    virtual size_t collocation_size() const { return 0; }
 
-    const std::vector<SharedMatrix>& Dao() const { return D_AO_; } ;
-    std::shared_ptr<BasisSet> basis() const { return primary_; } ;
+    const std::vector<SharedMatrix>& Dao() const { return D_AO_; }
+    std::shared_ptr<BasisSet> basis() const { return primary_; }
 
     // Return the functional object, if any.
-    virtual std::shared_ptr<SuperFunctional> functional() const { return nullptr; } ;
+    virtual std::shared_ptr<SuperFunctional> functional() const { return nullptr; }
 };
 
 }
