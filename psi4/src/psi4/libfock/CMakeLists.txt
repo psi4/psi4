@@ -7,7 +7,6 @@ list(APPEND sources
   DiskDFJK.cc
   DiskJK.cc
   gauxc_device.cc
-  GTFockJK.cc
   LinK.cc
   MemDFJK.cc
   PKJK.cc
