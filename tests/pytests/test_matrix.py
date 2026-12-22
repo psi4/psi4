@@ -416,3 +416,8 @@ def test_power(alpha):
         ref = (V[:, keep] * np.abs(w[keep])**alpha) @ V[:, keep].T
         assert remaining[h] == keep.sum()
         assert np.allclose(mat.nph[h], ref, rtol=0, atol=1.0e-8 * np.abs(ref).max())
+
+
+def test_eigen_interface():
+    """Run the C++ self-tests for the Eigen interface."""
+    psi4.core.test_eigen_interface()

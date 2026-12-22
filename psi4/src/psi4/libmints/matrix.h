@@ -551,19 +551,19 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
      * @return pointer to h-th subblock in block-matrix form
      */
     double* get_pointer(const int& h = 0) const {
-        if (rowspi_[h] * (size_t)colspi_[h] > 0)
+        if (rowspi_[h] * (size_t)colspi_[h ^ symmetry_] > 0)
             return &(matrix_[h][0][0]);
         else
             return nullptr;
     }
     const double* get_const_pointer(const int& h = 0) const {
-        if (rowspi_[h] * (size_t)colspi_[h] > 0)
+        if (rowspi_[h] * (size_t)colspi_[h ^ symmetry_] > 0)
             return const_cast<const double*>(&(matrix_[h][0][0]));
         else
             return nullptr;
     }
 
-    size_t size(const int& h = 0) const { return colspi_[h] * (size_t)rowspi_[h]; }
+    size_t size(const int& h = 0) const { return colspi_[h ^ symmetry_] * (size_t)rowspi_[h]; }
 
     /// apply_denominators a matrix to this
     void apply_denominator(const Matrix* const);
