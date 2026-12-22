@@ -563,7 +563,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
             return nullptr;
     }
 
-    size_t size(const int& h = 0) const { return colspi_[h] * (size_t)rowspi_[h]; }
+    size_t size(const int& h = 0) const { return colspi_[h ^ symmetry_] * (size_t)rowspi_[h]; }
 
     /// apply_denominators a matrix to this
     void apply_denominator(const Matrix* const);

@@ -207,19 +207,9 @@ snLinK::snLinK(std::shared_ptr<BasisSet> primary, Options& options) : SplitJK(pr
             throw PSIEXCEPTION(message);
         }
 
-        // if needed, we also need to transform the Spherical part of the permutation matrix itself
-        // For whatever reason, psi4_to_eigen_map doesnt seem to work specifically in the constructor
-        // this is the work-around 
-        if (permutation_matrix_.has_value()) { 
-            auto permutation_dense = permutation_matrix_.value().toDenseMatrix();
-            auto sph_to_cart_permute = std::make_shared<Matrix>(permutation_dense.rows(), permutation_dense.cols());
-            
-            auto ptr = sph_to_cart_permute->pointer();
-            for (int irow = 0; irow != permutation_dense.rows(); ++irow) {
-                for (int icol = 0; icol != permutation_dense.cols(); ++icol) {  
-                    ptr[irow][icol] = permutation_dense(irow, icol);
-                } 
-            }
+        // if needed, we also need to permute the spherical side of the transformation
+        if (permutation_matrix_.has_value()) {
+            auto sph_to_cart_permute = std::make_shared<Matrix>(linalg::matrix_from_eigen(permutation_matrix_.value()));
             cartao_to_ao_matrix_ = linalg::doublet(sph_to_cart_permute, cartao_to_ao_matrix_->to_block_sharedmatrix());
         }
     } else {
