@@ -392,3 +392,30 @@ def test_extern_points_diffuse(ep, anskey):
 
     ene = psi4.energy("hf/6-31G*", molecule=water, external_potentials=ep)
     psi4.compare_values(ans[anskey]["energy"], ene, 6, anskey)
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("ep_source", ["kwarg", "ref_wfn"])
+def test_mp2f12_extern_error(ep_source):
+    #! MP2-F12 must refuse external potentials until psi4/psi4#3718 is fixed
+
+    water = psi4.geometry("""
+        O  -1.47172438  0.0         2.14046066
+        H  -1.25984639  1.44393784  3.22442268
+        H  -1.25984639 -1.44393784  3.22442079
+        units au
+        symmetry c1
+        no_com
+        no_reorient
+        """)
+    psi4.set_options({"basis": "cc-pvdz-f12", "scf_type": "df", "e_convergence": 6, "d_convergence": 6})
+
+    if ep_source == "kwarg":
+        kwargs = {"external_potentials": _three_near_points}
+    elif ep_source == "ref_wfn":
+        _, wfn = psi4.energy("hf", molecule=water, external_potentials=_three_near_points, return_wfn=True)
+        kwargs = {"ref_wfn": wfn}
+
+    with pytest.raises(psi4.ValidationError) as err:
+        psi4.energy("mp2-f12", molecule=water, **kwargs)
+    assert "MP2-F12 is not available with external potentials" in str(err.value)

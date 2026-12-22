@@ -45,7 +45,8 @@ MP2-F12: Explicitly Correlated MP2
    (*e.g.*, point charges passed through ``external_potentials``, see :ref:`sec:scfqmmm`).
    The external potential is included in the SCF reference but is missing from the Fock matrix
    built by the F12 module. As a result, the CABS singles correction, the F12 correlation correction,
-   and thus the total MP2-F12 energy are wrong, and no error is raised at runtime.
+   and thus the total MP2-F12 energy are wrong. Psi4 v1.10 and v1.11 return these wrong results
+   without raising an error, while v1.12 raises an error instead of running such computations.
    See `issue #3718 on GitHub <https://github.com/psi4/psi4/issues/3718>`_.
    MP2-F12 results computed without external potentials are completely unaffected by this bug.
    This affects all releases containing the F12 module (v1.10 and later). A fix is expected in Psi4 1.13 and the 1.12.1 release.
