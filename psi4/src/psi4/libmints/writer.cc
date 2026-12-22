@@ -25,6 +25,8 @@
  *
  * @END LICENSE
  */
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <utility>
 #include <algorithm>
@@ -128,10 +130,6 @@ void FCHKWriter::set_postscf_density_label(const std::string &label) {
 }
 
 void FCHKWriter::write(const std::string &filename) {
-    chk_ = fopen(filename.c_str(), "w");
-    if (chk_ == nullptr) {
-        throw PSIEXCEPTION("FCHKWriter::write: could not open " + filename + " for writing");
-    }
     std::shared_ptr<BasisSet> basis = wavefunction_->basisset();
     int maxam = basis->max_am();
     std::shared_ptr<Molecule> mol = wavefunction_->molecule();
@@ -222,189 +220,81 @@ void FCHKWriter::write(const std::string &filename) {
     // * When psi4_SHGAUSS_ORDERING=standard (unusual but configurable), all
     // spherical harmonics need reordering.
 
-    const double pureP_from_gss[3][3] = {
-        //           0    1    2
-        // Psi4:     Z    X    Y
-        // Psi4:     0   +1   -1
-        // Expected:+1   -1    0
-        // Expected: X    Y    Z
-        /* 0 */ {0.0, 1.0, 0.0},
-        /* 1 */ {0.0, 0.0, 1.0},
-        /* 2 */ {1.0, 0.0, 0.0},
-    };
+    //
+    // Cartesian functions are ordered as in Gaussian: special orders for d
+    // and f, and for l >= 4 a loop over lx and then ly in increasing order
+    // (z^l first), as verified against Gaussian 09 FCHK files.
 
-    const double pureP_from_sss[3][3] = {
-        //            0    1    2
-        // Psi4:     -1    0   +1
-        // Expected: +1   -1    0
-        /* 0 */ {0.0, 0.0, 1.0},
-        /* 1 */ {1.0, 0.0, 0.0},
-        /* 2 */ {0.0, 1.0, 0.0}
+    // Position of x^lx y^ly z^lz in a Psi4 (CCA) Cartesian shell: xx, xy, xz, yy, yz, zz, ...
+    auto cca_index = [](int l, int lx, int lz) { return (l - lx) * (l - lx + 1) / 2 + lz; };
+    // (2n-1)!!, with (-1)!! = 1
+    auto odd_double_factorial = [](int n) {
+        double r = 1.0;
+        for (int k = 2 * n - 1; k > 1; k -= 2) r *= k;
+        return r;
     };
-    const double pureD_from_sss[5][5] = {
-        //            0    1    2    3    4
-        // Psi4:     -2   -1    0   +1   +2
-        // Expected:  0   +1   -1   +2   -2
-        /* 0 */ {0.0, 0.0, 1.0, 0.0, 0.0},
-        /* 1 */ {0.0, 0.0, 0.0, 1.0, 0.0},
-        /* 2 */ {0.0, 1.0, 0.0, 0.0, 0.0},
-        /* 3 */ {0.0, 0.0, 0.0, 0.0, 1.0},
-        /* 4 */ {1.0, 0.0, 0.0, 0.0, 0.0}
+    // FCHK order of the (lx, ly, lz) exponents in a Cartesian shell
+    auto fchk_cartesians = [](int l) {
+        std::vector<std::array<int, 3>> c;
+        if (l == 1) {
+            c = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        } else if (l == 2) {
+            c = {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1}};
+        } else if (l == 3) {
+            c = {{3, 0, 0}, {0, 3, 0}, {0, 0, 3}, {1, 2, 0}, {2, 1, 0},
+                 {2, 0, 1}, {1, 0, 2}, {0, 1, 2}, {0, 2, 1}, {1, 1, 1}};
+        } else {
+            for (int lx = 0; lx <= l; ++lx)
+                for (int ly = 0; ly <= l - lx; ++ly) c.push_back({lx, ly, l - lx - ly});
+        }
+        return c;
     };
-    const double pureF_from_sss[7][7] = {
-        //            0    1    2    3    4    5    6
-        // Psi4:     -3   -2   -1    0   +1   +2   +3
-        // Expected:  0   +1   -1   +2   -2   +3   -3
-        /* 0 */ {0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0},
-        /* 1 */ {0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0},
-        /* 2 */ {0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0},
-        /* 3 */ {0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0},
-        /* 4 */ {0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 5 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0},
-        /* 6 */ {1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}
-    };
-    const double pureG_from_sss[9][9] = {
-        //            0    1    2    3    4    5    6    7    8
-        // Psi4:     -4   -3   -2   -1    0   +1   +2   +3   +4
-        // Expected:  0   +1   -1   +2   -2   +3   -3   +4   -4
-        /* 0 */ {0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0},
-        /* 1 */ {0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0},
-        /* 2 */ {0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 3 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0},
-        /* 4 */ {0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 5 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0},
-        /* 6 */ {0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 7 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0},
-        /* 8 */ {1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}
-    };
+    // FCHK position of the real solid harmonic with this m in a shell with l >= 2: 0, +1, -1, +2, -2, ...
+    auto fchk_pure_index = [](int m) { return m == 0 ? 0 : (m > 0 ? 2 * m - 1 : -2 * m); };
 
-    double pf1, pf2, pf3, pf4;
-    pf1 = 1.0;              // aa
-    pf2 = sqrt(1.0 / 3.0);  // ab
-    const double cartD[6][6] = {
-        //             0    1    2    3    4    5
-        // Psi4:      XX   XY   XZ   YY   YZ   ZZ
-        // Expected:  XX   YY   ZZ   XY   XZ   YZ
-        /* 0 */ {pf1, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 1 */ {0.0, 0.0, 0.0, pf1, 0.0, 0.0},
-        /* 2 */ {0.0, 0.0, 0.0, 0.0, 0.0, pf1},
-        /* 3 */ {0.0, pf2, 0.0, 0.0, 0.0, 0.0},
-        /* 4 */ {0.0, 0.0, pf2, 0.0, 0.0, 0.0},
-        /* 5 */ {0.0, 0.0, 0.0, 0.0, pf2, 0.0},
-    };
-
-    pf1 = 1.0;               // aaa
-    pf2 = sqrt(1.0 / 5.0);   // aab
-    pf3 = sqrt(1.0 / 15.0);  // abc
-    const double cartF[10][10] = {
-        //            0    1    2    3    4    5    6    7    8    9
-        // Psi4:     XXX  XXY  XXZ  XYY  XYZ  XZZ  YYY  YYZ  YZZ  ZZZ
-        // Expected: XXX  YYY  ZZZ  XYY  XXY  XXZ  XZZ  YZZ  YYZ  XYZ
-        /* 0 */ {pf1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 1 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf1, 0.0, 0.0, 0.0},
-        /* 2 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf1},
-        /* 3 */ {0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 4 */ {0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 5 */ {0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 6 */ {0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0},
-        /* 7 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0},
-        /* 8 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0},
-        /* 9 */ {0.0, 0.0, 0.0, 0.0, pf3, 0.0, 0.0, 0.0, 0.0, 0.0},
-    };
-    pf1 = 1.0;               // aaaa
-    pf2 = sqrt(1.0 / 7.0);   // aaab
-    pf3 = sqrt(3.0 / 35.0);  // aabb
-    pf4 = sqrt(1.0 / 35.0);  // abcc
-    const double cartG[15][15] = {
-        //             0    1    2    3    4    5    6    7    8    9   10   11   12   13   14
-        // Psi4:     XXXX XXXY XXXZ XXYY XXYZ XXZZ XYYY XYYZ XYZZ XZZZ YYYY YYYZ YYZZ YZZZ ZZZZ
-        // Expected: XXXX YYYY ZZZZ XXXY XXXZ XYYY YYYZ XZZZ YZZZ XXYY XXZZ YYZZ XXYZ XYYZ XYZZ
-        // This is the ordering that I would expect to generate...
-        /*  0 */ {pf1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /*  1 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf1, 0.0, 0.0, 0.0, 0.0},
-        /*  2 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf1},
-        /*  3 */ {0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /*  4 */ {0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /*  5 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /*  6 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0},
-        /*  7 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /*  8 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0},
-        /*  9 */ {0.0, 0.0, 0.0, pf3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 10 */ {0.0, 0.0, 0.0, 0.0, 0.0, pf3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 11 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf3, 0.0, 0.0},
-        /* 12 */ {0.0, 0.0, 0.0, 0.0, pf4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 13 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        /* 14 */ {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
-        // ... however, I need to use the following ordering to match a FCHK file that I found for
-        // QZ water. We will go with the former, because that's the order expected by GDMA.
-        // I doubt anybody will ever use a Cartesian basis set with G functions, so this is
-        // most likely a non-issue.  I'll leave this here in case anybody has problems in future (ACS).
-        ///*  2 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf1 },
-        ///*  8 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0 },
-        ///* 11 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf3, 0.0, 0.0 },
-        ///*  6 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0 },
-        ///*  1 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf1, 0.0, 0.0, 0.0, 0.0 },
-        ///*  7 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///* 14 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///* 13 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///*  5 */  { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///* 10 */  { 0.0, 0.0, 0.0, 0.0, 0.0, pf3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///* 12 */  { 0.0, 0.0, 0.0, 0.0, pf4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///*  9 */  { 0.0, 0.0, 0.0, pf3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///*  4 */  { 0.0, 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///*  3 */  { 0.0, pf2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-        ///*  0 */  { pf1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
-    };
-
+    // transmat(fchk index, Psi4 index)
     auto transmat = std::make_shared<Matrix>("Reorder", nbf, nbf);
-    transmat->identity();
     int offset = 0;
     for (int nshell = 0; nshell < basis->nshell(); ++nshell) {
         const GaussianShell &shell = basis->shell(nshell);
         int am = shell.am();
-        int nfunc = shell.nfunction();
-        if (basis->has_puream()) {
+        if (am == 0) {
+            transmat->set(offset, offset, 1.0);
+        } else if (am == 1) {
+            // FCHK p shells are x, y, z, i.e., m = +1, -1, 0, in both representations
+            const int psi4_index[3] = {
 #if psi4_SHGSHELL_ORDERING == LIBINT_SHGSHELL_ORDERING_STANDARD
-            if (am == 1) {
-                for (int row = 0; row < 3; ++row)
-                    for (int col = 0; col < 3; ++col) transmat->set(offset + row, offset + col, pureP_from_sss[row][col]);
-            } else if (am == 2) {
-                for (int row = 0; row < 5; ++row)
-                    for (int col = 0; col < 5; ++col) transmat->set(offset + row, offset + col, pureD_from_sss[row][col]);
-            } else if (am == 3) {
-                for (int row = 0; row < 7; ++row)
-                    for (int col = 0; col < 7; ++col) transmat->set(offset + row, offset + col, pureF_from_sss[row][col]);
-            } else if (am == 4) {
-                for (int row = 0; row < 9; ++row)
-                    for (int col = 0; col < 9; ++col) transmat->set(offset + row, offset + col, pureG_from_sss[row][col]);
-            } else if (am >= 5) {
-                throw PSIEXCEPTION("The Psi4 FCHK writer only supports up to G shell (l=4) spherical functions");
-            }
+                // Psi4 pure p: -1, 0, +1 (y, z, x); Cartesian p: x, y, z
+                shell.is_pure() ? 2 : 0, shell.is_pure() ? 0 : 1, shell.is_pure() ? 1 : 2
 #elif psi4_SHGSHELL_ORDERING == LIBINT_SHGSHELL_ORDERING_GAUSSIAN
-            // Spherical harmonics - everything is fine, apart from P orbitals
-            if (am == 1) {
-                for (int row = 0; row < 3; ++row)
-                    for (int col = 0; col < 3; ++col) transmat->set(offset + row, offset + col, pureP_from_gss[row][col]);
-            }
+                // Psi4 pure p: 0, +1, -1 (z, x, y); Cartesian p: x, y, z
+                shell.is_pure() ? 1 : 0, shell.is_pure() ? 2 : 1, shell.is_pure() ? 0 : 2
 #else
 #  error "unknown value of macro psi4_SHGSHELL_ORDERING"
 #endif
+            };
+            for (int row = 0; row < 3; ++row) transmat->set(offset + row, offset + psi4_index[row], 1.0);
+        } else if (shell.is_pure()) {
+            for (int m = -am; m <= am; ++m) {
+#if psi4_SHGSHELL_ORDERING == LIBINT_SHGSHELL_ORDERING_STANDARD
+                // Psi4: -l, ..., +l
+                const int col = m + am;
+#else
+                // Psi4 already uses the FCHK order
+                const int col = fchk_pure_index(m);
+#endif
+                transmat->set(offset + fchk_pure_index(m), offset + col, 1.0);
+            }
         } else {
-            // Cartesians - S and P orbitals are fine, but higher terms need reordering
-            if (am == 2) {
-                for (int row = 0; row < 6; ++row)
-                    for (int col = 0; col < 6; ++col) transmat->set(offset + row, offset + col, cartD[row][col]);
-            } else if (am == 3) {
-                for (int row = 0; row < 10; ++row)
-                    for (int col = 0; col < 10; ++col) transmat->set(offset + row, offset + col, cartF[row][col]);
-            } else if (am == 4) {
-                for (int row = 0; row < 15; ++row)
-                    for (int col = 0; col < 15; ++col) transmat->set(offset + row, offset + col, cartG[row][col]);
-            } else if (am >= 5) {
-                throw PSIEXCEPTION("The Psi4 FCHK writer only supports up to G shell (l=4) cartesian functions");
+            const auto cart = fchk_cartesians(am);
+            for (size_t row = 0; row < cart.size(); ++row) {
+                const auto &[lx, ly, lz] = cart[row];
+                transmat->set(offset + row, offset + cca_index(am, lx, lz),
+                              std::sqrt(odd_double_factorial(lx) * odd_double_factorial(ly) *
+                                        odd_double_factorial(lz) / odd_double_factorial(am)));
             }
         }
-        offset += nfunc;
+        offset += shell.nfunction();
     }
 
     SharedMatrix reorderedDt(Dtot_ao->clone());
@@ -465,6 +355,19 @@ void FCHKWriter::write(const std::string &filename) {
         }
     }
 
+    // Everything that can fail has been done; only now create the file, and close it on any exit
+    chk_ = fopen(filename.c_str(), "w");
+    if (chk_ == nullptr) {
+        throw PSIEXCEPTION("FCHKWriter::write: could not open " + filename + " for writing");
+    }
+    struct FileCloser {
+        FILE *&file;
+        ~FileCloser() {
+            if (file) fclose(file);
+            file = nullptr;
+        }
+    } closer{chk_};
+
     fprintf(chk_, "Generated by Psi4\n");
     std::string jobtype = wavefunction_->gradient() ? "FORCE" : "SP";
     fprintf(chk_, "%10s%30s%30s\n", jobtype.c_str(), name.c_str(), basisname.c_str());
@@ -511,9 +414,6 @@ void FCHKWriter::write(const std::string &filename) {
 
     SharedMatrix gradient = wavefunction_->gradient();
     if (gradient) write_matrix("Cartesian Gradient", gradient);
-
-    fclose(chk_);
-    chk_ = 0;
 }
 
 MOWriter::MOWriter(std::shared_ptr<Wavefunction> wavefunction)
