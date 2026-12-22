@@ -80,8 +80,8 @@ std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate
 
     Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> permutation_matrix(basis.nbf());
 
-    // maps an index to the magnetic quantum number (m) of the
-    // associated basis fn in CCA order
+    // maps a shell-local index in Gaussian order (0, 1, 2, ...) to the magnetic
+    // quantum number m of that function (0, +1, -1, ...); m + l is its CCA index
     std::vector<int> cca_integral_order(2*basis.max_am() + 1, 0);
 
     size_t idx = 1;
@@ -93,8 +93,8 @@ std::optional<Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic>> generate
     for (int ish = 0, ibf = 0; ish != basis.nshell(); ++ish) {
         auto& sh = basis.shell(ish);
         if (!sh.is_pure()) {
-            throw PSIEXCEPTION("Does Psi support mixed AM basis sets now? If so, this function needs "
-                               "to be rewritten. Either way, buy a dev more coffee.");
+            throw PSIEXCEPTION("generate_permutation_to_cca: basis sets mixing spherical and Cartesian shells "
+                               "are not supported.");
         }
         auto am = sh.am();
 

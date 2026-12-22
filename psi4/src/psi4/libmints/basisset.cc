@@ -61,6 +61,7 @@
 #include <cmath>
 #include <map>
 #include <list>
+#include <sstream>
 #ifdef USING_gauxc
 #include <gauxc/basisset.hpp>
 #endif
