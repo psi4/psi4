@@ -93,7 +93,7 @@ extern bool brianBuildingNLCGrid;
 namespace psi {
 
 VBase::VBase(std::shared_ptr<SuperFunctional> functional, std::shared_ptr<BasisSet> primary, Options& options)
-    : options_(options), primary_(primary), functional_(functional) {
+    : DensityFunctionalIntegratorManager(primary, options), functional_(functional) {
     common_init();
 }
 VBase::~VBase() {}
@@ -136,42 +136,6 @@ std::shared_ptr<VBase> VBase::build_V(std::shared_ptr<BasisSet> primary, std::sh
     }
 
     return v;
-}
-void VBase::set_D(std::vector<SharedMatrix> Dvec) {
-    if (Dvec.size() > 2) {
-        throw PSIEXCEPTION("VBase::set_D: Can only set up to two D vectors.");
-    }
-
-    // Build AO2USO matrix, if needed
-    if (!AO2USO_ && (Dvec[0]->nirrep() != 1)) {
-        auto integral = std::make_shared<IntegralFactory>(primary_);
-        PetiteList pet(primary_, integral);
-        AO2USO_ = SharedMatrix(pet.aotoso());
-        USO2AO_ = AO2USO_->transpose();
-    }
-
-    if (AO2USO_) {
-        nbf_ = AO2USO_->rowspi()[0];
-    } else {
-        nbf_ = Dvec[0]->rowspi()[0];
-    }
-
-    // Allocate the densities
-    if (D_AO_.size() != Dvec.size()) {
-        D_AO_.clear();
-        for (size_t i = 0; i < Dvec.size(); i++) {
-            D_AO_.push_back(std::make_shared<Matrix>("D AO temp", nbf_, nbf_));
-        }
-    }
-
-    // Copy over the AO
-    for (size_t i = 0; i < Dvec.size(); i++) {
-        if (Dvec[i]->nirrep() != 1) {
-            D_AO_[i]->remove_symmetry(Dvec[i], USO2AO_);
-        } else {
-            D_AO_[i]->copy(Dvec[i]);
-        }
-    }
 }
 void VBase::initialize() {
     timer_on("V: Grid");
@@ -673,15 +637,6 @@ void VBase::initialize() {
 }
 SharedMatrix VBase::compute_gradient() { throw PSIEXCEPTION("VBase: gradient not implemented for this V instance."); }
 SharedMatrix VBase::compute_hessian() { throw PSIEXCEPTION("VBase: hessian not implemented for this V instance."); }
-void VBase::compute_V(std::vector<SharedMatrix> ret) {
-    throw PSIEXCEPTION("VBase: deriv not implemented for this V instance.");
-}
-void VBase::compute_Vx(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) {
-    throw PSIEXCEPTION("VBase: deriv not implemented for this Vx instance.");
-}
-std::vector<SharedMatrix> VBase::compute_fock_derivatives() {
-    throw PSIEXCEPTION("VBase: compute_fock_derivatives not implemented for this Vx instance.");
-}
 void VBase::set_grac_shift(double grac_shift) {
     // Well this is a flaw in my plan
     if (!grac_initialized_) {
@@ -735,9 +690,7 @@ void VBase::print_header() const {
 std::shared_ptr<BlockOPoints> VBase::get_block(int block) { return grid_->blocks()[block]; }
 size_t VBase::nblocks() { return grid_->blocks().size(); }
 void VBase::finalize() { grid_.reset(); }
-void VBase::build_collocation_cache(size_t memory) {
-    // Figure out many blocks to skip
-
+size_t VBase::collocation_size() const {
     size_t collocation_size = grid_->collocation_size();
     if (functional_->ansatz() == 1) {
         collocation_size *= 4;  // For gradients
@@ -745,9 +698,11 @@ void VBase::build_collocation_cache(size_t memory) {
     if (functional_->ansatz() == 2) {
         collocation_size *= 10;  // For gradients and Hessians
     }
-
+    return collocation_size;
+};
+void VBase::build_collocation_cache(size_t memory) {
     // Figure out stride as closest whole number to amount we need
-    size_t stride = (size_t)(std::ceil(collocation_size / (double)memory));
+    size_t stride = (size_t)(std::ceil(collocation_size() / (double)memory));
 
     // More memory than needed
     if (stride == 0) {
@@ -893,7 +848,7 @@ void VBase::prepare_vv10_cache(DFTGrid& nlgrid, SharedMatrix D,
     }
 }
 double VBase::vv10_nlc(SharedMatrix D, SharedMatrix ret) {
-    timer_on("V: VV10");
+    timer_on(get_timer_name() + ": VV10");
     timer_on("Setup");
 
     // => VV10 Grid and Cache <=
@@ -976,14 +931,14 @@ double VBase::vv10_nlc(SharedMatrix D, SharedMatrix ret) {
     }
 
     double vv10_e = std::accumulate(vv10_exc.begin(), vv10_exc.end(), 0.0);
-    timer_off("V: VV10");
+    timer_off(get_timer_name() + ": VV10");
     return vv10_e;
 }
 SharedMatrix VBase::vv10_nlc_gradient(SharedMatrix D) {
     /* Not yet finished, missing several components*/
     throw PSIEXCEPTION("V: Cannot compute VV10 gradient contribution.");
 
-    timer_on("V: VV10");
+    timer_on(get_timer_name() + ": VV10");
     timer_on("Setup");
 
     // => VV10 Grid and Cache <=
@@ -1090,7 +1045,7 @@ SharedMatrix VBase::vv10_nlc_gradient(SharedMatrix D) {
     G->zero();
 
     double vv10_e = std::accumulate(vv10_exc.begin(), vv10_exc.end(), 0.0);
-    timer_off("V: VV10");
+    timer_off(get_timer_name() + ": VV10");
     return G;
 }
 
@@ -1117,14 +1072,14 @@ void SAP::initialize() {
     USO2AO_ = AO2USO_->transpose();
     nbf_ = AO2USO_->rowspi()[0];
 }
-void SAP::finalize() { VBase::finalize(); }
 void SAP::print_header() const {
     outfile->Printf("  ==> SAP guess <==\n\n");
     grid_->print("outfile", print_);
     if (print_ > 2) grid_->print_details("outfile", print_);
 }
-void SAP::compute_V(std::vector<SharedMatrix> ret) {
-    timer_on("SAP: Form V");
+void SAP::finalize() { VBase::finalize(); }
+std::map<std::string, double> SAP::compute_V(std::vector<SharedMatrix> ret) {
+    timer_on(get_timer_name() + ": Form V");
 
     if (ret.size() != 1) {
         throw PSIEXCEPTION("SAP outputs only one V Matrix");
@@ -1241,7 +1196,9 @@ void SAP::compute_V(std::vector<SharedMatrix> ret) {
     } else {
         ret[0]->copy(V_AO);
     }
-    timer_off("SAP: Form V");
+    timer_off(get_timer_name() + ": Form V");
+
+    return {};
 }
 
 RV::RV(std::shared_ptr<SuperFunctional> functional, std::shared_ptr<BasisSet> primary, Options& options)
@@ -1260,10 +1217,9 @@ void RV::initialize() {
     }
 }
 void RV::finalize() { VBase::finalize(); }
-void RV::print_header() const { VBase::print_header(); }
-void RV::compute_V(std::vector<SharedMatrix> ret) {
+std::map<std::string, double> RV::compute_V(std::vector<SharedMatrix> ret) {
     // => Validate object <=
-    timer_on("RV: Form V");
+    timer_on(get_timer_name() + ": Form V");
     
     if ((D_AO_.size() != 1) || (ret.size() != 1)) {
         throw PSIEXCEPTION("V: RKS should have only one D/V Matrix");
@@ -1294,7 +1250,7 @@ void RV::compute_V(std::vector<SharedMatrix> ret) {
         quad_values_["RHO_BY"] = 0.0;
         quad_values_["RHO_BZ"] = 0.0;
         
-        return;
+        return quad_values_;
     }
 #endif
 
@@ -1432,11 +1388,12 @@ void RV::compute_V(std::vector<SharedMatrix> ret) {
         outfile->Printf("    <\\vec r\\rho_b> : <%24.16E,%24.16E,%24.16E>\n\n", quad_values_["RHO_BX"],
                         quad_values_["RHO_BY"], quad_values_["RHO_BZ"]);
     }
-    timer_off("RV: Form V");
+    timer_off(get_timer_name() + ": Form V");
+    return quad_values_;
 }
 
 std::vector<SharedMatrix> RV::compute_fock_derivatives() {
-    timer_on("RV: Form Fx");
+    timer_on(get_timer_name() + ": Form Fx");
 
     int natoms = primary_->molecule()->natom();
     std::vector<SharedMatrix> Vx(3*natoms);
@@ -1671,21 +1628,23 @@ std::vector<SharedMatrix> RV::compute_fock_derivatives() {
         functional_workers_[i]->set_deriv(old_func_deriv);
         functional_workers_[i]->allocate();
     }
-    timer_off("RV: Form Fx");
+    timer_off(get_timer_name() + ": Form Fx");
     return Vx;
 }
 
 void RV::compute_Vx_full(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret, bool singlet) {
-    timer_on("RV: Form Vx");
+    timer_on(get_timer_name() + ": Form Vx");
 
     // => Validate object / inputs <=
     if (D_AO_.size() != 1) {
         throw PSIEXCEPTION("Vx: RKS should have only one D Matrix");
     }
-    if ((Dx.size() != ret.size()) || (Dx.size() == 0)) {
+    if ((Dx.size() != ret.size())) {
         throw PSIEXCEPTION("Vx: RKS input and output sizes should be the same.");
     }
-
+    if (Dx.size() == 0) {
+        throw PSIEXCEPTION("Vx: Can't compute with matrix-vector prodcuts with no vectors.");
+    }
     if (functional_->needs_vv10()) {
         throw PSIEXCEPTION("Vx: RKS cannot compute VV10 Vx contribution.");
     }
@@ -1965,9 +1924,10 @@ void RV::compute_Vx_full(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix>
         functional_workers_[i]->set_deriv(old_func_deriv);
         functional_workers_[i]->allocate();
     }
-    timer_off("RV: Form Vx");
+    timer_off(get_timer_name() + ": Form Vx");
 }
 SharedMatrix RV::compute_gradient() {
+    timer_on(get_timer_name() + ": Form gradient");
     // => Validation <= //
     if ((D_AO_.size() != 1)) throw PSIEXCEPTION("V: RKS should have only one D Matrix");
 
@@ -2090,10 +2050,12 @@ SharedMatrix RV::compute_gradient() {
     // RKS
     G->scale(2.0);
 
+    timer_off(get_timer_name() + ": Form gradient");
     return G;
 }
 
 SharedMatrix RV::compute_hessian() {
+    timer_on(get_timer_name() + ": Form hessian");
     // => Validation <=
     if (functional_->is_gga() || functional_->is_meta())
         throw PSIEXCEPTION("Hessians for GGA and meta GGA functionals are not yet implemented.");
@@ -2420,6 +2382,7 @@ SharedMatrix RV::compute_hessian() {
     H->hermitivitize();
 //    H->print_out();
 
+    timer_off(get_timer_name() + ": Form hessian");
     return H;
 }
 
@@ -2594,10 +2557,9 @@ void UV::initialize() {
     }
 }
 void UV::finalize() { VBase::finalize(); }
-void UV::print_header() const { VBase::print_header(); }
-void UV::compute_V(std::vector<SharedMatrix> ret) {
+std::map<std::string, double> UV::compute_V(std::vector<SharedMatrix> ret) {
     // => Validate object <=
-    timer_on("UV: Form V");
+    timer_on(get_timer_name() + ": Form V");
     if ((D_AO_.size() != 2) || (ret.size() != 2)) {
         throw PSIEXCEPTION("V: UKS should have two D/V Matrices");
     }
@@ -2630,7 +2592,7 @@ void UV::compute_V(std::vector<SharedMatrix> ret) {
         quad_values_["RHO_BY"] = 0.0;
         quad_values_["RHO_BZ"] = 0.0;
         
-        return;
+        return quad_values_;
     }
 #endif
 
@@ -2919,10 +2881,12 @@ void UV::compute_V(std::vector<SharedMatrix> ret) {
         outfile->Printf("    <\\vec r\\rho_b>  : <%24.16E,%24.16E,%24.16E>\n\n", quad_values_["RHO_BX"],
                         quad_values_["RHO_BY"], quad_values_["RHO_BZ"]);
     }
-    timer_off("UV: Form V");
+    timer_off(get_timer_name() + ": Form V");
+
+    return quad_values_;
 }
 std::vector<SharedMatrix> UV::compute_fock_derivatives() {
-    timer_on("UV: Form Fx");
+    timer_on(get_timer_name() + ": Form Fx");
 
     int natoms = primary_->molecule()->natom();
     std::vector<SharedMatrix> Vx(6*natoms);
@@ -3227,11 +3191,11 @@ std::vector<SharedMatrix> UV::compute_fock_derivatives() {
         functional_workers_[i]->set_deriv(old_func_deriv);
         functional_workers_[i]->allocate();
     }
-    timer_off("UV: Form Fx");
+    timer_off(get_timer_name() + ": Form Fx");
     return Vx;
 }
 void UV::compute_Vx(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) {
-    timer_on("UV: Form Vx");
+    timer_on(get_timer_name() + ": Form Vx");
 
     // => Validate object / inputs <=
     if (D_AO_.size() != 2) {
@@ -3741,9 +3705,10 @@ void UV::compute_Vx(std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret)
         functional_workers_[i]->allocate();
     }
 
-    timer_off("UV: Form Vx");
+    timer_off(get_timer_name() + ": Form Vx");
 }
 SharedMatrix UV::compute_gradient() {
+    timer_on(get_timer_name() + ": Form gradient");
     // => Validation <= //
     if ((D_AO_.size() != 2)) throw PSIEXCEPTION("V: UKS should have two D Matrices");
 
@@ -4100,9 +4065,11 @@ SharedMatrix UV::compute_gradient() {
         point_workers_[i]->set_deriv(old_deriv);
     }
 
+    timer_off(get_timer_name() + ": Form gradient");
     return G;
 }
 SharedMatrix UV::compute_hessian() {
+    timer_on(get_timer_name() + ": Form hessian");
     // => Validation <=
     if (functional_->is_gga() || functional_->is_meta())
         throw PSIEXCEPTION("Hessians for GGA and meta GGA functionals are not yet implemented.");
@@ -4481,6 +4448,7 @@ SharedMatrix UV::compute_hessian() {
     H->hermitivitize();
 //    H->print_out();
 
+    timer_off(get_timer_name() + ": Form hessian");
     return H;
 }
 }  // namespace psi
