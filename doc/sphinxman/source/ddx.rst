@@ -184,7 +184,7 @@ the Debye-Hückel parameter. For example ::
     kappa_invang = kappa_invbohr / constants.bohr2angstroms
 
 computes the parameter (in inverse Angström) for a 0.1 mol/l solution of sodium
-chloride in water, thus a solution woith 0.1 mol/l of a ``+1``-charged ion
+chloride in water, thus a solution with 0.1 mol/l of a ``+1``-charged ion
 and 0.1 mol/l of a ``-1``-charged ion.
 
 The **cavity** in ddx is defined as a union of spheres around each atom.

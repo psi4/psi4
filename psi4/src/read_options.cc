@@ -30,6 +30,9 @@
     \defgroup PSI4
 */
 
+#include <cstdlib>
+#include <string>
+
 #include "psi4/physconst.h"
 #include "psi4/psi4-dec.h"
 #include "psi4/psifiles.h"
@@ -195,12 +198,24 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
     Convergence & Algorithm <table:conv_scf>` for default algorithm for
     different calculation types. -*/
     options.add_str("SCF_TYPE", "PK", "DIRECT DF MEM_DF DISK_DF PK OUT_OF_CORE CD GTFOCK DFDIRJ DFDIRJ+COSX DFDIRJ+LINK DFDIRJ+SNLINK");
-#ifdef USING_OpenOrbitalOptimizer
-    /*- Orbital optimizer package to use for SCF. If compiled with OpenOrbitalOptimizer support, change this to use it or the internal code. -*/
+#if defined(USING_OpenOrbitalOptimizer)
+    /*- Package driving the first-order SCF iterations. If compiled with
+        OpenOrbitalOptimizer support, change this to use it or the internal code. The
+        second-order iterations, if any, are selected separately with
+        |globals__second_order_orbital_optimizer_package|. -*/
     options.add_str("ORBITAL_OPTIMIZER_PACKAGE", "INTERNAL", "INTERNAL OOO OPENORBITALOPTIMIZER");
 #else
-    /*- Orbital optimizer package to use for SCF. -*/
+    /*- Package driving the first-order SCF iterations. -*/
     options.add_str("ORBITAL_OPTIMIZER_PACKAGE", "INTERNAL", "INTERNAL");
+#endif
+#if defined(USING_OpenTrustRegion)
+    /*- Package driving the second-order SCF iterations once |scf__soscf| turns them on.
+        The first-order iterations that precede them are selected separately with
+        |globals__orbital_optimizer_package|. Ignored when |scf__soscf| is false. -*/
+    options.add_str("SECOND_ORDER_ORBITAL_OPTIMIZER_PACKAGE", "INTERNAL", "INTERNAL OTR OPENTRUSTREGION");
+#else
+    /*- Package driving the second-order SCF iterations once |scf__soscf| turns them on. -*/
+    options.add_str("SECOND_ORDER_ORBITAL_OPTIMIZER_PACKAGE", "INTERNAL", "INTERNAL");
 #endif
     /*- Algorithm to use for MP2 computation.
     See :ref:`Cross-module Redundancies <table:managedmethods>` for details. -*/
@@ -1607,8 +1622,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SOLVER_ROOTS_PER_IRREP", new ArrayType());
         /*- Do use second-order SCF convergence methods? -*/
         options.add_bool("SOSCF", false);
-        /*- When to start second-order SCF iterations based on gradient RMS. -*/
+        /*- When to start second-order SCF iterations based on gradient RMS. Both this and
+            |scf__soscf_start| must be satisfied. -*/
         options.add_double("SOSCF_START_CONVERGENCE", 1.0E-2);
+        /*- The earliest iteration on which second-order SCF may start. Both this and
+            |scf__soscf_start_convergence| must be satisfied. Starting earlier than the
+            default gives the first-order iterations less room to settle the occupation,
+            which a second-order step may (true for OTR) hold fixed. -*/
+        options.add_int("SOSCF_START", 3);
         /*- Minimum number of second-order microiterations to perform. -*/
         options.add_int("SOSCF_MIN_ITER", 1);
         /*- Maximum number of second-order microiterations to perform. -*/
@@ -1617,6 +1638,60 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("SOSCF_CONV", 5.0E-3);
         /*- Do we print the SOSCF microiterations?. -*/
         options.add_bool("SOSCF_PRINT", false);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, solver used for the
+            trust-region subproblem. The Davidson family comes in a linear-system (`_LS`) and an
+            augmented-Hessian (`_AH`) formulation; `_LS` is OpenTrustRegion's own default.
+            `TCG` is often faster, markedly so with diffuse basis
+            sets, but is less robust: it can stall before reaching the convergence
+            threshold. -*/
+        options.add_str("OTR_SUBSYSTEM_SOLVER", "DAVIDSON_LS",
+                        "DAVIDSON_LS DAVIDSON_AH JACOBI-DAVIDSON_LS JACOBI-DAVIDSON_AH TCG");
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, number of random
+            trial vectors seeding each microiteration space. Raising it is OpenTrustRegion's
+            suggested remedy when it reports a trial subspace that is too small, at the cost
+            of one Hessian application per vector. -*/
+        options.add_int("OTR_N_RANDOM_TRIAL_VECTORS", 0);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, microiteration at
+            which to switch from Davidson to Jacobi-Davidson. -*/
+        options.add_int("OTR_JACOBI_DAVIDSON_START", 30);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, do a line search
+            along the trust-region step. -*/
+        options.add_bool("OTR_LINE_SEARCH", false);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, whether to perturb
+            the orbital gradient. The perturbation helps the solver leave a stationary point,
+            which is wanted when seeking a minimum and not when a calculation means to sit at
+            a saddle point, and it moves the converged orbitals within |scf__d_convergence|
+            enough to show in a sensitive response property. -*/
+        options.add_bool("OTR_GRAD_NOISE", true);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, initial trust
+            radius. -*/
+        options.add_double("OTR_START_TRUST_RADIUS", 0.4);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, relative residual
+            reduction demanded of the microiterations far from convergence. -*/
+        options.add_double("OTR_GLOBAL_RED_FACTOR", 1.0E-3);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, relative residual
+            reduction demanded of the microiterations near convergence. -*/
+        options.add_double("OTR_LOCAL_RED_FACTOR", 1.0E-4);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, seed for the random
+            trial vectors. Fixed so runs are reproducible. -*/
+        options.add_int("OTR_SEED", 42);
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, what to do when
+            OpenTrustRegion stops at its floating-point precision floor short of
+            |scf__e_convergence| and |scf__d_convergence|. Its trust-region step is accepted on
+            the measured against the predicted energy change, so once neither can be resolved it
+            cannot verify further progress and stops, reporting success. `DIIS` finishes the job
+            with first-order iterations, which converge on the orbital gradient instead and are
+            not subject to that limit, and fails if they cannot reach the thresholds within
+            |scf__maxiter| either.
+            `FAIL` treats the shortfall as non-convergence at once. `WARN` accepts the orbitals,
+            reporting the shortfall in the output. -*/
+        options.add_str("OTR_MAX_PRECISION_REACHED_HANDLING", "DIIS", "DIIS FAIL WARN");
+        /*- For |globals__second_order_orbital_optimizer_package| = `OTR`, verbosity of the
+            solver's own printing: 0 only warnings and errors, 1 its macro-iteration table,
+            2 or more adds debug messages (only for |scf__otr_subsystem_solver| = `TCG`).
+            The table follows the SCF iteration rows, which report the same macro iterations
+            in Psi4's format. Unset, this follows |scf__soscf_print| ; setting it overrides that. -*/
+        options.add_int("OTR_PRINT", 1);
         /*- Whether to perform stability analysis after convergence.  NONE prevents analysis being
             performed. CHECK will print out the analysis of the wavefunction stability at the end of
             the computation.  FOLLOW will perform the analysis and, if a totally symmetric instability
@@ -1791,7 +1866,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Use GPU for GauXC? -*/
         options.add_bool("SNLINK_USE_GPU", false);
         /*- Proportion (in %) of available GPU memory to allocate to snLinK. !expert-*/
-        options.add_bool("SNLINK_GPU_MEM", 90);
+        options.add_int("SNLINK_GPU_MEM", 90);
         /*- Screening criteria for integrals and intermediates in snLinK -*/
         options.add_double("SNLINK_INTS_TOLERANCE", 1.0E-11);
         /*- Screening criteria for shell-pair densities in snLinK !expert -*/
@@ -1887,8 +1962,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("DFT_BS_RADIUS_ALPHA", 1.0);
         /*- DFT basis cutoff. -*/
         options.add_double("DFT_BASIS_TOLERANCE", 1.0E-12);
-        /*- grid weight cutoff. Disable with -1.0. !expert -*/
-        options.add_double("DFT_WEIGHTS_TOLERANCE", 1.0E-15);
+        /*- Grid points whose nuclear partition (Becke-type) weight is smaller
+        than this are discarded. The partition weight is a dimensionless number
+        between 0 and 1 that does not depend on the grid size. The default,
+        machine epsilon, discards only points that contribute nothing to the
+        integrals. Disable with 0.0. !expert -*/
+        options.add_double("DFT_WEIGHTS_TOLERANCE", 2.220446049250313E-16);
         /*- density cutoff for LibXC. A negative value turns the feature off and LibXC defaults are used. !expert -*/
         options.add_double("DFT_DENSITY_TOLERANCE", -1.0);
         /*- The DFT grid specification, such as SG1.!expert -*/
@@ -1923,6 +2002,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("DFT_VV10_SPHERICAL_POINTS", 146);
         /*- Number of radial points for VV10 NL integration. -*/
         options.add_int("DFT_VV10_RADIAL_POINTS", 50);
+        /*- Named grid (SG0 or SG1) for VV10 NL integration. If set, it replaces |scf__dft_vv10_radial_points| and
+        |scf__dft_vv10_spherical_points|. The VV10 grid does not inherit |scf__dft_grid_name|. !expert -*/
+        options.add_str("DFT_VV10_GRID_NAME", "", "SG0 SG1");
         /*- Rho cutoff for VV10 NL integration. !expert -*/
         options.add_double("DFT_VV10_RHO_CUTOFF", 1.e-8);
         /*- Define VV10 parameter b -*/
@@ -3092,6 +3174,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("POINTS", 3);  // Can we error check integers?
         /*- Displacement size in au for finite-differences. -*/
         options.add_double("DISP_SIZE", 0.005);
+        /*- Do take |findif__disp_size| steps in mass-weighted coordinates? When true (default),
+        an atom of mass :math:`m` is displaced by |findif__disp_size| :math:`/\sqrt{m}`, so heavy atoms
+        take small Cartesian steps and noise in the energies is amplified by :math:`\sqrt{m}` in their
+        gradient components. When false, all atoms take Cartesian steps of |findif__disp_size|.
+        Presently only affects gradients by finite differences of energies. -*/
+        options.add_bool("DISP_MASS_WEIGHT", true);
         /*- Do write a gradient output file?  If so, the filename will end in
         .grad, and the prefix is determined by |globals__writer_file_label|
         (if set), or else by the name of the output file plus the name of
