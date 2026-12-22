@@ -463,8 +463,20 @@ procedure is continued until either convergence is reached or a preset maximum
 number of iterations is exceeded. Convergence is determined by both change in
 energy and root-mean-square change in density matrix values, which must be below
 the user-specified |scf__e_convergence| and |scf__d_convergence|, respectively.
-The maximum number of iterations is specified by the |scf__maxiter| option. It
-should be noted that SCF is a chaotic process, and, as such, often requires
+The maximum number of iterations is specified by the |scf__maxiter| option.
+Setting |scf__maxiter| to 0 skips the iterations: the energy is evaluated once
+for the guess orbitals, and the SCF ITERATIONS variable is 0. Combined with
+|scf__guess| ``READ``, this evaluates one method on the converged orbitals of
+another, for example a density functional on Hartree-Fock orbitals::
+
+    set maxiter 100
+    energy('scf')
+
+    set guess read
+    set maxiter 0
+    energy('b3lyp')    # B3LYP energy of the Hartree-Fock orbitals
+
+It should be noted that SCF is a chaotic process, and, as such, often requires
 careful selection of initial orbitals and damping during iterations to ensure
 convergence. This is particularly likely for large systems, metallic systems,
 multireference systems, open-shell systems, anions, and systems with diffuse
