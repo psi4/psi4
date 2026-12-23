@@ -927,10 +927,54 @@ PSI Variables by Alpha
 
    Various corrections in the overall DLPNO-CCSD correlation energy
 
+.. psivar:: DLPNO MP2 STAGE TOTAL ENERGY
+   DLPNO MP2 STAGE CORRELATION ENERGY
+   DLPNO CCSD STAGE TOTAL ENERGY
+   DLPNO CCSD STAGE CORRELATION ENERGY
+   DLPNO CCSD(T) STAGE TOTAL ENERGY
+   DLPNO CCSD(T) STAGE CORRELATION ENERGY
+   DLPNO CCSDT STAGE TOTAL ENERGY
+   DLPNO CCSDT STAGE CORRELATION ENERGY
+   DLPNO CCSDT(Q0) STAGE TOTAL ENERGY
+   DLPNO CCSDT(Q0) STAGE CORRELATION ENERGY
+   DLPNO CCSDT(Q) STAGE TOTAL ENERGY
+   DLPNO CCSDT(Q) STAGE CORRELATION ENERGY
+
+   Total and correlation energies [E_h] of intermediate stages in DLPNO-CCSDT
+   and higher calculations. Each stage uses the thresholds of the requested
+   method, so its energy can differ from a standalone calculation at that level.
+
+.. psivar:: DLPNO (T) STAGE CORRECTION ENERGY
+   DLPNO T STAGE CORRECTION ENERGY
+
+   Triples corrections [E_h] relative to the DLPNO-CCSD stage. The (T)
+   correction gives the CCSD(T) increment and the T correction gives the
+   full CCSDT increment.
+
+.. psivar:: DLPNO (Q0) STAGE CORRECTION ENERGY
+   DLPNO (Q) STAGE CORRECTION ENERGY
+
+   Semicanonical (Q0) and iterative (Q) quadruples corrections [E_h],
+   each relative to the DLPNO-CCSDT stage.
+
+.. psivar:: DLPNO CCSD STAGE T1 DIAGNOSTIC
+
+   T1 diagnostic from the intermediate DLPNO-CCSD singles amplitudes.
+   :psivar:`CC T1 DIAGNOSTIC` uses the final singles amplitudes.
+
 .. psivar:: DLPNO SEMICANONICAL (T0) ENERGY
    DLPNO SCREENED TRIPLETS ENERGY
 
    Various components to the overall DLPNO-(T) correlation energy
+
+.. psivar:: DLPNO SEMICANONICAL (Q0) ENERGY
+
+   Semicanonical quadruples correction [E_h], including the contribution
+   from :psivar:`DLPNO SCREENED QUADRUPLETS ENERGY`.
+
+.. psivar:: DLPNO SCREENED QUADRUPLETS ENERGY
+
+   Contribution [E_h] from quadruplets removed during prescreening.
 
 .. psivar:: DOUBLE-HYBRID CORRECTION ENERGY
 
