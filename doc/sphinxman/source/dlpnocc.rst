@@ -224,10 +224,18 @@ The stage energies use the thresholds of the parent calculation. For a
 standalone lower-level energy, request that method separately. CBS assembly
 only reuses the HF energy from a post-(T) calculation for other methods.
 Standalone semicanonical calculations use ``CCSD(T0) TOTAL ENERGY`` and
-``(T0) CORRECTION ENERGY`` or their Q0 counterparts. Scripts using the old
-iterative (T) aliases for a T0 calculation should switch to the T0 names.
+``(T0) CORRECTION ENERGY`` or their Q0 counterparts.
 ``DLPNO SEMICANONICAL (Q0) ENERGY`` includes the contribution reported as
 ``DLPNO SCREENED QUADRUPLETS ENERGY``.
+
+.. versionchanged:: 1.12
+
+   For ``energy('dlpno-ccsd(t0)')``, update scripts to read the semicanonical
+   QCVariables below. The former aliases are now reserved for iterative (T).
+
+   * Replace ``CCSD(T) TOTAL ENERGY`` with ``CCSD(T0) TOTAL ENERGY``.
+   * Replace ``CCSD(T) CORRELATION ENERGY`` with ``CCSD(T0) CORRELATION ENERGY``.
+   * Replace ``(T) CORRECTION ENERGY`` with ``(T0) CORRECTION ENERGY``.
 
 .. warning::
 
