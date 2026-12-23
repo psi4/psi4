@@ -1739,8 +1739,7 @@ void DLPNO::print_pao_pair_domains() {
     outfile->Printf("      Max     = %4d PAOs (%d atoms)\n", max_domain_pao, max_domain_atom);
 }
 
-// Record only units opened by this calculation. Some are closed and reopened
-// between stages to retain the same disk-backed integrals.
+// Record only units opened by this calculation, including those shared across stages.
 void DLPNO::open_scratch(size_t unit, int mode) {
     psio_->open(unit, mode);
     scratch_units_.push_back(unit);

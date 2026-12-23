@@ -49,6 +49,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <ctime>
 #include <limits>
@@ -605,20 +606,17 @@ void DLPNOCCSDT_Q::qno_transform(double t_cut_qno, bool use_tuple_cutoffs) {
     e_qno_.clear();
     n_qno_.clear();
 
-    // Check the QNO build before allocating the density list or the transforms.
-    // Use untruncated PAO dimensions here. The Gamma estimate uses actual QNO ranks.
-    size_t qno_words = retained_lower_rank_memory_;
-    size_t max_pao = 0;
-    for (const auto& domain : lmoquadruplet_to_paos_) {
-        const size_t npao = domain.size();
-        max_pao = std::max(max_pao, npao);
-        qno_words += npao * npao + npao + 2;
-    }
+    // Check the pair densities, occupation and trace arrays, and per-thread
+    // workspace up front. The retained QNO ranks are known only after diagonalization.
+    const size_t budget = 0.9 * memory_ / sizeof(double);
+    size_t qno_words = retained_lower_rank_memory_ + 2 * static_cast<size_t>(n_lmo_quadruplets);
     if (n_lmo_quadruplets) {
+        size_t max_pao = 0;
+        for (const auto& domain : lmoquadruplet_to_paos_) max_pao = std::max(max_pao, domain.size());
         for (const size_t npno : n_pno_) qno_words += npno * npno;
         // Canonicalization, projected pair densities and their sum per active worker.
         qno_words += 16 * std::min(nthread_, n_lmo_quadruplets) * max_pao * max_pao;
-        if (qno_words > 0.9 * memory_ / sizeof(double)) {
+        if (qno_words > budget) {
             throw PSIEXCEPTION("Too little memory for the DLPNO QNO transformation. Increase MEMORY.");
         }
     }
@@ -654,9 +652,12 @@ void DLPNOCCSDT_Q::qno_transform(double t_cut_qno, bool use_tuple_cutoffs) {
 
     std::vector<double> occ_qno(n_lmo_quadruplets, 0.0);
     std::vector<double> trace_qno(n_lmo_quadruplets, 0.0);
+    const size_t transform_budget = budget - qno_words;
+    std::atomic<size_t> transform_words{0};
 
 #pragma omp parallel for schedule(dynamic, 1)
     for (int ijkl = 0; ijkl < n_lmo_quadruplets; ++ijkl) {
+        if (transform_words.load(std::memory_order_relaxed) > transform_budget) continue;
         auto &[i, j, k, l] = ijkl_to_i_j_k_l_[ijkl];
         int ij = i_j_to_ij_[i][j], ik = i_j_to_ij_[i][k], il = i_j_to_ij_[i][l], 
             jk = i_j_to_ij_[j][k], jl = i_j_to_ij_[j][l], kl = i_j_to_ij_[k][l];
@@ -752,6 +753,11 @@ void DLPNOCCSDT_Q::qno_transform(double t_cut_qno, bool use_tuple_cutoffs) {
             ++nvir_ijkl_final;
         }
 
+        // Reserve X_qno_ and e_qno_ at the actual rank before retaining either.
+        // Report a failed reservation outside the OpenMP region.
+        const size_t words = npao_ijkl * nvir_ijkl_final + nvir_ijkl_final;
+        if (transform_words.fetch_add(words, std::memory_order_relaxed) + words > transform_budget) continue;
+
         double occ_curr = 0.0;
         for (size_t a = 0; a < nvir_ijkl_final; ++a) {
             occ_curr += std::max(0.0, qno_occ.get(a));
@@ -777,6 +783,10 @@ void DLPNOCCSDT_Q::qno_transform(double t_cut_qno, bool use_tuple_cutoffs) {
         n_qno_[ijkl] = X_qno_ijkl->colspi(0);
         occ_qno[ijkl] = std::max(0.0, qno_occ.get(n_qno_[ijkl] - 1));
         trace_qno[ijkl] = occ_total > 0.0 ? occ_curr / occ_total : 1.0;
+    }
+
+    if (transform_words.load() > transform_budget) {
+        throw PSIEXCEPTION("Too little memory for the retained DLPNO QNO transforms. Increase MEMORY.");
     }
 
     int qno_count_total = 0, qno_count_min = C_pao_->colspi(0), qno_count_max = 0;
@@ -1960,21 +1970,22 @@ double DLPNOCCSDT_Q::compute_quadruplet_energy(
             permute(Indices{index::a, index::b, index::e}, &T_ijl,
                     Indices{index::a, index::b, index::e}, T_ijl_view);
 
-            Tensor<double, 3> T_ijk_bar("T_ijk_bar", nqno_ijkl, nqno_ijkl, nqno_ijkl);
-            Tensor<double, 3> T_ijl_bar("T_ijl_bar", nqno_ijkl, nqno_ijkl, nqno_ijkl);
-            Tensor<double, 3> T_ijk_tilde("T_ijk_tilde", nqno_ijkl, nqno_ijkl, nqno_ijkl);
-            Tensor<double, 3> T_ijl_tilde("T_ijl_tilde", nqno_ijkl, nqno_ijkl, nqno_ijkl);
-            einsum(0.0, Indices{index::e, index::c, index::d}, &T_ijk_bar, 1.0,
-                   Indices{index::a, index::b, index::c, index::d}, T_bar,
+            // Combine the coefficients before contracting over a,b in Eqs. (29)-(30).
+            // T_ijk multiplies -4 T_bar + 2 T_tilde, T_ijl multiplies 2 T_bar - 4 T_tilde.
+            Tensor<double, 3> T_ijk_ecd("T_ijk_ecd", nqno_ijkl, nqno_ijkl, nqno_ijkl);
+            T_buffer = T_bar;
+            T_buffer *= -2.0;
+            T_buffer += T_tilde;
+            einsum(0.0, Indices{index::e, index::c, index::d}, &T_ijk_ecd, 2.0,
+                   Indices{index::a, index::b, index::c, index::d}, T_buffer,
                    Indices{index::a, index::b, index::e}, T_ijk);
-            einsum(0.0, Indices{index::e, index::c, index::d}, &T_ijl_bar, 1.0,
-                   Indices{index::a, index::b, index::c, index::d}, T_bar,
-                   Indices{index::a, index::b, index::e}, T_ijl);
-            einsum(0.0, Indices{index::e, index::c, index::d}, &T_ijk_tilde, 1.0,
-                   Indices{index::a, index::b, index::c, index::d}, T_tilde,
-                   Indices{index::a, index::b, index::e}, T_ijk);
-            einsum(0.0, Indices{index::e, index::c, index::d}, &T_ijl_tilde, 1.0,
-                   Indices{index::a, index::b, index::c, index::d}, T_tilde,
+
+            Tensor<double, 3> T_ijl_ecd("T_ijl_ecd", nqno_ijkl, nqno_ijkl, nqno_ijkl);
+            T_buffer = T_tilde;
+            T_buffer *= -2.0;
+            T_buffer += T_bar;
+            einsum(0.0, Indices{index::e, index::c, index::d}, &T_ijl_ecd, 2.0,
+                   Indices{index::a, index::b, index::c, index::d}, T_buffer,
                    Indices{index::a, index::b, index::e}, T_ijl);
 
             Tensor<double, 3> g_kdce_T("g_kdce_T", nqno_ijkl, nqno_ijkl, nqno_ijkl);
@@ -1984,8 +1995,7 @@ double DLPNOCCSDT_Q::compute_quadruplet_energy(
             permute(Indices{index::e, index::c, index::d}, &g_ldce_T,
                     Indices{index::d, index::c, index::e}, intermediates.K_iabe[l_idx]);
 
-            perm_energy += -4.0 * linear_algebra::dot(T_ijk_bar, g_ldce_T) + 2.0 * linear_algebra::dot(T_ijl_bar, g_kdce_T);
-            perm_energy += -4.0 * linear_algebra::dot(T_ijl_tilde, g_kdce_T) + 2.0 * linear_algebra::dot(T_ijk_tilde, g_ldce_T);
+            perm_energy += linear_algebra::dot(T_ijk_ecd, g_ldce_T) + linear_algebra::dot(T_ijl_ecd, g_kdce_T);
 
             quadruplet_energy += perm_energy;
         }
@@ -5886,18 +5896,7 @@ double DLPNOCCSDTQ::compute_energy_impl() {
     estimate_memory();
     timer_off("DLPNO-CCSDTQ : Estimate Memory");
 
-    // estimate_memory() may activate disk-backed QNO integrals, so defer all
-    // full-quadruples PSIO setup until the effective storage policy is known.
-    if (write_qia_pno_) {
-        open_scratch(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_OLD);
-    }
-    if (write_qab_pno_) {
-        open_scratch(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_OLD);
-    }
-    if (disk_ints_) {
-        open_scratch(PSIF_DLPNO_QIA_TNO, PSIO_OPEN_OLD);
-        open_scratch(PSIF_DLPNO_QAB_TNO, PSIO_OPEN_OLD);
-    }
+    // PNO and TNO units remain open from CCSDT. The QNO storage policy is now known.
     if (disk_qno_integrals_) {
         open_scratch(PSIF_DLPNO_QIA_QNO, PSIO_OPEN_NEW);
         open_scratch(PSIF_DLPNO_QAB_QNO, PSIO_OPEN_NEW);

@@ -3070,17 +3070,9 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
             ::memcpy(T_jk.data(), T_jk_ijk->get_pointer(), static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * sizeof(double));
 
             // (l, c) [rho_ljck] <- (Q, d, c) [q_vv_t1] * (Q, l, e) [q_ov] * (e, d) [T_jk]
-            for (int q_ijk = 0; q_ijk < naux_ijk; ++q_ijk) {
-                TensorView<double, 2> q_vv_t1_slice = q_vv_t1(q_ijk, All, All); // (d, c)
-                TensorView<double, 2> q_ov_slice = q_ov_[ijk](q_ijk, All, All); // (l, e)
-
-                // (l, c) [rho_ljck] <- (d, c) [q_vv_t1_slice] * (l, e) [q_ov_slice] * (e, d) [T_jk]
-                // (l, d) [ld_intermediate] <- (l, e) [q_ov_slice] * (e, d) [T_jk]
-                Tensor<double, 2> ld_intermediate("ld_intermediate", nlmo_ijk, ntno_ijk);
-                einsum(0.0, Indices{index::l, index::d}, &ld_intermediate, 1.0, Indices{index::l, index::e}, q_ov_slice, Indices{index::e, index::d}, T_jk);
-                // (l, c) <- (l, d) [ld_intermediate] * (d, c) [q_vv_t1_slice]
-                einsum(1.0, Indices{index::l, index::c}, &rho_ljck_list[idx], 1.0, Indices{index::l, index::d}, ld_intermediate, Indices{index::d, index::c}, q_vv_t1_slice);
-            }
+            // K_ledb(l,d,e,c) already contains the sum over Q for this ordering.
+            einsum(1.0, Indices{index::l, index::c}, &rho_ljck_list[idx], 1.0,
+                   Indices{index::l, index::d, index::e, index::c}, K_ledb, Indices{index::e, index::d}, T_jk);
 
             for (int m_ijk = 0; m_ijk < nlmo_ijk; ++m_ijk) {
                 int m = lmotriplet_to_lmos_[ijk][m_ijk];
@@ -3468,7 +3460,8 @@ void DLPNOCCSDT::lccsdt_iterations() {
     bool e_converged = false, r_converged = false;
     const int n_microiterations = options_.get_int("DLPNO_CCSDT_MICROITERATIONS");
 
-    if (disk_diis_ && !psio_->open_check(PSIF_LIBDIIS)) open_scratch(PSIF_LIBDIIS, PSIO_OPEN_NEW);
+    const bool owns_diis_file = disk_diis_ && !psio_->open_check(PSIF_LIBDIIS);
+    if (owns_diis_file) open_scratch(PSIF_LIBDIIS, PSIO_OPEN_NEW);
     DIISManager diis(options_.get_int("DIIS_MAX_VECS"), "LCCSDT DIIS", DIISManager::RemovalPolicy::LargestError,
                      disk_diis_ ? DIISManager::StoragePolicy::OnDisk : DIISManager::StoragePolicy::InCore);
 
@@ -3722,6 +3715,9 @@ void DLPNOCCSDT::lccsdt_iterations() {
                                         r_converged ? std::abs(e_curr - e_prev) : std::max({r_curr1, r_curr2, r_curr3}), __FILE__, __LINE__);
         }
     }
+
+    // Subsequent stages do not use the CCSDT DIIS vectors.
+    if (owns_diis_file) diis.delete_diis_file();
 }
 
 void DLPNOCCSDT::release_ccsdt_intermediates() {
@@ -3781,14 +3777,6 @@ double DLPNOCCSDT::compute_energy_impl() {
 
     print_header();
 
-    if (write_qia_pno_) {
-        open_scratch(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_OLD);
-    }
-
-    if (write_qab_pno_) {
-        open_scratch(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_OLD);
-    }
-
     int n_lmo_triplets = ijk_to_i_j_k_.size();
 
     // Sort list of triplets based on number of TNOs (for parallel efficiency)
@@ -3824,32 +3812,13 @@ double DLPNOCCSDT::compute_energy_impl() {
     lccsdt_iterations();
     timer_off("DLPNO-CCSDT : LCCSDT iterations");
 
-    if (write_qia_pno_) {
-        // Integrals deleted if CCSDT is the last iterative CC method used in sequence
-        if (algorithm_ != DLPNOMethod::CCSDTQ) {
-            psio_->close(PSIF_DLPNO_QIA_PNO, 0);
-        } else {
-            psio_->close(PSIF_DLPNO_QIA_PNO, 1);
-        }
-    }
-
-    if (write_qab_pno_) {
-        // Integrals deleted if CCSDT is the last iterative CC method used in sequence
-        if (algorithm_ != DLPNOMethod::CCSDTQ) {
-            psio_->close(PSIF_DLPNO_QAB_PNO, 0);
-        } else {
-            psio_->close(PSIF_DLPNO_QAB_PNO, 1);
-        }
-    }
-
-    if (disk_ints_) {
-        // Integrals deleted if CCSDT is the last iterative CC method used in sequence
-        if (algorithm_ != DLPNOMethod::CCSDTQ) {
+    // Only the full CCSDTQ iterations need these integrals again.
+    if (algorithm_ != DLPNOMethod::CCSDTQ) {
+        if (write_qia_pno_) psio_->close(PSIF_DLPNO_QIA_PNO, 0);
+        if (write_qab_pno_) psio_->close(PSIF_DLPNO_QAB_PNO, 0);
+        if (disk_ints_) {
             psio_->close(PSIF_DLPNO_QIA_TNO, 0);
             psio_->close(PSIF_DLPNO_QAB_TNO, 0);
-        } else {
-            psio_->close(PSIF_DLPNO_QIA_TNO, 1);
-            psio_->close(PSIF_DLPNO_QAB_TNO, 1);
         }
     }
 
@@ -3912,10 +3881,10 @@ void DLPNOCCSDT::print_results() {
     outfile->Printf("  Total DLPNO-CCSDT Correlation Energy: %16.12f \n", e_total);
     outfile->Printf("    LCCSDT Correlation Energy:          %16.12f \n", e_lccsdt_);
     outfile->Printf("    Screened Triplets Contribution:     %16.12f \n", de_lccsd_t_screened_);
-    outfile->Printf("    Weak Pair Contribution:              %16.12f \n", de_weak_);
-    outfile->Printf("    Eliminated Pair MP2 Correction:      %16.12f \n", de_lmp2_eliminated_);
-    outfile->Printf("    Dipole Pair Correction:              %16.12f \n", de_dipole_);
-    outfile->Printf("    PNO Truncation Correction:           %16.12f \n", de_pno_total_);
+    outfile->Printf("    Weak Pair Contribution:             %16.12f \n", de_weak_);
+    outfile->Printf("    Eliminated Pair MP2 Correction:     %16.12f \n", de_lmp2_eliminated_);
+    outfile->Printf("    Dipole Pair Correction:             %16.12f \n", de_dipole_);
+    outfile->Printf("    PNO Truncation Correction:          %16.12f \n", de_pno_total_);
     outfile->Printf("    CCSDT - CCSD Energy:                %16.12f \n", ccsdt_minus_ccsd);
     outfile->Printf("    CCSDT - CCSD(T) Energy:             %16.12f \n", ccsdt_minus_ccsd_t);
     outfile->Printf("\n\n  @Total DLPNO-CCSDT Energy: %16.12f \n", e_ccsdt_total);

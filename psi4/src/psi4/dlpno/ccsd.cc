@@ -229,27 +229,28 @@ void DLPNOCCSD::estimate_memory() {
     for (int ij = 0; ij < n_lmo_pairs; ++ij) {
         auto &[i, j] = ij_to_i_j_[ij];
 
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npno_ij = n_pno_[ij];
 
         // These account for the memory costs of cheaper overlap integrals S(ij, kj) and S(ij, kk)
         for (int k = 0; k < naocc; ++k) {
             int kj = i_j_to_ij_[k][j];
 
             if (kj != -1) {
-                pno_overlap_memory += n_pno_[ij] * n_pno_[kj];
-                low_overlap_memory += n_pno_[ij] * n_pno_[kj];
+                pno_overlap_memory += npno_ij * n_pno_[kj];
+                low_overlap_memory += npno_ij * n_pno_[kj];
             }
 
             if (i <= j && lmopair_to_lmos_dense_[ij][k] != -1) {
                 int kk = i_j_to_ij_[k][k];
-                pno_overlap_memory += n_pno_[ij] * n_pno_[kk];
-                low_overlap_memory += n_pno_[ij] * n_pno_[kk];
+                pno_overlap_memory += npno_ij * n_pno_[kk];
+                low_overlap_memory += npno_ij * n_pno_[kk];
             }
         }
 
         // These account for the memory costs of the expensive S(ij, kl) PNO overlaps
         if (i <= j) {
-            for (int mn_ij = 0; mn_ij < nlmo_ij * nlmo_ij; mn_ij++) {
+            for (size_t mn_ij = 0; mn_ij < nlmo_ij * nlmo_ij; mn_ij++) {
                 const int m_ij = mn_ij / nlmo_ij, n_ij = mn_ij % nlmo_ij;
                 const int m = lmopair_to_lmos_[ij][m_ij], n = lmopair_to_lmos_[ij][n_ij];
                 const int mn = i_j_to_ij_[m][n];
@@ -257,7 +258,7 @@ void DLPNOCCSD::estimate_memory() {
                 if (i == m || i == n || j == m || j == n || m == n) continue;
                 if (mn == -1 || m_ij > n_ij) continue;
 
-                pno_overlap_memory += n_pno_[ij] * n_pno_[mn];
+                pno_overlap_memory += npno_ij * n_pno_[mn];
             } // end mn_ij
         } // end if
     } // end ij
@@ -286,9 +287,9 @@ void DLPNOCCSD::estimate_memory() {
     for (int ij = 0; ij < n_lmo_pairs; ij++) {
         auto &[i, j] = ij_to_i_j_[ij];
 
-        const int naux_ij = lmopair_to_ribfs_[ij].size();
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
-        const int npno_ij = n_pno_[ij];
+        const size_t naux_ij = lmopair_to_ribfs_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npno_ij = n_pno_[ij];
         const bool is_strong_pair = i_j_to_ij_strong_[i][j] != -1;
         
         ov += 3 * nlmo_ij * npno_ij; // 3 cases over all pairs
@@ -298,10 +299,10 @@ void DLPNOCCSD::estimate_memory() {
         // Tensors of the other types are only computed over strong pairs
         if (is_strong_pair) {
             // Memory cost of the special non-projected J_{ik}^{ac} and K_{ik}^{ac} integrals
-            for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
+            for (size_t k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
                 int k = lmopair_to_lmos_[ij][k_ij];
                 int ik = i_j_to_ij_[i][k], jk = i_j_to_ij_[j][k];
-                vv_non_proj += 2 * n_pno_[ij] * n_pno_[jk]; // 2 cases
+                vv_non_proj += 2 * npno_ij * n_pno_[jk]; // 2 cases
             } // end k_ij
 
             qo += 2 * naux_ij * nlmo_ij; // 2 cases over all strong pairs
@@ -323,20 +324,19 @@ void DLPNOCCSD::estimate_memory() {
     size_t thread_buffer_a = 0, thread_buffer_b = 0;
 
     for (int ij = 0; ij < n_lmo_pairs; ij++) {
-        const int naux_ij = lmopair_to_ribfs_[ij].size();
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
-        const int npao_ij = lmopair_to_paos_[ij].size();
-        const int npno_ij = n_pno_[ij];
+        const size_t naux_ij = lmopair_to_ribfs_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npno_ij = n_pno_[ij];
 
         // Determine size of extended_pao_domain
         std::vector<int> extended_pao_domain;
         
         extended_pao_domain = lmopair_to_paos_[ij];
-        for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
+        for (size_t k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
             int k = lmopair_to_lmos_[ij][k_ij];
             extended_pao_domain = merge_lists(extended_pao_domain, lmo_to_paos_[k]);
         }
-        const int npao_ext_ij = extended_pao_domain.size();
+        const size_t npao_ext_ij = extended_pao_domain.size();
 
         size_t buff_a_est = naux_ij * npao_ext_ij * (nlmo_ij + npno_ij); // Buffer size used in computed projected integrals
         buff_a_est += naux_ij * npno_ij * (nlmo_ij + npno_ij); // Buffer size for storing computing qov and qvv
@@ -1355,9 +1355,9 @@ void DLPNOCCSD::compute_pno_integrals() {
     for (int ij = 0; ij < n_lmo_pairs; ++ij) {
         auto &[i, j] = ij_to_i_j_[ij];
 
-        const int npao_ij = lmopair_to_paos_[ij].size();
-        const int naux_ij = lmopair_to_ribfs_[ij].size();
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npao_ij = lmopair_to_paos_[ij].size();
+        const size_t naux_ij = lmopair_to_ribfs_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
         
         size_t cost = 0;
 
@@ -1373,12 +1373,12 @@ void DLPNOCCSD::compute_pno_integrals() {
 
                 std::vector<int> extended_pao_domain = lmopair_to_paos_[ij];
 
-                for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
+                for (size_t k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
                     int k = lmopair_to_lmos_[ij][k_ij];
                     extended_pao_domain = merge_lists(extended_pao_domain, lmo_to_paos_[k]);
                 }
 
-                const int npao_ext_ij = extended_pao_domain.size();
+                const size_t npao_ext_ij = extended_pao_domain.size();
                 cost += naux_ij * npao_ext_ij * npao_ij * n_pno_[ij]; // Most expensive step in forming non-projected integrals
             } // end if
         }
@@ -2913,14 +2913,10 @@ double DLPNOCCSD::compute_energy_impl() {
     lccsd_iterations();
     timer_off("LCCSD");
 
-    // CCSDT consumes disk-backed PNO integrals built in this stage. Preserve
-    // each file only when a higher-order method follows and that storage path
-    // is active; the last consumer deletes it.
-    const bool ccsdt_follows = algorithm_ == DLPNOMethod::CCSDT ||
-                               algorithm_ == DLPNOMethod::CCSDT_Q ||
-                               algorithm_ == DLPNOMethod::CCSDTQ;
-    psio_->close(PSIF_DLPNO_QIA_PNO, ccsdt_follows && write_qia_pno_ ? 1 : 0);
-    psio_->close(PSIF_DLPNO_QAB_PNO, ccsdt_follows && write_qab_pno_ ? 1 : 0);
+    // Keep disk-backed integrals open through their last consumer so the common
+    // scratch cleanup can also remove them if a later stage fails.
+    if (!is_post_ccsd_t() || !write_qia_pno_) psio_->close(PSIF_DLPNO_QIA_PNO, 0);
+    if (!is_post_ccsd_t() || !write_qab_pno_) psio_->close(PSIF_DLPNO_QAB_PNO, 0);
 
     print_results();
 

@@ -73,6 +73,9 @@ einsums::Tensor<double, Rank> transform_all_indices(const std::string& name, con
     result.set_name(name);
     if (rest && dim_new) {
         C_DGEMM('T', 'T', rest, dim_new, dim_old, 1.0, work.data(), rest, X, dim_old, 0.0, result.data(), dim_new);
+    } else if (dim_new > 0) {
+        // Contracting over an empty input space gives zero in every output element.
+        result.zero();
     }
     return result;
 }
