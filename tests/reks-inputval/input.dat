@@ -281,8 +281,6 @@ DRIVER_CASES = [
      reks_call('dct')),
     ("d12_gradient_analytic", {}, ["not available for target derivative level", "REFERENCE=REKS"],
      reks_call(fn=psi4.gradient, dertype=1)),
-    ("d13_hessian_analytic", {}, ["not available for target derivative level", "REFERENCE=REKS"],
-     reks_call(fn=psi4.hessian, dertype=2)),
     ("d14_read_no_file", {'guess': 'read'}, ["REKS GUESS=READ: no saved orbitals to read"], reks_call()),
     ("d15_window_needs_read", {'guess_active_window': ['HOMO', 'LUMO']},
      ["GUESS_ACTIVE_WINDOW reorders the orbitals taken from the READ guess and needs GUESS READ"],
@@ -300,6 +298,14 @@ DRIVER_CASES = [
      ["the saved orbitals have 28 basis-function rows", "Use the PUREAM of the source calculation"],
      reks_call(restart_file=GUESS_TZ)),
 ]
+
+# Hessian case only on a Libint2 build with Hessian ERIs: without them the driver refuses dertype 2 before REKS
+# (driver_util.py, highest_analytic_derivative_available). The refusal text comes from the gradient() that
+# hessian() calls first.
+L2 = psi4.driver.p4util.libint2_configuration()
+if L2["eri"][0] is None or all(L2[k][2] is not None for k in ("eri", "eri3", "eri2")):
+    DRIVER_CASES.append(("d13_hessian_analytic", {}, ["not available for target derivative level", "REFERENCE=REKS"],
+                         reks_call(fn=psi4.hessian, dertype=2)))
 
 
 def run_case(label, opts, wants, mol, mult, call=reks_call()):

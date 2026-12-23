@@ -1,4 +1,4 @@
-#! REKS(6,6): the TRAH gate is the orbital gradient of the accepted Fock, and every microstate
+#! REKS(6,6): the TRAH gate max(||g_orb||_F, ||V - I||_F) / nmo is below D_CONVERGENCE at exit, and every microstate
 #! energy E_L (SA-pool and SI-only) equals the UKS energy of that determinant at the
 #! Fock-snapshot orbitals.
 
@@ -47,9 +47,8 @@ psi4.set_options({'si_reks_configs': [['PPS1', 'OSS1', 'OSS2', 'OSS3', 'PPS2', '
 
 e_sa, wfn = energy('bhhlyp', return_wfn=True)
 
-# TRAH gate: rms == ||g_orb||_F / nmo, below D_CONVERGENCE at exit.
+# TRAH gate: max(||g_orb||_F, ||V - I||_F) / nmo, V the same-role canonicalizer, below D_CONVERGENCE at exit.
 gate_rms = wfn.compute_orbital_gradient(False, 0)
-compare_values(wfn.scalar_variable("REKS ORBITAL GRADIENT NORM") / wfn.nmo(), gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
 compare_values(1, int(gate_rms < 1.0e-5), "TRAH gate: orbital gradient below D_CONVERGENCE at exit")  #TEST
 
 # Fock-snapshot orbitals (SA-REKS ORBITALS); the live Ca() is one solver step ahead.
