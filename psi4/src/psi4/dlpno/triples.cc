@@ -3019,7 +3019,6 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
             S_ijk_ii = linalg::doublet(S_ijk_ii, X_pno_[ii], false, false);
             rho_dbck_list[idx] += matmul_3d_einsums(rho_dbck_cont[i], S_ijk_ii, n_pno_[ii], n_tno_[ijk]);
         } // end idx
-        K_ledb = Tensor<double, 4>("released", 0, 0, 0, 0);
 
         std::vector<std::tuple<int, int, int>> long_perms = {std::make_tuple(i, j, k), std::make_tuple(i, k, j),
                                                                 std::make_tuple(j, i, k), std::make_tuple(j, k, i),
@@ -3032,7 +3031,6 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
         // rho_jk(l,c): manuscript Eq. (102), canonical Eqs. (39)-(40),
         // SI Eq. (S6) and Algorithm S4.
         std::vector<Tensor<double, 2>> rho_ljck_list(long_perms.size());
-        Tensor<double, 2> ld_intermediate("ld_intermediate", nlmo_ijk, ntno_ijk);
 
         for (int idx = 0; idx < long_perms.size(); ++idx) {
             auto &[i, j, k] = long_perms[idx];
@@ -3063,19 +3061,25 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
 
             einsum(1.0, Indices{index::l, index::c}, &rho_ljck_list[idx], -1.0, Indices{index::l, index::m, index::d}, K_ldmk_T, Indices{index::m, index::d, index::c}, T_jm);
 
+            Tensor<double, 2> T_jk("T_jk", ntno_ijk, ntno_ijk);
+
             auto S_ijk_jk = submatrix_cols(*S_ijk, index_list(triplet_ext_domain, lmopair_to_paos_[jk]));
             S_ijk_jk = linalg::doublet(S_ijk_jk, X_pno_[jk], false, false);
-            auto T_jk = linalg::triplet(S_ijk_jk, T_iajb_[jk], S_ijk_jk, false, false, true);
+
+            auto T_jk_ijk = linalg::triplet(S_ijk_jk, T_iajb_[jk], S_ijk_jk, false, false, true);
+            ::memcpy(T_jk.data(), T_jk_ijk->get_pointer(), static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * sizeof(double));
 
             // (l, c) [rho_ljck] <- (Q, d, c) [q_vv_t1] * (Q, l, e) [q_ov] * (e, d) [T_jk]
-            // Loop over auxiliary functions to keep both contractions on the GEMM path with Einsums 1.x.
             for (int q_ijk = 0; q_ijk < naux_ijk; ++q_ijk) {
-                // (l, d) <- (Q, l, e) * (e, d)
-                C_DGEMM('N', 'N', nlmo_ijk, ntno_ijk, ntno_ijk, 1.0, q_ov_[ijk].data(q_ijk, 0, 0),
-                        ntno_ijk, T_jk->get_pointer(), ntno_ijk, 0.0, ld_intermediate.data(), ntno_ijk);
-                // (l, c) += (l, d) * (Q, d, c)
-                C_DGEMM('N', 'N', nlmo_ijk, ntno_ijk, ntno_ijk, 1.0, ld_intermediate.data(), ntno_ijk,
-                        q_vv_t1.data(q_ijk, 0, 0), ntno_ijk, 1.0, rho_ljck_list[idx].data(), ntno_ijk);
+                TensorView<double, 2> q_vv_t1_slice = q_vv_t1(q_ijk, All, All); // (d, c)
+                TensorView<double, 2> q_ov_slice = q_ov_[ijk](q_ijk, All, All); // (l, e)
+
+                // (l, c) [rho_ljck] <- (d, c) [q_vv_t1_slice] * (l, e) [q_ov_slice] * (e, d) [T_jk]
+                // (l, d) [ld_intermediate] <- (l, e) [q_ov_slice] * (e, d) [T_jk]
+                Tensor<double, 2> ld_intermediate("ld_intermediate", nlmo_ijk, ntno_ijk);
+                einsum(0.0, Indices{index::l, index::d}, &ld_intermediate, 1.0, Indices{index::l, index::e}, q_ov_slice, Indices{index::e, index::d}, T_jk);
+                // (l, c) <- (l, d) [ld_intermediate] * (d, c) [q_vv_t1_slice]
+                einsum(1.0, Indices{index::l, index::c}, &rho_ljck_list[idx], 1.0, Indices{index::l, index::d}, ld_intermediate, Indices{index::d, index::c}, q_vv_t1_slice);
             }
 
             for (int m_ijk = 0; m_ijk < nlmo_ijk; ++m_ijk) {
@@ -3110,7 +3114,7 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
                        Indices{index::e, index::d, index::c}, T_mjk);
             }
         }
-        ld_intermediate = Tensor<double, 2>("released", 0, 0);
+        K_ledb = Tensor<double, 4>("released", 0, 0, 0, 0);
 
         // Long-permutation W contribution: manuscript Eq. (100), canonical Eqs. (38)-(42),
         // and Algorithm 3. The sign is absorbed into the local rho contraction below.
