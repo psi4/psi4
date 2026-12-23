@@ -584,11 +584,17 @@ void DLPNOCCSD_T::estimate_memory() {
     }
     if (write_amplitudes_) T3_memory = 0;
 
-    size_t total_memory = qij_memory_ + qia_memory_ + qab_memory_ + W3_memory + V3_memory + T3_memory;
+    // CCSDT and higher keep the CCSD integrals and intermediates, which DLPNO-CCSD(T) frees before (T). The CCSD
+    // baseline also includes the DF integrals, which are listed separately here.
+    const size_t df_memory = qij_memory_ + qia_memory_ + qab_memory_;
+    const size_t ccsd_memory = full_triples_follow ? ccsd_baseline_memory_doubles_ - df_memory : 0;
+
+    size_t total_memory = df_memory + ccsd_memory + W3_memory + V3_memory + T3_memory;
 
     outfile->Printf("    (q | i j) integrals    : %.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
     outfile->Printf("    (q | i a) integrals    : %.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
     outfile->Printf("    (q | a b) integrals    : %.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+    if (full_triples_follow) outfile->Printf("    CCSD intermediates     : %.3f [GiB]\n", ccsd_memory * DOUBLES_TO_GIB);
     outfile->Printf("    W_{ijk}^{abc}          : %.3f [GiB]\n", W3_memory * DOUBLES_TO_GIB);
     outfile->Printf("    V_{ijk}^{abc}          : %.3f [GiB]\n", V3_memory * DOUBLES_TO_GIB);
     outfile->Printf("    T_{ijk}^{abc}          : %.3f [GiB]\n", T3_memory * DOUBLES_TO_GIB);
@@ -635,8 +641,9 @@ void DLPNOCCSD_T::estimate_memory() {
         outfile->Printf("    (q | i j) integrals    : %.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
         outfile->Printf("    (q | i a) integrals    : %.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
         outfile->Printf("    (q | a b) integrals    : %.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+        if (full_triples_follow) outfile->Printf("    CCSD intermediates     : %.3f [GiB]\n", ccsd_memory * DOUBLES_TO_GIB);
         outfile->Printf("    W_{ijk}^{abc}          : %.3f [GiB]\n", W3_memory * DOUBLES_TO_GIB);
-        outfile->Printf("    V_{ijk}^{abc}          : %.3f [GiB]\n", T3_memory * DOUBLES_TO_GIB);
+        outfile->Printf("    V_{ijk}^{abc}          : %.3f [GiB]\n", V3_memory * DOUBLES_TO_GIB);
         outfile->Printf("    T_{ijk}^{abc}          : %.3f [GiB]\n", T3_memory * DOUBLES_TO_GIB);
         outfile->Printf("    Total Memory Required  : %.3f [GiB]\n", total_memory * DOUBLES_TO_GIB);
         outfile->Printf("    Total Memory Given     : %.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
@@ -1567,24 +1574,21 @@ double DLPNOCCSD_T::compute_energy() {
     double e_ccsd_t_corr = e_lccsd_t_ + de_weak_ + de_lmp2_eliminated_ + de_dipole_ + de_pno_total_;
     double e_ccsd_t_total = e_scf + e_ccsd_t_corr;
 
-    const std::string triples_energy_label = t0_only ? "CCSD(T0)" : "CCSD(T)";
-    const std::string triples_correction_label = t0_only ? "(T0)" : "(T)";
-
-    set_scalar_variable(triples_energy_label + " CORRELATION ENERGY", e_ccsd_t_corr);
+    // Use complete string literals: document_psivariables.pl collects the variable names from the source.
+    // With T0_APPROXIMATION, the generic (T) labels are long-standing aliases used by CBS assembly, scripts, and
+    // external harvesters. The T0-specific labels are for callers that need to distinguish the approximation.
+    set_scalar_variable("CCSD(T) CORRELATION ENERGY", e_ccsd_t_corr);
+    set_scalar_variable("CCSD(T) TOTAL ENERGY", e_ccsd_t_total);
+    set_scalar_variable("(T) CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
+    if (t0_only) {
+        set_scalar_variable("CCSD(T0) CORRELATION ENERGY", e_ccsd_t_corr);
+        set_scalar_variable("CCSD(T0) TOTAL ENERGY", e_ccsd_t_total);
+        set_scalar_variable("(T0) CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
+    }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_ccsd_t_corr);
-    set_scalar_variable(triples_energy_label + " TOTAL ENERGY", e_ccsd_t_total);
     set_scalar_variable("CURRENT ENERGY", e_ccsd_t_total);
 
-    // psivars for the selected perturbative-triples energy components
-    set_scalar_variable(triples_correction_label + " CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
-    if (t0_only) {
-        // Preserve the long-standing generic aliases used by CBS assembly,
-        // scripts, and external harvesters while also publishing T0-specific
-        // labels for callers that need to distinguish the approximation.
-        set_scalar_variable("CCSD(T) CORRELATION ENERGY", e_ccsd_t_corr);
-        set_scalar_variable("CCSD(T) TOTAL ENERGY", e_ccsd_t_total);
-        set_scalar_variable("(T) CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
-    }
+    // psivars for the perturbative-triples energy components
     set_scalar_variable("DLPNO SEMICANONICAL (T0) ENERGY", E_T0 + de_lccsd_t_screened_);
     set_scalar_variable("DLPNO SCREENED TRIPLETS ENERGY", de_lccsd_t_screened_);
 

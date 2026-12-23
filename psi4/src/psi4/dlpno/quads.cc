@@ -2504,14 +2504,20 @@ double DLPNOCCSDT_Q::compute_energy() {
     }
 
     outfile->Printf("  DLPNO-%s computation complete.\n\n", quadruples_energy_label.c_str());
-    const std::string quadruples_correction_label = q0_only ? "(Q0)" : "(Q)";
 
-    set_scalar_variable(quadruples_energy_label + " CORRELATION ENERGY", e_ccsdt_q_corr);
+    // Use complete string literals: document_psivariables.pl collects the variable names from the source.
+    const double e_q_correction = e_ccsdt_q_total - variables_["CCSDT TOTAL ENERGY"];
+    if (q0_only) {
+        set_scalar_variable("CCSDT(Q0) CORRELATION ENERGY", e_ccsdt_q_corr);
+        set_scalar_variable("CCSDT(Q0) TOTAL ENERGY", e_ccsdt_q_total);
+        set_scalar_variable("(Q0) CORRECTION ENERGY", e_q_correction);
+    } else {
+        set_scalar_variable("CCSDT(Q) CORRELATION ENERGY", e_ccsdt_q_corr);
+        set_scalar_variable("CCSDT(Q) TOTAL ENERGY", e_ccsdt_q_total);
+        set_scalar_variable("(Q) CORRECTION ENERGY", e_q_correction);
+    }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_ccsdt_q_corr);
-    set_scalar_variable(quadruples_energy_label + " TOTAL ENERGY", e_ccsdt_q_total);
     set_scalar_variable("CURRENT ENERGY", e_ccsdt_q_total);
-    set_scalar_variable(quadruples_correction_label + " CORRECTION ENERGY",
-                        e_ccsdt_q_total - variables_["CCSDT TOTAL ENERGY"]);
 
     print_results();
 

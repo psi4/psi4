@@ -407,7 +407,7 @@ class PSI_API DLPNOCCSD : public DLPNO {
     /// Returns the appropriate overlap matrix given two LMO pairs
     inline SharedMatrix S_PNO(const int ij, const int mn);
     /// Encapsulates the reading in of (Q_{ij}|m_{ij} a_{ij}) integrals (regardless of core or disk)
-    inline std::vector<SharedMatrix> QIA_PNO(const int ij);
+    std::vector<SharedMatrix> QIA_PNO(const int ij);
     /// Encapsulates the reading in of (Q_{ij}|a_{ij} b_{ij}) integrals (regardless of core or disk)
     inline std::vector<SharedMatrix> QAB_PNO(const int ij);
 

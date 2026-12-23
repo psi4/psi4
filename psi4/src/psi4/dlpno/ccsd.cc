@@ -106,7 +106,7 @@ inline SharedMatrix DLPNOCCSD::S_PNO(const int ij, const int mn) {
     }
 }
 
-inline std::vector<SharedMatrix> DLPNOCCSD::QIA_PNO(const int ij) {
+std::vector<SharedMatrix> DLPNOCCSD::QIA_PNO(const int ij) {
     auto &[i, j] = ij_to_i_j_[ij];
     int pair_idx = (i > j) ? ij_to_ji_[ij] : ij;
 
@@ -434,7 +434,9 @@ void DLPNOCCSD::estimate_memory() {
         outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GIB);
     }
 
-    if (toggle_memory_ && std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
+    // Post-CCSD(T) methods enforce their memory checks even when DLPNO_TOGGLE_MEMORY is disabled
+    if ((toggle_memory_ || is_post_ccsd_t()) &&
+        std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
         outfile->Printf("  Total Required Memory is (still) more than 90%% of Available Memory!\n");
         outfile->Printf("    We exhausted all of our options!!! This computation cannot continue...\n");
 
@@ -814,7 +816,8 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
     outfile->Printf("    Total Memory Required      : %8.3f [GiB]\n", total_memory * DOUBLES_TO_GIB);
     outfile->Printf("    Total Memory Given         : %8.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
     
-    if (toggle_memory_ && total_memory * sizeof(double) > 0.9 * memory_) {
+    // Post-CCSD(T) methods enforce their memory checks even when DLPNO_TOGGLE_MEMORY is disabled
+    if ((toggle_memory_ || is_post_ccsd_t()) && total_memory * sizeof(double) > 0.9 * memory_) {
         outfile->Printf("  Total Required Memory is more than 90%% of Available Memory!\n");
         outfile->Printf("    We exhausted all of our options!!! This computation cannot continue...\n");
         outfile->Printf("    Pro Tip: Try adjusting the T_CUT_PNO_MP2, T_CUT_TRACE_MP2, and/or T_CUT_ENERGY_MP2 parameters\n");
@@ -1235,7 +1238,9 @@ template<bool crude> double DLPNOCCSD::filter_pairs(const std::vector<double>& e
         int ij_strong = 0, ij_weak = 0;
         for (int ij = 0; ij < n_lmo_pairs; ++ij) {
             auto &[i, j] = ij_to_i_j_[ij];
-            if (std::fabs(e_ijs[ij]) >= T_CUT_PAIRS_ || i == j) { // Pair is strong pair, diagonal pairs are ALWAYS strong pairs
+            // Diagonal pairs are ALWAYS strong pairs. Post-CCSD(T) methods have no weak pairs: every pair that survived the
+            // crude prescreening is strong, even if its iterated LMP2 energy has dropped below the cutoff.
+            if (is_post_ccsd_t() || std::fabs(e_ijs[ij]) >= T_CUT_PAIRS_ || i == j) { // Pair is strong pair
                 i_j_to_ij_strong_[i][j] = ij_strong;
                 ij_to_i_j_strong_.push_back(std::make_pair(i, j));
                 ++ij_strong;

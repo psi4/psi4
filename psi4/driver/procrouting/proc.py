@@ -4602,18 +4602,27 @@ def run_dlpno(name, **kwargs):
                 "'mp2_type' must be set to 'DF'."
             )
 
+        # The DLPNO module checks the global option, while the SCF runs with its own one,
+        # which falls back to the global value. Check both before starting the SCF.
+        ref_wfn = kwargs.get('ref_wfn', None)
+        references = [core.get_global_option("REFERENCE")]
+        if ref_wfn is None:
+            references.append(core.get_option("SCF", "REFERENCE"))
+        for reference in references:
+            if reference != "RHF":
+                raise ValidationError(f"{method['banner']} is not available for {reference} references.")
+
         # Every DLPNO implementation currently expects a C1 reference because its sparse
         # orbital, pair, triplet, and quadruplet domains do not carry irrep block structure.
-        ref_wfn = kwargs.get('ref_wfn', None)
         if ref_wfn is None:
             ref_wfn = scf_helper(name, use_c1=True, **kwargs)  # C1 certified
         if ref_wfn.molecule().schoenflies_symbol() != 'c1':
             raise ValidationError("""  DLPNO does not make use of molecular symmetry: """
                                       """reference wavefunction must be C1.\n""")
 
-        reference = core.get_global_option("REFERENCE")
-        if reference != "RHF":
-            raise ValidationError(f"{method['banner']} is not available for {reference} references.")
+        # Check the wavefunction itself, since a user-supplied one need not match the options.
+        if not (ref_wfn.same_a_b_orbs() and ref_wfn.same_a_b_dens()):
+            raise ValidationError(f"{method['banner']} requires a closed-shell RHF reference wavefunction.")
 
         core.tstart()
         timer_started = True
