@@ -2154,7 +2154,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Use GPU for GauXC? -*/
         options.add_bool("SNLINK_USE_GPU", false);
         /*- Proportion (in %) of available GPU memory to allocate to snLinK. !expert-*/
-        options.add_bool("SNLINK_GPU_MEM", 90);
+        options.add_int("SNLINK_GPU_MEM", 90);
         /*- Screening criteria for integrals and intermediates in snLinK -*/
         options.add_double("SNLINK_INTS_TOLERANCE", 1.0E-11);
         /*- Screening criteria for shell-pair densities in snLinK !expert -*/
@@ -3462,6 +3462,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("POINTS", 3);  // Can we error check integers?
         /*- Displacement size in au for finite-differences. -*/
         options.add_double("DISP_SIZE", 0.005);
+        /*- Do take |findif__disp_size| steps in mass-weighted coordinates? When true (default),
+        an atom of mass :math:`m` is displaced by |findif__disp_size| :math:`/\sqrt{m}`, so heavy atoms
+        take small Cartesian steps and noise in the energies is amplified by :math:`\sqrt{m}` in their
+        gradient components. When false, all atoms take Cartesian steps of |findif__disp_size|.
+        Presently only affects gradients by finite differences of energies. -*/
+        options.add_bool("DISP_MASS_WEIGHT", true);
         /*- Do write a gradient output file?  If so, the filename will end in
         .grad, and the prefix is determined by |globals__writer_file_label|
         (if set), or else by the name of the output file plus the name of
