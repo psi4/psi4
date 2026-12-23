@@ -102,9 +102,14 @@ class DLPNO : public Wavefunction {
     double T_CUT_PNO_CORE_SCALE_;
     /// Tolerance for TNO truncation for triples (by occupation number)
     double T_CUT_TNO_;
+    double T_CUT_XPNO_;
     
     /// toggle core and disk options based on available memory
     bool toggle_memory_;
+    std::string memory_hint() const {
+        return toggle_memory_ ? " Increase MEMORY." :
+                                " Increase MEMORY or enable DLPNO_TOGGLE_MEMORY for automatic storage changes.";
+    }
     /// number of core orbitals (0 if freeze_core = True)
     int ncore_;
 
@@ -294,7 +299,18 @@ class DLPNO : public Wavefunction {
     DLPNO(SharedWavefunction ref_wfn, Options& options);
     ~DLPNO() override;
 
-    double compute_energy() override;
+    double compute_energy() final;
+
+   protected:
+    // One resource boundary around all stages of a requested method.
+    virtual double compute_energy_impl() = 0;
+    void open_scratch(size_t unit, int mode);
+    void timer_on(const std::string& label);
+    void timer_off(const std::string& label);
+
+   private:
+    std::vector<size_t> scratch_units_;
+    std::vector<std::string> active_timers_;
 };
 
 // Equations refer to Pinski et al. (JCP 143, 034108, 2015; DOI: 10.1063/1.4926879)
@@ -327,7 +343,8 @@ class DLPNOMP2 : public DLPNO {
     DLPNOMP2(SharedWavefunction ref_wfn, Options& options);
     ~DLPNOMP2() override;
 
-    double compute_energy() override;
+   protected:
+    double compute_energy_impl() override;
 };
 
 // Equations refer to Jiang et al. (JCP 161, 082502, 2024; DOI: 10.1063/5.0219963)
@@ -465,7 +482,8 @@ class PSI_API DLPNOCCSD : public DLPNO {
     DLPNOCCSD(SharedWavefunction ref_wfn, Options& options);
     ~DLPNOCCSD() override;
 
-    double compute_energy() override;
+   protected:
+    double compute_energy_impl() override;
 };
 
 // Equations refer to Jiang et al. (JCP 161, 082502, 2024; DOI: 10.1063/5.0219963)
@@ -531,7 +549,8 @@ class PSI_API DLPNOCCSD_T : public DLPNOCCSD {
     DLPNOCCSD_T(SharedWavefunction ref_wfn, Options& options);
     ~DLPNOCCSD_T() override;
 
-    double compute_energy() override;
+   protected:
+    double compute_energy_impl() override;
 };
 
 #ifdef USING_Einsums
@@ -554,6 +573,8 @@ class DLPNOCCSDT : public DLPNOCCSD_T {
 
     // Write expensive integrals (q_{ijk}| m_{ijk} a_{ijk}) and (q_{ijk} | a_{ijk} b_{ijk}) to disk?
     bool disk_ints_;
+    bool disk_diis_ = false;
+    void release_ccsdt_intermediates();
     /// T3 and T4 only change in the first microiteration, and their contributions to R1 (T3) and
     /// R2 (T4) do not depend on T1 or T2. Later microiterations reuse the stored contributions.
     bool reuse_t3_t4_contributions_ = false;
@@ -625,7 +646,8 @@ class DLPNOCCSDT : public DLPNOCCSD_T {
     DLPNOCCSDT(SharedWavefunction ref_wfn, Options& options);
     ~DLPNOCCSDT() override;
 
-    double compute_energy() override;
+   protected:
+    double compute_energy_impl() override;
 };
 
 // Equations and algorithms for DLPNOCCSDT_Q refer to Jiang, Schaefer, and Turney,
@@ -721,8 +743,10 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     /// Evaluate the [Q] and (Q) energy contractions (canonical Eqs. (25)-(26), Algorithms 3-4).
     double compute_quadruplet_energy(int ijkl, const einsums::Tensor<double, 4>& T4,
                                      const QuadrupletEnergyIntermediates& intermediates);
+    size_t retained_lower_rank_memory_ = 0;  ///< In doubles, common to QNO construction and both (Q0) passes
     /// Check the streamed (Q0) build or the full iterative (Q) calculation.
     void estimate_memory(bool store_amplitudes);
+    virtual void preflight_ccsdtq() {}
     /// Iterate the non-semicanonical T4 equations (canonical Eqs. (23)-(24), DLPNO Algorithm 5).
     double lccsdt_q_iterations();
 
@@ -733,7 +757,8 @@ class DLPNOCCSDT_Q : public DLPNOCCSDT {
     DLPNOCCSDT_Q(SharedWavefunction ref_wfn, Options& options);
     ~DLPNOCCSDT_Q() override;
 
-    double compute_energy() override;
+   protected:
+    double compute_energy_impl() override;
 };
 
 // Equations for DLPNOCCSDTQ refer to Jiang et al. (JCTC 22, 2825--2845, 2026;
@@ -757,8 +782,8 @@ class DLPNOCCSDTQ : public DLPNOCCSDT_Q {
     /// Load disk-backed (Q_{ijkl} | a_{ijkl} b_{ijkl}) integrals into q_vv_ijkl_[ijkl].
     void load_qab_qno(int ijkl);
 
-    /// Write the largest QNO-basis integral tensors to disk (enabled by default).
-    bool disk_qno_integrals_ = true;
+    /// Write the largest QNO-basis integral tensors to disk.
+    bool disk_qno_integrals_ = false;
     /// Include T4 amplitudes and residuals in the on-disk DIIS vectors.
     bool extrapolate_t4_ = true;
     /// Recompute one XPNO-projected T4 block at a time instead of retaining the
@@ -815,7 +840,8 @@ class DLPNOCCSDTQ : public DLPNOCCSDT_Q {
     /// Print full-quadruples thresholds, iteration controls, and requested storage policy.
     void print_header();
     /// Estimate resident and per-thread peaks and select safe automatic storage fallbacks.
-    void estimate_memory();
+    void preflight_ccsdtq() override;
+    void estimate_memory(bool preflight = false);
     /// Build the QNO-basis density-fitted integrals required by the CCSDTQ iteration.
     void compute_integrals();
     /// Iterate the coupled local T1/T2/T3/T4 amplitude equations.
@@ -827,7 +853,8 @@ class DLPNOCCSDTQ : public DLPNOCCSDT_Q {
     DLPNOCCSDTQ(SharedWavefunction ref_wfn, Options& options);
     ~DLPNOCCSDTQ() override;
 
-    double compute_energy() override;
+   protected:
+    double compute_energy_impl() override;
 };
 
 #endif  // USING_Einsums

@@ -28,8 +28,31 @@ def test_dlpno_no_triplets():
     })
     expected = psi4.energy("dlpno-ccsd", molecule=lih)
     for method in ("ccsd(t0)", "ccsd(t)", "ccsdt", "ccsdt(q0)", "ccsdt(q)", "ccsdtq"):
-        energy = psi4.energy("dlpno-" + method, molecule=lih)
+        energy, wfn = psi4.energy("dlpno-" + method, molecule=lih, return_wfn=True)
         assert energy == pytest.approx(expected, abs=1.0e-8), method
+        for obj in (wfn, psi4.core):
+            assert obj.variable(method.upper() + " TOTAL ENERGY") == pytest.approx(energy, abs=1.0e-8)
+            if method == "ccsd(t0)":
+                assert not obj.has_variable("CCSD(T) TOTAL ENERGY")
+                assert not obj.has_variable("(T) CORRECTION ENERGY")
+            if method.startswith("ccsdt"):
+                for label in ("MP2", "CCSD", "CCSD(T)"):
+                    assert not obj.has_variable(label + " TOTAL ENERGY")
+                    assert not obj.has_variable(label + " CORRELATION ENERGY")
+                    stage = obj.variable(f"DLPNO {label} STAGE CORRELATION ENERGY")
+                    assert obj.variable(f"DLPNO {label} STAGE TOTAL ENERGY") == pytest.approx(
+                        obj.variable("SCF TOTAL ENERGY") + stage, abs=1.e-12)
+                assert not obj.has_variable("(T) CORRECTION ENERGY")
+            if method in ("ccsdt(q0)", "ccsdt(q)", "ccsdtq"):
+                assert not obj.has_variable("CCSDT TOTAL ENERGY")
+                assert obj.variable("DLPNO SEMICANONICAL (Q0) ENERGY") == 0.0
+                assert obj.variable("DLPNO SCREENED QUADRUPLETS ENERGY") == 0.0
+                if method != "ccsdt(q)":
+                    assert not obj.has_variable("CCSDT(Q) TOTAL ENERGY")
+                    assert not obj.has_variable("(Q) CORRECTION ENERGY")
+                if method != "ccsdt(q0)":
+                    assert obj.variable("DLPNO CCSDT(Q0) STAGE TOTAL ENERGY") == pytest.approx(energy, abs=1.0e-8)
+                    assert not obj.has_variable("CCSDT(Q0) TOTAL ENERGY")
 
 
 @uusing("einsums")
@@ -101,3 +124,18 @@ def test_dlpno_post_ccsd_t_memory_checks_always_enforced():
             psi4.energy("dlpno-ccsdt", molecule=lih, ref_wfn=ref_wfn)
     finally:
         psi4.core.set_memory_bytes(memory, True)
+
+    # Reuse the same interpreter and reference, without clean() between attempts.
+    psi4.set_options({"dlpno_maxiter": 1})
+    with pytest.raises(RuntimeError, match="could not converge"):
+        psi4.energy("dlpno-ccsdt", molecule=lih, ref_wfn=ref_wfn)
+    psi4.set_options({"dlpno_maxiter": 50})
+    energy = psi4.energy("dlpno-ccsdt", molecule=lih, ref_wfn=ref_wfn)
+    assert energy == psi4.variable("CCSDT TOTAL ENERGY")
+
+
+def test_dlpno_cbs_stages():
+    from psi4.driver.driver_cbs import VARH
+
+    for method in ("dlpno-ccsdt", "dlpno-ccsdt(q0)", "dlpno-ccsdt(q)", "dlpno-ccsdtq"):
+        assert set(VARH[method]) == {"hf", method}

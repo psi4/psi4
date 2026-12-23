@@ -185,6 +185,8 @@ void DLPNOCCSD_T::triples_sparsity(bool prescreening) {
     int MAX_WEAK_PAIRS = options_.get_int("TRIPLES_MAX_WEAK_PAIRS");
 
     if (prescreening) {
+        ijk_to_i_j_k_.clear();
+        i_j_k_to_ijk_.clear();
         int ijk = 0;
         for (int ij = 0; ij < n_lmo_pairs; ij++) {
             int i, j;
@@ -315,14 +317,8 @@ void DLPNOCCSD_T::triples_sparsity(bool prescreening) {
         lmo_to_paos[i] = contract_lists(lmo_to_paos_temp, atom_to_bf_);
     }
 
-    if (!prescreening) {
-        lmotriplet_to_ribfs_.clear();
-        lmotriplet_to_lmos_.clear();
-        lmotriplet_to_paos_.clear();
-    }
-
     lmotriplet_to_ribfs_.resize(n_lmo_triplets);
-    lmotriplet_to_lmos_.resize(n_lmo_triplets);
+    lmotriplet_to_lmos_.assign(n_lmo_triplets, {});
     lmotriplet_to_paos_.resize(n_lmo_triplets);
 
 #pragma omp parallel for schedule(dynamic, 1)
@@ -592,7 +588,8 @@ void DLPNOCCSD_T::estimate_memory() {
     const size_t df_memory = qij_memory_ + qia_memory_ + qab_memory_;
     const size_t ccsd_memory = full_triples_follow ? ccsd_baseline_memory_doubles_ - df_memory : 0;
 
-    size_t total_memory = df_memory + ccsd_memory + W3_memory + V3_memory + T3_memory;
+    size_t total_memory = (full_triples_follow ? ccsd_baseline_memory_doubles_ : df_memory) +
+                          W3_memory + V3_memory + T3_memory;
 
     outfile->Printf("    (q | i j) integrals    : %.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
     outfile->Printf("    (q | i a) integrals    : %.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
@@ -632,11 +629,11 @@ void DLPNOCCSD_T::estimate_memory() {
 
     if (full_triples_follow && total_memory > 0.9 * memory_ / sizeof(double)) {
         throw PSIEXCEPTION("Insufficient memory for the (T) stage with in-core T3 amplitudes "
-                           "required by DLPNO-CCSDT and higher.");
+                           "required by DLPNO-CCSDT and higher." + memory_hint());
     }
     if (toggle_memory_ && total_memory > 0.9 * memory_ / sizeof(double)) {
         outfile->Printf("  Total Required Memory is (still) more than 90%% of Available Memory!\n");
-        throw PSIEXCEPTION("   Too little memory given for DLPNO-(T) Algorithm!");
+        throw PSIEXCEPTION("   Too little memory given for DLPNO-(T) Algorithm!" + memory_hint());
     }
 
     if (memory_changed) {
@@ -1201,21 +1198,21 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
             const size_t ljk_dense = triplet_key(l, j, k, naocc);
             
             if (l != k && i_j_k_to_ijk_.count(ijl_dense) && std::fabs((*F_lmo_)(l, k)) >= F_CUT) {
-                int ijl = i_j_k_to_ijk_[ijl_dense];
+                int ijl = i_j_k_to_ijk_.at(ijl_dense);
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * n_tno_[ijl];
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijl] * n_tno_[ijl];
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijl] * n_tno_[ijl] * n_tno_[ijl];
             }
             
             if (l != j && i_j_k_to_ijk_.count(ilk_dense) && std::fabs((*F_lmo_)(l, j)) >= F_CUT) {
-                int ilk = i_j_k_to_ijk_[ilk_dense];
+                int ilk = i_j_k_to_ijk_.at(ilk_dense);
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * n_tno_[ilk];
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ilk] * n_tno_[ilk];
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ilk] * n_tno_[ilk] * n_tno_[ilk];
             }
             
             if (l != i && i_j_k_to_ijk_.count(ljk_dense) && std::fabs((*F_lmo_)(l, i)) >= F_CUT) {
-                int ljk = i_j_k_to_ijk_[ljk_dense];
+                int ljk = i_j_k_to_ijk_.at(ljk_dense);
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * n_tno_[ljk];
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ljk] * n_tno_[ljk];
                 cost += static_cast<size_t>(n_tno_[ijk]) * n_tno_[ljk] * n_tno_[ljk] * n_tno_[ljk];
@@ -1270,17 +1267,17 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
                 const size_t ljk_dense = triplet_key(l, j, k, naocc);
                 
                 if (l != k && i_j_k_to_ijk_.count(ijl_dense) && std::fabs((*F_lmo_)(l, k)) >= F_CUT) {
-                    int ijl = i_j_k_to_ijk_[ijl_dense];
+                    int ijl = i_j_k_to_ijk_.at(ijl_dense);
                     triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ijl]);
                 }
                 
                 if (l != j && i_j_k_to_ijk_.count(ilk_dense) && std::fabs((*F_lmo_)(l, j)) >= F_CUT) {
-                    int ilk = i_j_k_to_ijk_[ilk_dense];
+                    int ilk = i_j_k_to_ijk_.at(ilk_dense);
                     triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ilk]);
                 }
                 
                 if (l != i && i_j_k_to_ijk_.count(ljk_dense) && std::fabs((*F_lmo_)(l, i)) >= F_CUT) {
-                    int ljk = i_j_k_to_ijk_[ljk_dense];
+                    int ljk = i_j_k_to_ijk_.at(ljk_dense);
                     triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ljk]);
                     
                 }
@@ -1337,7 +1334,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
             for (int l = 0; l < naocc; l++) {
                 const size_t ijl_dense = triplet_key(i, j, l, naocc);
                 if (l != k && i_j_k_to_ijk_.count(ijl_dense) && std::fabs((*F_lmo_)(l, k)) >= F_CUT) {
-                    int ijl = i_j_k_to_ijk_[ijl_dense];
+                    int ijl = i_j_k_to_ijk_.at(ijl_dense);
 
                     // S(a_{ijk}, a_{ijl})
                     std::vector<int> ijl_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ijl]);
@@ -1363,7 +1360,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
                 const size_t ilk_dense = triplet_key(i, l, k, naocc);
                 if (l != j && i_j_k_to_ijk_.count(ilk_dense) && std::fabs((*F_lmo_)(l, j)) >= F_CUT) {
-                    int ilk = i_j_k_to_ijk_[ilk_dense];
+                    int ilk = i_j_k_to_ijk_.at(ilk_dense);
 
                     // S(a_{ijk}, a_{ilk})
                     std::vector<int> ilk_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ilk]);
@@ -1389,7 +1386,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
                 const size_t ljk_dense = triplet_key(l, j, k, naocc);
                 if (l != i && i_j_k_to_ijk_.count(ljk_dense) && std::fabs((*F_lmo_)(l, i)) >= F_CUT) {
-                    int ljk = i_j_k_to_ijk_[ljk_dense];
+                    int ljk = i_j_k_to_ijk_.at(ljk_dense);
 
                     // S(a_{ijk}, a_{ljk})
                     std::vector<int> ljk_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ljk]);
@@ -1457,7 +1454,9 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
         ++iteration;
 
         if (!(e_converged && r_converged) && iteration > max_iteration) {
-            throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
+            throw ConvergenceError<int>("DLPNO-(T)", max_iteration,
+                                        options_.get_double(r_converged ? "E_CONVERGENCE" : "R_CONVERGENCE"),
+                                        r_converged ? std::abs(e_curr - e_prev) : r_curr, __FILE__, __LINE__);
         }
     }
 
@@ -1466,13 +1465,13 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
     return e_curr;
 }
 
-double DLPNOCCSD_T::compute_energy() {
+double DLPNOCCSD_T::compute_energy_impl() {
     timer_on("DLPNO-CCSD(T)");
 
     // Run DLPNO-CCSD
-    double e_dlpno_ccsd = DLPNOCCSD::compute_energy();
+    double e_dlpno_ccsd = DLPNOCCSD::compute_energy_impl();
 
-    psio_->open(PSIF_DLPNO_TRIPLES, PSIO_OPEN_NEW);
+    open_scratch(PSIF_DLPNO_TRIPLES, PSIO_OPEN_NEW);
 
     // Clear CCSD integrals if CCSD(T) is last step
     if (algorithm_ == DLPNOMethod::CCSD_T) {
@@ -1578,15 +1577,18 @@ double DLPNOCCSD_T::compute_energy() {
     double e_ccsd_t_total = e_scf + e_ccsd_t_corr;
 
     // Use complete string literals: document_psivariables.pl collects the variable names from the source.
-    // With T0_APPROXIMATION, the generic (T) labels are long-standing aliases used by CBS assembly, scripts, and
-    // external harvesters. The T0-specific labels are for callers that need to distinguish the approximation.
-    set_scalar_variable("CCSD(T) CORRELATION ENERGY", e_ccsd_t_corr);
-    set_scalar_variable("CCSD(T) TOTAL ENERGY", e_ccsd_t_total);
-    set_scalar_variable("(T) CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
-    if (t0_only) {
+    if (is_post_ccsd_t()) {
+        set_scalar_variable("DLPNO CCSD(T) STAGE CORRELATION ENERGY", e_ccsd_t_corr);
+        set_scalar_variable("DLPNO CCSD(T) STAGE TOTAL ENERGY", e_ccsd_t_total);
+        set_scalar_variable("DLPNO (T) STAGE CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
+    } else if (t0_only) {
         set_scalar_variable("CCSD(T0) CORRELATION ENERGY", e_ccsd_t_corr);
         set_scalar_variable("CCSD(T0) TOTAL ENERGY", e_ccsd_t_total);
         set_scalar_variable("(T0) CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
+    } else {
+        set_scalar_variable("CCSD(T) CORRELATION ENERGY", e_ccsd_t_corr);
+        set_scalar_variable("CCSD(T) TOTAL ENERGY", e_ccsd_t_total);
+        set_scalar_variable("(T) CORRECTION ENERGY", e_lccsd_t_ - e_lccsd_);
     }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_ccsd_t_corr);
     set_scalar_variable("CURRENT ENERGY", e_ccsd_t_total);
@@ -1613,7 +1615,7 @@ void DLPNOCCSD_T::print_results() {
     outfile->Printf("    DLPNO-(T) Contribution:               %16.12f \n", e_lccsd_t_ - e_lccsd_ - de_lccsd_t_screened_);
     outfile->Printf("    Screened Triplets Contribution:       %16.12f \n", de_lccsd_t_screened_);
     outfile->Printf("\n\n  @Total DLPNO-CCSD(T) Energy: %16.12f \n",
-                    variables_["SCF TOTAL ENERGY"] + de_weak_ + de_lmp2_eliminated_ + e_lccsd_t_ + de_pno_total_ + de_dipole_);
+                    variables_.at("SCF TOTAL ENERGY") + de_weak_ + de_lmp2_eliminated_ + e_lccsd_t_ + de_pno_total_ + de_dipole_);
     outfile->Printf("    *** Andy Jiang... FOR THREEEEEEEEEEE!!!\n\n");
 }
 
@@ -1882,7 +1884,7 @@ void DLPNOCCSDT::preflight_ccsdt() {
     // one additional solution/error pair for the flattened vectors used during extrapolation.
     const size_t iteration_vector_words = singles_words + doubles_words + triples_amplitude_memory;
     checked_diis_length(iteration_vector_words);
-    const size_t diis_memory =
+    size_t diis_memory =
         2 * (static_cast<size_t>(options_.get_int("DIIS_MAX_VECS")) + 1) * iteration_vector_words;
 
     // rho_dbck_contribution() returns one diagonal-PNO cube per occupied orbital,
@@ -1938,7 +1940,7 @@ void DLPNOCCSDT::preflight_ccsdt() {
         print_memory_line("In-core disk-eligible CCSDT integrals", in_core_disk_eligible_df_memory);
         print_memory_line("CCSDT amplitudes/intermediates", triples_iteration_memory);
         print_memory_line("Lower-rank amplitudes/residual buffers", lower_rank_iteration_memory);
-        print_memory_line("In-core DIIS upper bound", diis_memory);
+        print_memory_line(disk_diis_ ? "Disk DIIS working vectors" : "In-core DIIS upper bound", diis_memory);
         print_memory_line("rho_dbck cross-domain intermediates", rho_intermediate_memory);
         print_memory_line("Integral workspace per thread (" + std::to_string(nthreads) + ")",
                           integral_workspace_per_thread);
@@ -1963,9 +1965,21 @@ void DLPNOCCSDT::preflight_ccsdt() {
         print_estimate("Updated DLPNO-CCSDT Memory Requirements");
     }
 
+    // As for CCSDTQ, two flattened vectors and two disk-loaded error
+    // vectors may be live during a DIIS dot product.
+    if (toggle_memory_ && required_memory > 0.9 * memory_ / sizeof(double) &&
+        diis_memory > 4 * iteration_vector_words) {
+        outfile->Printf("    Switching CCSDT DIIS history to disk.\n");
+        disk_diis_ = true;
+        diis_memory = 4 * iteration_vector_words;
+        std::tie(integral_peak, iteration_peak) = memory_peaks();
+        required_memory = std::max(integral_peak, iteration_peak);
+        print_estimate("Updated DLPNO-CCSDT Memory Requirements");
+    }
+
     if (required_memory > 0.9 * memory_ / sizeof(double)) {
         outfile->Printf("  Total required memory remains more than 90%% of available memory after all safe toggles.\n");
-        throw PSIEXCEPTION("Too little memory given for the DLPNO-CCSDT algorithm.");
+        throw PSIEXCEPTION("Too little memory given for the DLPNO-CCSDT algorithm." + memory_hint());
     }
 
     ccsdt_resident_memory_doubles_ =
@@ -2141,10 +2155,10 @@ void DLPNOCCSDT::compute_integrals() {
                Indices{index::Q, index::b}, q_kv_[ijk]);
 
         if (disk_ints_) {
-#pragma omp critical
+#pragma omp critical(dlpno_df_psio)
             q_ov->save(psio_.get(), PSIF_DLPNO_QIA_TNO, Matrix::SubBlocks);
 
-#pragma omp critical
+#pragma omp critical(dlpno_df_psio)
             q_vv->save(psio_.get(), PSIF_DLPNO_QAB_TNO, Matrix::ThreeIndexLowerTriangle);
         } else {
             q_ov_[ijk] = Tensor<double, 3>(q_ov->name(), naux_ijk, nlmo_ijk, ntno_ijk);
@@ -2167,7 +2181,7 @@ void DLPNOCCSDT::load_qia_tno(int ijk) {
         q_ov_name << "(Q_ijk | m a) " << (ijk);
 
         auto q_ov = std::make_shared<Matrix>(q_ov_name.str(), naux_ijk, nlmo_ijk * ntno_ijk);
-#pragma omp critical
+#pragma omp critical(dlpno_df_psio)
         q_ov->load(psio_.get(), PSIF_DLPNO_QIA_TNO, Matrix::SubBlocks);
 
         q_ov_[ijk] = Tensor<double, 3>(q_ov->name(), naux_ijk, nlmo_ijk, ntno_ijk);
@@ -2184,7 +2198,7 @@ void DLPNOCCSDT::load_qab_tno(int ijk) {
         q_vv_name << "(Q_ijk | a b) " << (ijk);
 
         auto q_vv = std::make_shared<Matrix>(q_vv_name.str(), naux_ijk, ntno_ijk * ntno_ijk);
-#pragma omp critical
+#pragma omp critical(dlpno_df_psio)
         q_vv->load(psio_.get(), PSIF_DLPNO_QAB_TNO, Matrix::ThreeIndexLowerTriangle);
 
         q_vv_[ijk] = Tensor<double, 3>(q_vv->name(), naux_ijk, ntno_ijk, ntno_ijk);
@@ -2657,7 +2671,7 @@ std::vector<Tensor<double, 3>> DLPNOCCSDT::rho_dbck_contribution() {
 
                 const size_t mlk_dense = triplet_key(m, l, k, naocc);
                 if (!i_j_k_to_ijk_.count(mlk_dense)) continue;
-                int mlk = i_j_k_to_ijk_[mlk_dense];
+                int mlk = i_j_k_to_ijk_.at(mlk_dense);
 
                 // (2 t_{mlk}^{ebc} - t_{mlk}^{cbe} - t_{mlk}^{bec})
                 auto S_mlk_k = submatrix_rows_and_cols(*S_pao_, lmotriplet_to_paos_[mlk], lmopair_to_paos_[kk]);
@@ -2728,19 +2742,19 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
 
             const size_t mjk_dense = triplet_key(m, j, k, naocc);
             if (i_j_k_to_ijk_.count(mjk_dense)) {
-                int mjk = i_j_k_to_ijk_[mjk_dense];
+                int mjk = i_j_k_to_ijk_.at(mjk_dense);
                 triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[mjk]);
             } // end if
 
             const size_t imk_dense = triplet_key(i, m, k, naocc);
             if (i_j_k_to_ijk_.count(imk_dense)) {
-                int imk = i_j_k_to_ijk_[imk_dense];
+                int imk = i_j_k_to_ijk_.at(imk_dense);
                 triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[imk]);
             } // end if
 
             const size_t ijm_dense = triplet_key(i, j, m, naocc);
             if (i_j_k_to_ijk_.count(ijm_dense)) {
-                int ijm = i_j_k_to_ijk_[ijm_dense];
+                int ijm = i_j_k_to_ijk_.at(ijm_dense);
                 triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ijm]);
             } // end if
 
@@ -2756,19 +2770,19 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
 
                 const size_t mli_dense = triplet_key(m, l, i, naocc);
                 if (i_j_k_to_ijk_.count(mli_dense)) {
-                    int mli = i_j_k_to_ijk_[mli_dense];
+                    int mli = i_j_k_to_ijk_.at(mli_dense);
                     triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[mli]);
                 } // end if
 
                 const size_t mlj_dense = triplet_key(m, l, j, naocc);
                 if (i_j_k_to_ijk_.count(mlj_dense)) {
-                    int mlj = i_j_k_to_ijk_[mlj_dense];
+                    int mlj = i_j_k_to_ijk_.at(mlj_dense);
                     triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[mlj]);
                 } // end if
 
                 const size_t mlk_dense = triplet_key(m, l, k, naocc);
                 if (i_j_k_to_ijk_.count(mlk_dense)) {
-                    int mlk = i_j_k_to_ijk_[mlk_dense];
+                    int mlk = i_j_k_to_ijk_.at(mlk_dense);
                     triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[mlk]);
                 }
             } // end l_ijk
@@ -3073,7 +3087,7 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
                 const size_t mjk_dense = triplet_key(m, j, k, naocc);
                 if (!i_j_k_to_ijk_.count(mjk_dense)) continue;
 
-                int mjk = i_j_k_to_ijk_[mjk_dense];
+                int mjk = i_j_k_to_ijk_.at(mjk_dense);
                 auto S_ijk_mjk = submatrix_cols(*S_ijk, index_list(triplet_ext_domain, lmotriplet_to_paos_[mjk]));
                 S_ijk_mjk = linalg::doublet(S_ijk_mjk, X_tno_[mjk], false, false);
 
@@ -3208,24 +3222,20 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
         }
 
         // chi(d,e,b,c): manuscript Eq. (105), canonical Eq. (48), SI Eq. (S11) and Algorithm S6.
-        // The in-memory index order follows the T1-dressing convention used above.
-        Tensor<double, 4> chi_dbec("chi_dbec", ntno_ijk, ntno_ijk, ntno_ijk, ntno_ijk); {
-            einsum(0.0, Indices{index::d, index::b, index::e, index::c}, &chi_dbec, 1.0, Indices{index::Q, index::d, index::b}, q_vv_t1, Indices{index::Q, index::e, index::c}, q_vv_t1);
-
-            Tensor<double, 4> chi_dbec_temp("chi_dbec_temp", ntno_ijk, ntno_ijk, ntno_ijk, ntno_ijk);
-            einsum(0.0, Indices{index::d, index::e, index::b, index::c},
-                   &chi_dbec_temp, 1.0,
-                   Indices{index::l, index::m, index::d, index::e}, K_lmde,
-                   Indices{index::l, index::m, index::b, index::c}, T_lm);
-
-            Tensor<double, 4> chi_dbec_temp_T("chi_dbec_temp_T", ntno_ijk, ntno_ijk, ntno_ijk, ntno_ijk);
-            permute(Indices{index::d, index::b, index::e, index::c}, &chi_dbec_temp_T, Indices{index::d, index::e, index::b, index::c}, chi_dbec_temp);
-            chi_dbec += chi_dbec_temp_T;
-
-            // Rearrange chi_dbec
-            permute(Indices{index::d, index::e, index::b, index::c}, &chi_dbec_temp, Indices{index::d, index::b, index::e, index::c}, chi_dbec);
-            chi_dbec = chi_dbec_temp;
+        // Permute the DF term once into the (d,e,b,c) order used by V, then
+        // accumulate the doubles contribution directly in that order.
+        Tensor<double, 4> chi_dbec("chi_dbec", ntno_ijk, ntno_ijk, ntno_ijk, ntno_ijk);
+        {
+            Tensor<double, 4> df_dbec("df_dbec", ntno_ijk, ntno_ijk, ntno_ijk, ntno_ijk);
+            einsum(0.0, Indices{index::d, index::b, index::e, index::c}, &df_dbec, 1.0,
+                   Indices{index::Q, index::d, index::b}, q_vv_t1,
+                   Indices{index::Q, index::e, index::c}, q_vv_t1);
+            permute(Indices{index::d, index::e, index::b, index::c}, &chi_dbec,
+                    Indices{index::d, index::b, index::e, index::c}, df_dbec);
         }
+        einsum(1.0, Indices{index::d, index::e, index::b, index::c}, &chi_dbec, 1.0,
+               Indices{index::l, index::m, index::d, index::e}, K_lmde,
+               Indices{index::l, index::m, index::b, index::c}, T_lm);
 
         // The remaining chi contractions need (l,e,m,d). Build that one
         // alternate order only for their shared lexical scope; at most two
@@ -3302,7 +3312,7 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
                 int l = lmotriplet_to_lmos_[ijk][l_ijk];
                 const size_t ljk_dense = triplet_key(l, j, k, naocc);
                 if (!i_j_k_to_ijk_.count(ljk_dense)) continue;
-                int ljk = i_j_k_to_ijk_[ljk_dense];
+                int ljk = i_j_k_to_ijk_.at(ljk_dense);
 
                 auto S_ijk_ljk = submatrix_cols(*S_ijk, index_list(triplet_ext_domain, lmotriplet_to_paos_[ljk]));
                 S_ijk_ljk = linalg::doublet(S_ijk_ljk, X_tno_[ljk], false, false);
@@ -3349,7 +3359,7 @@ void DLPNOCCSDT::compute_R_iajbkc(std::vector<SharedMatrix>& R_iajbkc) {
                     int m = lmotriplet_to_lmos_[ijk][m_ijk];
                     const size_t ilm_dense = triplet_key(i, l, m, naocc);
                     if (!i_j_k_to_ijk_.count(ilm_dense)) continue;
-                    int ilm = i_j_k_to_ijk_[ilm_dense];
+                    int ilm = i_j_k_to_ijk_.at(ilm_dense);
 
                     auto S_ijk_ilm = submatrix_cols(*S_ijk, index_list(triplet_ext_domain, lmotriplet_to_paos_[ilm]));
                     S_ijk_ilm = linalg::doublet(S_ijk_ilm, X_tno_[ilm], false, false);
@@ -3451,14 +3461,16 @@ void DLPNOCCSDT::lccsdt_iterations() {
 
     outfile->Printf("    E_CONVERGENCE = %.2e\n", options_.get_double("E_CONVERGENCE"));
     outfile->Printf("    R_CONVERGENCE = %.2e\n\n", options_.get_double("R_CONVERGENCE"));
-    outfile->Printf("                       Corr. Energy    Delta E     RMS R1     RMS R2     RMS R3     Time (s)\n");
+    outfile->Printf("                       Corr. Energy    Delta E     Max R1     Max R2     Max R3     Time (s)\n");
 
     int iteration = 1, max_iteration = options_.get_int("DLPNO_MAXITER");
     double e_curr = 0.0, e_prev = 0.0, e_weak = 0.0, r_curr1 = 1.0, r_curr2 = 1.0, r_curr3 = 1.0;
     bool e_converged = false, r_converged = false;
     const int n_microiterations = options_.get_int("DLPNO_CCSDT_MICROITERATIONS");
 
-    DIISManager diis = DIISManager(options_.get_int("DIIS_MAX_VECS"), "LCCSDT DIIS", DIISManager::RemovalPolicy::LargestError, DIISManager::StoragePolicy::InCore);
+    if (disk_diis_ && !psio_->open_check(PSIF_LIBDIIS)) open_scratch(PSIF_LIBDIIS, PSIO_OPEN_NEW);
+    DIISManager diis(options_.get_int("DIIS_MAX_VECS"), "LCCSDT DIIS", DIISManager::RemovalPolicy::LargestError,
+                     disk_diis_ ? DIISManager::StoragePolicy::OnDisk : DIISManager::StoragePolicy::InCore);
 
     // RMS of the most recent residual per LMO orbital, pair, and triplet. These are used to
     // assess convergence and, when DLPNO_CCSDT_DAMPING is nonzero, to damp an amplitude
@@ -3561,7 +3573,7 @@ void DLPNOCCSDT::lccsdt_iterations() {
 
                 // Update triples amplitude
                 r_curr3 = 0.0;
-        #pragma omp parallel for schedule(dynamic, 1) reduction(+ : r_curr3)
+        #pragma omp parallel for schedule(dynamic, 1) reduction(max : r_curr3)
                 for (int ijk_sorted = 0; ijk_sorted < n_lmo_triplets; ++ijk_sorted) {
                     int ijk = sorted_triplets_[ijk_sorted];
                     auto &[i, j, k] = ijk_to_i_j_k_[ijk];
@@ -3580,9 +3592,8 @@ void DLPNOCCSDT::lccsdt_iterations() {
                     U_iajbkc_[ijk] = triples_spin_summation(T_iajbkc_clone_[ijk]);
 
                     R_iajbkc_rms[ijk] = R_iajbkc[ijk]->rms();
-                    r_curr3 += R_iajbkc_rms[ijk] * R_iajbkc_rms[ijk];
+                    r_curr3 = std::max(r_curr3, R_iajbkc_rms[ijk]);
                 }
-                r_curr3 = (n_lmo_triplets > 0) ? std::sqrt(r_curr3 / n_lmo_triplets) : 0.0;
             } // end if
             timer_off("DLPNO-CCSDT : R_iajbkc");
 
@@ -3592,7 +3603,7 @@ void DLPNOCCSDT::lccsdt_iterations() {
 
             // Update doubles amplitude
             r_curr2 = 0.0;
-    #pragma omp parallel for schedule(dynamic, 1) reduction(+ : r_curr2)
+    #pragma omp parallel for schedule(dynamic, 1) reduction(max : r_curr2)
             for (int ij = 0; ij < n_lmo_pairs; ++ij) {
                 auto &[i, j] = ij_to_i_j_[ij];
                 double alpha = (fabs(R_iajb[ij]->rms()) > fabs(R_iajb_rms[ij])) ? ccsdt_damping_ : 0.0;
@@ -3608,9 +3619,8 @@ void DLPNOCCSDT::lccsdt_iterations() {
                 Tt_iajb_[ij]->subtract(T_iajb_[ij]->transpose());
 
                 R_iajb_rms[ij] = R_iajb[ij]->rms();
-                r_curr2 += R_iajb_rms[ij] * R_iajb_rms[ij];
+                r_curr2 = std::max(r_curr2, R_iajb_rms[ij]);
             }
-            r_curr2 = std::sqrt(r_curr2 / n_lmo_pairs);
             timer_off("DLPNO-CCSDT : R_iajb");
 
             // Singles residual: canonical Eq. (32), DLPNO Eq. (80).
@@ -3619,7 +3629,7 @@ void DLPNOCCSDT::lccsdt_iterations() {
 
             // Update singles amplitude
             r_curr1 = 0.0;
-    #pragma omp parallel for reduction(+ : r_curr1)
+    #pragma omp parallel for reduction(max : r_curr1)
             for (int i = 0; i < naocc; ++i) {
                 int ii = i_j_to_ij_[i][i];
                 double alpha = (fabs(R_ia[i]->rms()) > fabs(R_ia_rms[i])) ? ccsdt_damping_ : 0.0;
@@ -3628,9 +3638,8 @@ void DLPNOCCSDT::lccsdt_iterations() {
                     (*T_ia_[i])(a_ii, 0) -= (1.0 - alpha) * (*R_ia[i])(a_ii, 0) / (e_pno_[ii]->get(a_ii) - F_lmo_->get(i,i));
                 }
                 R_ia_rms[i] = R_ia[i]->rms();
-                r_curr1 += R_ia_rms[i] * R_ia_rms[i];
+                r_curr1 = std::max(r_curr1, R_ia_rms[i]);
             }
-            r_curr1 = std::sqrt(r_curr1 / naocc); 
             timer_off("DLPNO-CCSDT : R_ia");
         } // end miter
 
@@ -3708,15 +3717,61 @@ void DLPNOCCSDT::lccsdt_iterations() {
         ++iteration;
 
         if (!(e_converged && r_converged) && iteration > max_iteration) {
-            throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
+            throw ConvergenceError<int>("DLPNO-CCSDT", max_iteration,
+                                        options_.get_double(r_converged ? "E_CONVERGENCE" : "R_CONVERGENCE"),
+                                        r_converged ? std::abs(e_curr - e_prev) : std::max({r_curr1, r_curr2, r_curr3}), __FILE__, __LINE__);
         }
     }
 }
 
-double DLPNOCCSDT::compute_energy() {
+void DLPNOCCSDT::release_ccsdt_intermediates() {
+    // Clear CCSD integrals
+    K_mibj_.clear();
+    K_iajb_.clear();
+    J_ijmb_.clear();
+    L_mibj_.clear();
+    L_iajb_.clear();
+    J_ikac_non_proj_.clear();
+    K_iakc_non_proj_.clear();
+    K_ivvv_.clear();
+    Qma_ij_.clear();
+    Qab_ij_.clear();
+    i_Qk_ij_.clear();
+    i_Qa_ij_.clear();
+    i_Qk_t1_.clear();
+    i_Qa_t1_.clear();
+    S_pno_ij_kj_.clear();
+    S_pno_ij_nn_.clear();
+    S_pno_ij_mn_.clear();
+    Fkc_.clear();
+    Fai_.clear();
+    Fab_.clear();
+    T_n_ij_.clear();
+
+    // Clear CCSDT integrals
+    q_io_.clear();
+    q_jo_.clear();
+    q_ko_.clear();
+    q_iv_.clear();
+    q_jv_.clear();
+    q_kv_.clear();
+    q_ov_.clear();
+    q_vv_.clear();
+    K_ovov_tno_cache_.clear();
+    R_ia_t3_.clear();
+    R_iajb_t4_.clear();
+    if (algorithm_ != DLPNOMethod::CCSDT_Q) {
+        T_iajbkc_.clear();
+        T_iajbkc_clone_.clear();
+        T_n_ijk_.clear();
+        U_iajbkc_.clear();
+    }
+}
+
+double DLPNOCCSDT::compute_energy_impl() {
 
     // Run DLPNO-CCSD(T) as initial step
-    DLPNOCCSD_T::compute_energy();
+    DLPNOCCSD_T::compute_energy_impl();
 
     // Release perturbative (T) intermediates not needed by full CCSDT.
     W_iajbkc_.clear();
@@ -3724,16 +3779,14 @@ double DLPNOCCSDT::compute_energy() {
 
     timer_on("DLPNO-CCSDT");
 
-    einsums::profile::initialize();
-
     print_header();
 
     if (write_qia_pno_) {
-        psio_->open(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_OLD);
+        open_scratch(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_OLD);
     }
 
     if (write_qab_pno_) {
-        psio_->open(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_OLD);
+        open_scratch(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_OLD);
     }
 
     int n_lmo_triplets = ijk_to_i_j_k_.size();
@@ -3758,8 +3811,8 @@ double DLPNOCCSDT::compute_energy() {
 
     // The preflight after the final TNO transform selected the integral storage mode.
     if (disk_ints_) {
-        psio_->open(PSIF_DLPNO_QIA_TNO, PSIO_OPEN_NEW);
-        psio_->open(PSIF_DLPNO_QAB_TNO, PSIO_OPEN_NEW);
+        open_scratch(PSIF_DLPNO_QIA_TNO, PSIO_OPEN_NEW);
+        open_scratch(PSIF_DLPNO_QAB_TNO, PSIO_OPEN_NEW);
     }
 
     timer_on("DLPNO-CCSDT : Compute Integrals");
@@ -3800,26 +3853,31 @@ double DLPNOCCSDT::compute_energy() {
         }
     }
 
-    einsums::profile::finalize();
-
     timer_off("DLPNO-CCSDT");
 
     // de_lccsd_t_screened_ is the screened-triplet component carried forward from the
     // preceding DLPNO-(T) calculation. It is not a separate TNO-rank correction here.
-    double e_scf = variables_["SCF TOTAL ENERGY"];
+    double e_scf = variables_.at("SCF TOTAL ENERGY");
     double e_ccsdt_corr = e_lccsdt_ + de_lccsd_t_screened_ + de_weak_ + de_lmp2_eliminated_ + de_dipole_ +
                           de_pno_total_;
     double e_ccsdt_total = e_scf + e_ccsdt_corr;
 
-    set_scalar_variable("CCSDT CORRELATION ENERGY", e_ccsdt_corr);
+    const double t_correction = e_ccsdt_total - variables_.at("DLPNO CCSD STAGE TOTAL ENERGY");
+    if (algorithm_ == DLPNOMethod::CCSDT) {
+        set_scalar_variable("CCSDT CORRELATION ENERGY", e_ccsdt_corr);
+        set_scalar_variable("CCSDT TOTAL ENERGY", e_ccsdt_total);
+        set_scalar_variable("T CORRECTION ENERGY", t_correction);
+    } else {
+        set_scalar_variable("DLPNO CCSDT STAGE CORRELATION ENERGY", e_ccsdt_corr);
+        set_scalar_variable("DLPNO CCSDT STAGE TOTAL ENERGY", e_ccsdt_total);
+        set_scalar_variable("DLPNO T STAGE CORRECTION ENERGY", t_correction);
+    }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_ccsdt_corr);
-    set_scalar_variable("CCSDT TOTAL ENERGY", e_ccsdt_total);
     set_scalar_variable("CURRENT ENERGY", e_ccsdt_total);
-    set_scalar_variable("T CORRECTION ENERGY",
-                        e_ccsdt_total - variables_["CCSD TOTAL ENERGY"]);
 
     print_results();
 
+    if (algorithm_ != DLPNOMethod::CCSDTQ) release_ccsdt_intermediates();
     return e_ccsdt_total;
 }
 
@@ -3846,14 +3904,18 @@ void DLPNOCCSDT::print_results() {
 
     double e_total = e_lccsdt_ + de_lccsd_t_screened_ + de_weak_ + de_lmp2_eliminated_ + de_dipole_ +
                      de_pno_total_;
-    const double e_ccsdt_total = variables_["SCF TOTAL ENERGY"] + e_total;
-    const double ccsdt_minus_ccsd = e_ccsdt_total - variables_["CCSD TOTAL ENERGY"];
-    const double ccsdt_minus_ccsd_t = e_ccsdt_total - variables_["CCSD(T) TOTAL ENERGY"];
+    const double e_ccsdt_total = variables_.at("SCF TOTAL ENERGY") + e_total;
+    const double ccsdt_minus_ccsd = e_ccsdt_total - variables_.at("DLPNO CCSD STAGE TOTAL ENERGY");
+    const double ccsdt_minus_ccsd_t = e_ccsdt_total - variables_.at("DLPNO CCSD(T) STAGE TOTAL ENERGY");
 
     outfile->Printf("  \n");
     outfile->Printf("  Total DLPNO-CCSDT Correlation Energy: %16.12f \n", e_total);
     outfile->Printf("    LCCSDT Correlation Energy:          %16.12f \n", e_lccsdt_);
     outfile->Printf("    Screened Triplets Contribution:     %16.12f \n", de_lccsd_t_screened_);
+    outfile->Printf("    Weak Pair Contribution:              %16.12f \n", de_weak_);
+    outfile->Printf("    Eliminated Pair MP2 Correction:      %16.12f \n", de_lmp2_eliminated_);
+    outfile->Printf("    Dipole Pair Correction:              %16.12f \n", de_dipole_);
+    outfile->Printf("    PNO Truncation Correction:           %16.12f \n", de_pno_total_);
     outfile->Printf("    CCSDT - CCSD Energy:                %16.12f \n", ccsdt_minus_ccsd);
     outfile->Printf("    CCSDT - CCSD(T) Energy:             %16.12f \n", ccsdt_minus_ccsd_t);
     outfile->Printf("\n\n  @Total DLPNO-CCSDT Energy: %16.12f \n", e_ccsdt_total);

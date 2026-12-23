@@ -4587,7 +4587,6 @@ def run_dlpno(name, **kwargs):
         ["DLPNO", "DLPNO_ALGORITHM"],
         ["DLPNO", "T0_APPROXIMATION"],
         ["DLPNO", "Q0_APPROXIMATION"],
-        ["DLPNO", "T_CUT_XPNO"],
     )
 
     timer_started = False
@@ -4617,7 +4616,7 @@ def run_dlpno(name, **kwargs):
         if ref_wfn is None:
             ref_wfn = scf_helper(name, use_c1=True, **kwargs)  # C1 certified
         if ref_wfn.molecule().schoenflies_symbol() != 'c1':
-            raise ValidationError("""  DLPNO does not make use of molecular symmetry: """
+            raise ValidationError(f"""{method['banner']} does not make use of molecular symmetry: """
                                       """reference wavefunction must be C1.\n""")
 
         # Check the wavefunction itself, since a user-supplied one need not match the options.
@@ -4647,11 +4646,6 @@ def run_dlpno(name, **kwargs):
             core.set_local_option("DLPNO", "T0_APPROXIMATION", method["t0"])
         if "q0" in method:
             core.set_local_option("DLPNO", "Q0_APPROXIMATION", method["q0"])
-
-        if algorithm == "CCSDTQ":
-            t_cut_qno_full = core.get_option("DLPNO", "T_CUT_QNO_FULL")
-            if not core.has_option_changed("DLPNO", "T_CUT_XPNO"):
-                core.set_local_option("DLPNO", "T_CUT_XPNO", 3.0 * t_cut_qno_full)
 
         dlpno_wfn = core.dlpno(ref_wfn)
         dlpno_wfn.compute_energy()

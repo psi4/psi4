@@ -2905,8 +2905,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- Occupation number threshold for removing QNOs with full quadruples !expert -*/
         options.add_double("T_CUT_QNO_FULL", 3.33e-6);
-        /*- Occupation number threshold for extended pair natural orbitals (XPNOs) !expert -*/
-        options.add_double("T_CUT_XPNO", 1.0e-5);
+        /*- Occupation number threshold for extended pair natural orbitals (XPNOs). Defaults to three times T_CUT_QNO_FULL. !expert -*/
+        options.add_double("T_CUT_XPNO", 9.99e-6);
         /*- Occupation number threshold scaling to apply to XPNOs for diagonal pairs ii !expert -*/
         options.add_double("T_CUT_XPNO_DIAG_SCALE", 0.33);
         /*- Occupation trace sum threshold for removing XPNOs !expert -*/
@@ -2937,10 +2937,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             always keeps T4 amplitudes in memory. !expert -*/
         options.add_bool("WRITE_QUADRUPLES_INTERMEDIATES", false);
         /*- Write expensive DLPNO-CCSDT TNO integrals to disk? !expert -*/
-        options.add_bool("DLPNO_CCSDT_DISK_INTS", true);
+        options.add_bool("DLPNO_CCSDT_DISK_INTS", false);
         /*- Write expensive DLPNO-CCSDTQ QNO integrals to disk? May be enabled automatically
             by ``DLPNO_TOGGLE_MEMORY`` when the estimated peak is too large. !expert -*/
-        options.add_bool("DLPNO_CCSDTQ_DISK_INTS", true);
+        options.add_bool("DLPNO_CCSDTQ_DISK_INTS", false);
         /*- Include T4 amplitudes in DIIS extrapolation for DLPNO-CCSDTQ? May be disabled
             automatically by ``DLPNO_TOGGLE_MEMORY`` after disk-backed integrals are selected. !expert -*/
         options.add_bool("EXTRAPOLATE_T4", true);

@@ -204,8 +204,10 @@ void DLPNOMP2::lmp2_iterations() {
 
         iteration++;
 
-        if(iteration > max_iteration) {
-            throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
+        if (!(e_converged && r_converged) && iteration >= max_iteration) {
+            throw ConvergenceError<int>("DLPNO-MP2", max_iteration,
+                                        options_.get_double(r_converged ? "E_CONVERGENCE" : "R_CONVERGENCE"),
+                                        r_converged ? std::abs(e_curr - e_prev) : r_curr, __FILE__, __LINE__);
         }
     }
 
@@ -228,7 +230,7 @@ double DLPNOMP2::compute_iteration_energy(const std::vector<SharedMatrix> &R_iaj
     return e_mp2;
 }
 
-double DLPNOMP2::compute_energy() {
+double DLPNOMP2::compute_energy_impl() {
     timer_on("DLPNO-MP2");
 
     print_header();

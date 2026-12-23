@@ -45,9 +45,11 @@
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libpsi4util/process.h"
 #include "psi4/libqt/qt.h"
+#include "psi4/libpsio/psio.hpp"
 
 #include <algorithm>
 #include <limits>
+#include <exception>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -86,6 +88,9 @@ void DLPNO::common_init() {
 
     // TNO Truncation cutoff for (T)
     T_CUT_TNO_ = options_.get_double("T_CUT_TNO");
+
+    T_CUT_XPNO_ = options_["T_CUT_XPNO"].has_changed() ? options_.get_double("T_CUT_XPNO")
+                                                       : 3.0 * options_.get_double("T_CUT_QNO_FULL");
 
     if (options_.get_str("DLPNO_ALGORITHM") == "MP2") {
         algorithm_ = DLPNOMethod::MP2;
@@ -207,8 +212,8 @@ void DLPNO::common_init() {
         if (!T_CUT_DO_changed) T_CUT_DO_ = 5e-3;
         if (!T_CUT_MKN_changed) T_CUT_MKN_ = 1e-4;
 
-        // Post-CCSD(T) methods do not retain a separate weak-pair category. Collapsing the
-        // strong/weak and weak/semicanonical boundaries onto the same value removes it.
+        // Use the requested threshold for the crude screen. filter_pairs<false>
+        // promotes all survivors, since iterated LMP2 can change their energies.
         T_CUT_PAIRS_MP2_ = T_CUT_PAIRS_;
     }
 
@@ -418,10 +423,10 @@ void DLPNO::setup_orbitals() {
 
     // map from atomic center to orbital/aux basis function/shell index
 
-    atom_to_bf_.resize(natom);
-    atom_to_ribf_.resize(natom);
-    atom_to_shell_.resize(natom);
-    atom_to_rishell_.resize(natom);
+    atom_to_bf_.assign(natom, {});
+    atom_to_ribf_.assign(natom, {});
+    atom_to_shell_.assign(natom, {});
+    atom_to_rishell_.assign(natom, {});
 
     for (size_t i = 0; i < nbf; ++i) {
         atom_to_bf_[basisset_->function_to_center(i)].push_back(i);
@@ -769,7 +774,9 @@ void DLPNO::prep_sparsity(bool initial, bool final) {
     //   and also approximated pair energies from dipole integrals
     // This is only performed in the initial step to eliminate dipole pairs
     if (initial) {
-        i_j_to_ij_.resize(naocc);
+        ij_to_i_j_.clear();
+        ij_to_ji_.clear();
+        i_j_to_ij_.assign(naocc, {});
         de_dipole_ = 0.0;
 
         for (size_t i = 0, ij = 0; i < naocc; i++) {
@@ -858,7 +865,7 @@ void DLPNO::prep_sparsity(bool initial, bool final) {
         // => Coefficient Sparsity <= //
 
         // which basis functions (on which atoms) contribute to each local MO?
-        lmo_to_bfs_.resize(naocc);
+        lmo_to_bfs_.assign(naocc, {});
         lmo_to_atoms_.resize(naocc);
 
         for (int i = 0; i < naocc; ++i) {
@@ -871,7 +878,7 @@ void DLPNO::prep_sparsity(bool initial, bool final) {
         }
 
         // which basis functions (on which atoms) contribute to each projected AO?
-        pao_to_bfs_.resize(nbf);
+        pao_to_bfs_.assign(nbf, {});
         pao_to_atoms_.resize(nbf);
 
         for (int u = 0; u < nbf; ++u) {
@@ -1201,8 +1208,8 @@ void DLPNO::compute_qab() {
     double T_CUT_DO_UV = options_.get_double("T_CUT_DO_UV");
 
     // Prepare Sparsity info for QAB intergrals
-    riatom_to_pao_pairs_.resize(natom);
-    riatom_to_pao_pairs_dense_.resize(natom);
+    riatom_to_pao_pairs_.assign(natom, {});
+    riatom_to_pao_pairs_dense_.assign(natom, {});
 
     for (int Qatom = 0; Qatom < natom; ++Qatom) {
         int npao_Q = riatom_to_paos_ext_[Qatom].size();
@@ -1732,7 +1739,65 @@ void DLPNO::print_pao_pair_domains() {
     outfile->Printf("      Max     = %4d PAOs (%d atoms)\n", max_domain_pao, max_domain_atom);
 }
 
-double DLPNO::compute_energy() { return 0.0; }
+// Record only units opened by this calculation. Some are closed and reopened
+// between stages to retain the same disk-backed integrals.
+void DLPNO::open_scratch(size_t unit, int mode) {
+    psio_->open(unit, mode);
+    scratch_units_.push_back(unit);
+}
+
+void DLPNO::timer_on(const std::string& label) {
+    psi::timer_on(label);
+    active_timers_.push_back(label);
+}
+
+void DLPNO::timer_off(const std::string& label) {
+    psi::timer_off(label);
+    active_timers_.pop_back();
+}
+
+double DLPNO::compute_energy() {
+    memory_ = Process::environment.get_memory();
+#ifdef USING_Einsums
+    if (is_post_ccsd_t()) einsums::profile::initialize();
+#endif
+    double energy = 0.0;
+    std::exception_ptr failure;
+    try {
+        energy = compute_energy_impl();
+    } catch (...) {
+        failure = std::current_exception();
+    }
+
+    // Unwind nested stages before propagating a convergence or memory error.
+    // A cleanup error must not mask the original exception or skip other units.
+    for (auto unit : scratch_units_) {
+        try {
+            if (psio_->open_check(unit)) psio_->close(unit, 0);
+        } catch (...) {
+            if (!failure) failure = std::current_exception();
+        }
+    }
+    scratch_units_.clear();
+    while (!active_timers_.empty()) {
+        try {
+            psi::timer_off(active_timers_.back());
+        } catch (...) {
+            if (!failure) failure = std::current_exception();
+        }
+        active_timers_.pop_back();
+    }
+#ifdef USING_Einsums
+    if (is_post_ccsd_t()) einsums::profile::finalize();
+#endif
+    if (is_post_ccsd_t()) {
+        qij_.clear();
+        qia_.clear();
+        qab_.clear();
+    }
+    if (failure) std::rethrow_exception(failure);
+    return energy;
+}
 
 }
 }

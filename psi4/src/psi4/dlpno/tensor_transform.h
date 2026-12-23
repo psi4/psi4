@@ -33,7 +33,6 @@
 #include <Einsums/Tensor.hpp>
 
 #include <cstddef>
-#include <memory>
 #include <string>
 #include <utility>
 
@@ -50,34 +49,31 @@ einsums::Tensor<double, Rank> transform_all_indices(const std::string& name, con
                                                     double* X, int dim_old, int dim_new) {
     static_assert(Rank == 3 || Rank == 4, "transform_all_indices: only ranks 3 and 4 are supported");
 
-    auto contract_leading_index = [&](const double* source, size_t rest, double* target) {
-        if (rest == 0 || dim_old == 0 || dim_new == 0) return;
-        C_DGEMM('T', 'T', rest, dim_new, dim_old, 1.0, const_cast<double*>(source), rest, X, dim_old, 0.0, target,
-                dim_new);
-    };
-
     // Product of all dimensions except the leading, not yet transformed one
     size_t rest = 1;
     for (size_t dim = 1; dim < Rank; ++dim) rest *= dim_old;
 
-    std::unique_ptr<double[]> work;
+    einsums::Tensor<double, 2> work;
     const double* source = A.data();
     for (size_t step = 0; step + 1 < Rank; ++step) {
-        std::unique_ptr<double[]> next(new double[rest * dim_new]);
-        contract_leading_index(source, rest, next.get());
+        einsums::Tensor<double, 2> next("partially transformed tensor", rest, dim_new);
+        if (rest && dim_new) {
+            // Psi4's BLAS wrapper takes non-const input pointers. GEMM only writes to next.
+            C_DGEMM('T', 'T', rest, dim_new, dim_old, 1.0, const_cast<double*>(source), rest,
+                    X, dim_old, 0.0, next.data(), dim_new);
+        }
         work = std::move(next);
-        source = work.get();
+        source = work.data();
         if (dim_old > 0) rest = rest / dim_old * dim_new;
     }
 
-    auto result = [&] {
-        if constexpr (Rank == 3) {
-            return einsums::Tensor<double, 3>(name, dim_new, dim_new, dim_new);
-        } else {
-            return einsums::Tensor<double, 4>(name, dim_new, dim_new, dim_new, dim_new);
-        }
-    }();
-    contract_leading_index(source, rest, result.data());
+    einsums::Dim<Rank> dims;
+    dims.fill(dim_new);
+    einsums::Tensor<double, Rank> result(dims);
+    result.set_name(name);
+    if (rest && dim_new) {
+        C_DGEMM('T', 'T', rest, dim_new, dim_old, 1.0, work.data(), rest, X, dim_old, 0.0, result.data(), dim_new);
+    }
     return result;
 }
 

@@ -440,7 +440,7 @@ void DLPNOCCSD::estimate_memory() {
         outfile->Printf("  Total Required Memory is (still) more than 90%% of Available Memory!\n");
         outfile->Printf("    We exhausted all of our options!!! This computation cannot continue...\n");
 
-        throw PSIEXCEPTION("   Too little memory given for DLPNO-CCSD Algorithm!");
+        throw PSIEXCEPTION("   Too little memory given for DLPNO-CCSD Algorithm!" + memory_hint());
     }
 
     if (memory_changed) {
@@ -822,7 +822,7 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
         outfile->Printf("    We exhausted all of our options!!! This computation cannot continue...\n");
         outfile->Printf("    Pro Tip: Try adjusting the T_CUT_PNO_MP2, T_CUT_TRACE_MP2, and/or T_CUT_ENERGY_MP2 parameters\n");
 
-        throw PSIEXCEPTION("  Too little memory given for PNO-LMP2 Algorithm!");
+        throw PSIEXCEPTION("  Too little memory given for PNO-LMP2 Algorithm!" + memory_hint());
     }
 
     // => Form PNO overlap integrals for preceeding DLPNO-MP2 iterations
@@ -982,8 +982,10 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
 
         iteration++;
 
-        if (iteration > max_iteration + 1) {
-            throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
+        if (!(e_converged && r_converged) && iteration > max_iteration) {
+            throw ConvergenceError<int>("PNO-LMP2", max_iteration,
+                                        0.01 * options_.get_double(r_converged ? "E_CONVERGENCE" : "R_CONVERGENCE"),
+                                        r_converged ? std::abs(e_curr - e_prev) : r_curr, __FILE__, __LINE__);
         }
     }
 
@@ -1225,13 +1227,10 @@ template<bool crude> double DLPNOCCSD::filter_pairs(const std::vector<double>& e
         return delta_e_crude;
 
     } else {
-        i_j_to_ij_strong_.resize(naocc);
-        i_j_to_ij_weak_.resize(naocc);
-
-        for (size_t i = 0; i < naocc; i++) {
-            i_j_to_ij_strong_[i].resize(naocc, -1);
-            i_j_to_ij_weak_[i].resize(naocc, -1);
-        }
+        ij_to_i_j_strong_.clear();
+        ij_to_i_j_weak_.clear();
+        i_j_to_ij_strong_.assign(naocc, std::vector<int>(naocc, -1));
+        i_j_to_ij_weak_.assign(naocc, std::vector<int>(naocc, -1));
 
         double delta_e_weak = 0.0;
 
@@ -1343,8 +1342,8 @@ void DLPNOCCSD::compute_pno_integrals() {
     i_Qa_ij_.resize(n_lmo_pairs);
     i_Qk_ij_.resize(n_lmo_pairs);
 
-    psio_->open(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_NEW);
-    psio_->open(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_NEW);
+    open_scratch(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_NEW);
+    open_scratch(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_NEW);
 
     std::time_t time_start = std::time(nullptr);
     std::time_t time_lap = std::time(nullptr);
@@ -2789,8 +2788,10 @@ void DLPNOCCSD::lccsd_iterations() {
 
         iteration++;
 
-        if (iteration > max_iteration + 1) {
-            throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
+        if (!(e_converged && r_converged) && iteration > max_iteration) {
+            throw ConvergenceError<int>("DLPNO-CCSD", max_iteration,
+                                        options_.get_double(r_converged ? "E_CONVERGENCE" : "R_CONVERGENCE"),
+                                        r_converged ? std::abs(e_curr - e_prev) : std::max(r_curr1, r_curr2), __FILE__, __LINE__);
         }
     }
 
@@ -2798,7 +2799,7 @@ void DLPNOCCSD::lccsd_iterations() {
     de_weak_ = e_weak;
 }
 
-double DLPNOCCSD::compute_energy() {
+double DLPNOCCSD::compute_energy_impl() {
 
     timer_on("DLPNO-CCSD");
 
@@ -2866,9 +2867,14 @@ double DLPNOCCSD::compute_energy() {
     double e_lmp2_corr = e_lmp2_ + de_lmp2_eliminated_ + de_dipole_ + de_pno_total_;
     double e_lmp2_total = e_scf + e_lmp2_corr;
 
-    set_scalar_variable("MP2 CORRELATION ENERGY", e_lmp2_corr);
+    if (is_post_ccsd_t()) {
+        set_scalar_variable("DLPNO MP2 STAGE CORRELATION ENERGY", e_lmp2_corr);
+        set_scalar_variable("DLPNO MP2 STAGE TOTAL ENERGY", e_lmp2_total);
+    } else {
+        set_scalar_variable("MP2 CORRELATION ENERGY", e_lmp2_corr);
+        set_scalar_variable("MP2 TOTAL ENERGY", e_lmp2_total);
+    }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_lmp2_corr);
-    set_scalar_variable("MP2 TOTAL ENERGY", e_lmp2_total);
     set_scalar_variable("CURRENT ENERGY", e_lmp2_total);
 
     outfile->Printf("  \n");
@@ -2877,7 +2883,7 @@ double DLPNOCCSD::compute_energy() {
     outfile->Printf("    Semicanonical MP2 Correction:     %16.12f \n", de_lmp2_eliminated_);
     outfile->Printf("    Dipole Correction:                %16.12f \n", de_dipole_);
     outfile->Printf("    PNO Truncation Correction:        %16.12f \n", de_pno_total_);
-    outfile->Printf("\n\n  @Total DLPNO-MP2 Energy: %16.12f \n", variables_["SCF TOTAL ENERGY"] + e_lmp2_ + de_lmp2_eliminated_ + de_pno_total_ + de_dipole_);
+    outfile->Printf("\n\n  @Total DLPNO-MP2 Energy: %16.12f \n", variables_.at("SCF TOTAL ENERGY") + e_lmp2_ + de_lmp2_eliminated_ + de_pno_total_ + de_dipole_);
     outfile->Printf("\n   * WARNING: This answer will likely vary from one obtained by a energy('dlpno-mp2') call");
     outfile->Printf("\n                due to lack of a semi-canonical MP2 prescreening step in DLPNO-MP2, as well");
     outfile->Printf("\n                as slightly tighter cutoffs utilized to increase accuracy in the context of CC!!!\n\n");
@@ -2923,9 +2929,14 @@ double DLPNOCCSD::compute_energy() {
     double e_ccsd_corr = e_lccsd_ + de_weak_ + de_lmp2_eliminated_ + de_dipole_ + de_pno_total_;
     double e_ccsd_total = e_scf + e_ccsd_corr;
 
-    set_scalar_variable("CCSD CORRELATION ENERGY", e_ccsd_corr);
+    if (is_post_ccsd_t()) {
+        set_scalar_variable("DLPNO CCSD STAGE CORRELATION ENERGY", e_ccsd_corr);
+        set_scalar_variable("DLPNO CCSD STAGE TOTAL ENERGY", e_ccsd_total);
+    } else {
+        set_scalar_variable("CCSD CORRELATION ENERGY", e_ccsd_corr);
+        set_scalar_variable("CCSD TOTAL ENERGY", e_ccsd_total);
+    }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_ccsd_corr);
-    set_scalar_variable("CCSD TOTAL ENERGY", e_ccsd_total);
     set_scalar_variable("CURRENT ENERGY", e_ccsd_total);
 
     // psivars for LCCSD energy components
@@ -3060,7 +3071,11 @@ void DLPNOCCSD::print_results() {
     if (t1diag > 0.02) {
         outfile->Printf("    WARNING: T1 Diagnostic is greater than 0.02, CCSD results may be unreliable!\n");
     }
-    set_scalar_variable("CC T1 DIAGNOSTIC", t1diag);
+    if (is_post_ccsd_t()) {
+        set_scalar_variable("DLPNO CCSD STAGE T1 DIAGNOSTIC", t1diag);
+    } else {
+        set_scalar_variable("CC T1 DIAGNOSTIC", t1diag);
+    }
 
     outfile->Printf("  \n");
     outfile->Printf("  Total DLPNO-CCSD Correlation Energy: %16.12f \n", e_lccsd_ + de_weak_ + de_lmp2_eliminated_ + de_pno_total_ + de_dipole_);
@@ -3069,7 +3084,7 @@ void DLPNOCCSD::print_results() {
     outfile->Printf("    Semicanonical MP2 Correction:      %16.12f \n", de_lmp2_eliminated_);
     outfile->Printf("    Dipole Pair Correction:            %16.12f \n", de_dipole_);
     outfile->Printf("    PNO Truncation Correction:         %16.12f \n", de_pno_total_);
-    outfile->Printf("\n\n  @Total DLPNO-CCSD Energy: %16.12f \n", variables_["SCF TOTAL ENERGY"] + e_lccsd_ + de_lmp2_eliminated_ + de_weak_ + de_pno_total_ + de_dipole_);
+    outfile->Printf("\n\n  @Total DLPNO-CCSD Energy: %16.12f \n", variables_.at("SCF TOTAL ENERGY") + e_lccsd_ + de_lmp2_eliminated_ + de_weak_ + de_pno_total_ + de_dipole_);
     outfile->Printf("    *** Wow, that was fast! A thousand hallelujahs!!! \n\n");
 }
 

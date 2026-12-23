@@ -135,10 +135,10 @@ option directly (for example, ``set t_cut_pno 1.0e-9``).
 .. note::
 
    For DLPNO-CCSDT and higher methods, |PSIfour| sets
-   |dlpno__t_cut_pairs_mp2| equal to |dlpno__t_cut_pairs|. This collapses the
-   separate weak-pair interval used by the lower-order DLPNO methods: pairs below
-   the common threshold are eliminated, while every retained pair is treated as
-   strong. Triplets and quadruplets in these post-CCSD(T) methods are therefore
+   |dlpno__t_cut_pairs_mp2| equal to |dlpno__t_cut_pairs|. Every pair surviving
+   the semicanonical MP2 prescreen is treated as strong, even if its iterated
+   PNO-LMP2 energy subsequently falls below that threshold.
+   Triplets and quadruplets in these post-CCSD(T) methods are therefore
    constructed only from retained strong pairs, and quadruplet construction has no
    separate maximum-weak-pairs option.
 
@@ -193,11 +193,41 @@ method is the final requested method: DLPNO-CCSDT and higher always form the
 iterative :math:`(T)` amplitudes, and DLPNO-CCSDTQ always forms the iterative
 :math:`(Q)` amplitudes, before proceeding to full amplitudes of the next rank.
 
+The local Coulomb metric used in the triples transformation is factored with
+an inverse square root and a relative eigenvalue cutoff of ``1.0e-14``.
+Discarding nearly linearly dependent directions can change existing
+DLPNO-CCSD(T0) and DLPNO-CCSD(T) results compared with a direct solve.
+
+For full triples and quadruples, |dlpno__r_convergence| applies to the largest
+block RMS at each excitation rank. A single unconverged block can therefore
+require additional iterations even when the average residual is small.
+
 During iterative :math:`(T)` and :math:`(Q)`, ``T_CUT_ITER`` and ``T_CUT_ITER_Q``
 allow updates to be skipped when the relative change in a tuple's energy is small.
 If a screened iteration meets both convergence criteria, |PSIfour| resumes updates
 for all surviving tuples until the energy and residual criteria are satisfied.
 Setting the corresponding threshold to zero disables this screening.
+
+Energy variables and intermediate stages
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For DLPNO-CCSDT and higher, the requested method and the reference retain
+their usual energy variables. For example, a DLPNO-CCSDTQ calculation returns
+``CCSDTQ TOTAL ENERGY`` and ``CURRENT ENERGY``. Its intermediate energies
+are available as ``DLPNO CCSDT STAGE TOTAL ENERGY`` and
+``DLPNO CCSDT(Q) STAGE TOTAL ENERGY``. The same naming applies to the MP2,
+CCSD, CCSD(T) and CCSDT(Q0) stages and their correlation energies.
+``CC T1 DIAGNOSTIC`` uses the final singles amplitudes. The earlier CCSD
+value is available as ``DLPNO CCSD STAGE T1 DIAGNOSTIC``.
+
+The stage energies use the thresholds of the parent calculation. For a
+standalone lower-level energy, request that method separately. CBS assembly
+only reuses the HF energy from a post-(T) calculation for other methods.
+Standalone semicanonical calculations use ``CCSD(T0) TOTAL ENERGY`` and
+``(T0) CORRECTION ENERGY`` or their Q0 counterparts. Scripts using the old
+iterative (T) aliases for a T0 calculation should switch to the T0 names.
+``DLPNO SEMICANONICAL (Q0) ENERGY`` includes the contribution reported as
+``DLPNO SCREENED QUADRUPLETS ENERGY``.
 
 .. warning::
 
@@ -654,6 +684,11 @@ Practical Advice
   before iterative (T). Both streamed (Q0) passes check the thread-local workspace
   and retained data before constructing the quadruples source.
 
+* |dlpno__dlpno_ccsdt_disk_ints| and |dlpno__dlpno_ccsdtq_disk_ints| select disk
+  storage for the largest TNO and QNO density-fitting integrals, respectively.
+  Both default to ``false``. Automatic memory management can move these integrals
+  and the CCSDT DIIS history to disk. CCSDTQ stores its DIIS history on disk.
+
 * For iterative :math:`(Q)`, |dlpno__write_quadruples_intermediates| stores the
   :math:`\Gamma_{ijkl}` source and reusable energy intermediates on disk. For
   standalone DLPNO-CCSDT(Q), this also stores both generations of :math:`T_4`
@@ -662,7 +697,9 @@ Practical Advice
 
 * DLPNO-CCSDTQ requires both :math:`T_4` generations in memory during iterative
   :math:`(Q)`. |PSIfour| checks this requirement before allocating the amplitudes.
-  During full quadruples iterations, the memory estimate includes the dense
+  A preliminary check uses the extended PAO domains before iterative
+  :math:`(Q)`. The default |dlpno__t_cut_xpno| is three times
+  |dlpno__t_cut_qno_full|. After XPNO truncation, the estimate includes the dense
   XPNO cache and its tensor data. If necessary, automatic memory management
   recomputes projected blocks on demand and can exclude :math:`T_4` from DIIS.
   The calculation stops if the required in-core data and workspace exceed the budget.
