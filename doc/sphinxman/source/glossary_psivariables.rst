@@ -1463,6 +1463,138 @@ PSI Variables by Alpha
    for the retaining-the-excitation-degree |MollerPlesset| hybrid perturbation
    theory level.
 
+.. psivar:: REKS ACTIVE ELECTRONS
+   REKS ACTIVE ORBITALS
+   REKS INACTIVE ORBITALS
+
+   The numbers of active electrons, active orbitals and doubly occupied core
+   orbitals of the REKS(M,M) active space (:ref:`sec:reks`).
+
+.. psivar:: REKS PAIRING SCHEME
+
+   The pairing scheme of the REKS catalogue in use.
+
+.. psivar:: REKS SPIN SECTORS
+
+   The number of spin sectors of the REKS run.
+
+.. psivar:: REKS ORBITAL GRADIENT NORM
+   REKS ORBITAL GRADIENT RMS
+
+   The Frobenius norm of the REKS orbital gradient at the last SCF iteration,
+   and that norm divided by the number of molecular orbitals.
+
+.. psivar:: SA-REKS TOTAL ENERGY
+
+   The SA-REKS ensemble energy [E_h]; equal to SCF TOTAL ENERGY in a REKS run.
+
+.. psivar:: SA-REKS WEIGHTS
+
+   The weights of the SA-REKS ensemble members (1 x n array).
+
+.. psivar:: SA-REKS FON
+   SA-REKS FON (IN SPIN SECTOR 2S)
+   SA-REKS g FON
+   SA-REKS g FON (IN SPIN SECTOR 2S)
+
+   The FONs of the geminals of the SA-REKS ensemble (1 x n array): the FON of
+   the first orbital of each geminal; the second orbital holds 2 minus it.
+   Generation 0 has no letter; *g* = M, U, V, W, X, Y, Z labels generations 1
+   to 7 (``n-FON``, ``m-FON``, ... in the output). *2S* is the spin of the
+   sector (0 singlet, 1 doublet, 2 triplet, ...); the name without qualifier
+   refers to the lowest spin sector of the run.
+
+.. psivar:: SA-REKS FON GEMINALS
+   SA-REKS FON GEMINALS (IN SPIN SECTOR 2S)
+   SA-REKS g FON GEMINALS
+   SA-REKS g FON GEMINALS (IN SPIN SECTOR 2S)
+
+   The geminals of the matching FON array (3 x n array): rows are the pairing
+   scheme and the two active orbitals of each geminal (0-based).
+
+.. psivar:: SA-REKS ORBITALS
+
+   The SA-REKS orbitals (AO x MO) in which the SSR Hamiltonian is built. Set
+   when SSR runs.
+
+.. psivar:: SSR FON
+   SSR FON (IN SPIN SECTOR 2S)
+   SSR g FON
+   SSR g FON (IN SPIN SECTOR 2S)
+   SSR FON GEMINALS
+   SSR FON GEMINALS (IN SPIN SECTOR 2S)
+   SSR g FON GEMINALS
+   SSR g FON GEMINALS (IN SPIN SECTOR 2S)
+
+   As the SA-REKS FON arrays, for the FONs of the SSR pools.
+
+.. psivar:: SSR CASSETTES
+
+   The number of SSR pools of the run. Pool *k* (``pool k`` in the output),
+   counted from 0 in ascending 2S, is named ``(IN CASSETTE k)`` in the variables
+   below; the name without qualifier refers to pool 0.
+
+.. psivar:: SSR ROOT n TOTAL ENERGY
+   SSR ROOT n (IN CASSETTE k) TOTAL ENERGY
+   SSR TOTAL ENERGIES
+   SSR TOTAL ENERGIES (IN CASSETTE k)
+
+   The total energy [E_h] of SSR state *n* (numbering starts at 0) of pool *k*,
+   and the array (1 x n) of the energies of the reported states.
+
+.. psivar:: SSR ROOT 0 -> ROOT n EXCITATION ENERGY
+   SSR ROOT 0 (IN CASSETTE k) -> ROOT n (IN CASSETTE k) EXCITATION ENERGY
+
+   The excitation energy [E_h] from SSR state 0 to state *n* of pool *k*.
+
+.. psivar:: SSR ROOT n DIPOLE
+   SSR ROOT n (IN CASSETTE k) DIPOLE
+
+   The dipole moment [e a0] of SSR state *n* of pool *k*.
+
+.. psivar:: SSR ROOT 0 -> ROOT n ELECTRIC TRANSITION DIPOLE MOMENT (LEN)
+   SSR ROOT 0 (IN CASSETTE k) -> ROOT n (IN CASSETTE k) ELECTRIC TRANSITION DIPOLE MOMENT (LEN)
+   SSR ELECTRIC TRANSITION DIPOLE MOMENTS (LEN)
+   SSR ELECTRIC TRANSITION DIPOLE MOMENTS (LEN) (IN CASSETTE k)
+
+   The electric transition dipole moment [e a0] in length gauge from SSR state
+   0 to state *n* of pool *k*, and the array of the moments between all pairs
+   of reported states *I* < *J* (pairs x 3).
+
+.. psivar:: SSR ROOT 0 -> ROOT n OSCILLATOR STRENGTH (LEN)
+   SSR ROOT 0 (IN CASSETTE k) -> ROOT n (IN CASSETTE k) OSCILLATOR STRENGTH (LEN)
+   SSR OSCILLATOR STRENGTHS (LEN)
+   SSR OSCILLATOR STRENGTHS (LEN) (IN CASSETTE k)
+
+   The length-gauge oscillator strength from SSR state 0 to state *n* of pool
+   *k*, and the symmetric array of the strengths between all reported states.
+
+.. psivar:: SSR ROOT n NATURAL OCCUPATIONS
+   SSR ROOT n (IN CASSETTE k) NATURAL OCCUPATIONS
+   SSR ROOT n (IN CASSETTE k) ACTIVE NATURAL ORBITALS
+   SSR ROOT n (IN CASSETTE k) NATURAL ORBITALS
+
+   The natural-orbital occupations of the active orbitals of SSR state *n* of
+   pool *k* (1 x M), and its natural orbitals in the basis of the active
+   orbitals (M x M) and in the AO basis (AO x M).
+
+.. psivar:: SSR ACTIVE 1-RDMS (IN CASSETTE k)
+
+   The one-particle reduced density matrices over the active orbitals for every
+   pair of reported SSR states *I*, *J* of pool *k*: row *I* n + *J* holds the
+   M x M matrix of the pair.
+
+.. psivar:: SSR CONFIGURATION COEFFICIENTS (IN CASSETTE k)
+   SSR CONFIGURATION HAMILTONIAN (IN CASSETTE k)
+   SSR CONFIGURATION OVERLAP SPARSE (IN CASSETTE k)
+   SSR CONFIGURATION 1-RDMS SPARSE (IN CASSETTE k)
+
+   The expansion coefficients of the reported SSR states over the
+   configurations of pool *k* (states x configurations), the SSR Hamiltonian,
+   and, as rows of flat index and value, the nonzero elements of the overlap
+   matrix and of the configuration one-particle density matrices. Set from
+   REKS_REPORT_LEVEL 3.
+
 .. psivar:: SAPT DISP ENERGY
    SAPT ELST ENERGY
    SAPT EXCH ENERGY

@@ -147,10 +147,11 @@ def scf_initialize(self):
     vbase = self.V_potential()
     if vbase:
         collocation_size = vbase.grid().collocation_size()
-        if vbase.functional().ansatz() == 1:
-            collocation_size *= 4  # First derivs
-        elif vbase.functional().ansatz() == 2:
-            collocation_size *= 10  # Second derivs
+        deriv = vbase.properties()[0].deriv()
+        if deriv == 1:
+            collocation_size *= 4  # Values and first derivatives
+        elif deriv == 2:
+            collocation_size *= 10  # Values, first and second derivatives
     else:
         collocation_size = 0
 
@@ -337,8 +338,13 @@ def scf_iterate(self, e_conv=None, d_conv=None):
     first_label = _LABELS[first_module]
     second_label = _LABELS[second_module] if soscf_enabled else "off"
     core.print_out(f"  The orbital optimizer module is {first_label}, second-order {second_label}\n\n")
-    core.print_out("%s                        Total Energy        Delta E     %s |[F,P]|\n\n" %
-                   ("   " if is_dfjk else "", "RMS" if diis_rms else "MAX"))
+    if isinstance(self, core.REKS):
+        core.print_out("  |g|_F/nmo = ||g_orb||_F / nmo, SA-REKS orbital gradient.\n\n")
+        core.print_out("%s                        Total Energy        Delta E       |g|_F/nmo\n\n" %
+                       ("   " if is_dfjk else ""))
+    else:
+        core.print_out("%s                        Total Energy        Delta E     %s |[F,P]|\n\n" %
+                       ("   " if is_dfjk else "", "RMS" if diis_rms else "MAX"))
 
     # Whether a first-order package stopped deliberately at the second-order handoff point,
     # as opposed to this being a fresh SCF or a re-entry for some other reason.
@@ -641,6 +647,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
                 # frac, MOM invoked here from Wfn::HF::find_occupation
                 core.timer_on("HF: Form C")
                 level_shift = core.get_option("SCF", "LEVEL_SHIFT")
+                status.extend(self.iteration_labels())
                 if level_shift > 0 and Dnorm > core.get_option('SCF', 'LEVEL_SHIFT_CUTOFF'):
                     status.append("SHIFT")
                     self.form_C(level_shift)
@@ -704,11 +711,13 @@ def scf_iterate(self, e_conv=None, d_conv=None):
         # have we completed our post-early screening SCF iterations?
         if early_screening_disabled:
             scf_iter_post_screening += 1
-            if scf_iter_post_screening >= scf_maxiter_post_screening and scf_maxiter_post_screening > 0:
+            if scf_iter_post_screening >= scf_maxiter_post_screening and scf_maxiter_post_screening > 0 \
+               and not self.convergence_held():
                 break
 
         # Call any postiteration callbacks
-        if not ((self.iteration_ == 0) and self.sad_) and _converged(Ediff, Dnorm, e_conv=e_conv, d_conv=d_conv):
+        if not ((self.iteration_ == 0) and self.sad_) and _converged(Ediff, Dnorm, e_conv=e_conv, d_conv=d_conv) \
+           and not self.convergence_held():
 
             if early_screening:
 

@@ -1,0 +1,1122 @@
+/*
+ * @BEGIN LICENSE
+ *
+ * Psi4: an open-source quantum chemistry software package
+ *
+ * Copyright (c) 2007-2026 The Psi4 Developers.
+ *
+ * The copyrights for code used from other parties are included in
+ * the corresponding files.
+ *
+ * This file is part of Psi4.
+ *
+ * Psi4 is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, version 3.
+ *
+ * Psi4 is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License along
+ * with Psi4; if not, write to the Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * @END LICENSE
+ */
+
+#include "reks_report.h"
+#include "reks_scf.h"
+
+#include "psi4/psi4-dec.h"
+#include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libmints/wavefunction.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <numeric>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace psi {
+namespace reks {
+namespace report {
+
+namespace {
+
+// Report printing is serial; no synchronization needed.
+int g_table_tag = 1;
+
+}  // namespace
+
+std::string next_table_tag() {
+    return "[tag" + std::to_string(g_table_tag++) + "]";
+}
+
+void reset_table_tags() { g_table_tag = 1; }
+
+std::string orbital_label(int p) {
+    if (p < 0) return "?";
+    return std::string(1, static_cast<char>('a' + p));
+}
+
+std::string microstate_label(const studio::Cassette& sa_cassette, int L) {
+    const auto& ms = sa_cassette.microstate(L);
+    const int N = sa_cassette.n_active_orbitals();
+    std::string s = "|";
+    bool first = true;
+    for (int i = 0; i < N; ++i) {
+        if (ms.alpha[i]) {
+            if (!first) s += ",";
+            s += orbital_label(i);
+            first = false;
+        }
+    }
+    for (int i = 0; i < N; ++i) {
+        if (ms.beta[i]) {
+            if (!first) s += ",";
+            s += orbital_label(i);
+            s += "_";
+            first = false;
+        }
+    }
+    s += "|";
+    return s;
+}
+
+std::string si_config_name(const studio::Cassette& cassette, int K) {
+    return cassette.si_config_name(K);
+}
+
+std::string method_label(const studio::Cassette& sa_cassette, int n_si) {
+    const int n_sa = static_cast<int>(sa_cassette.K_indices.size())
+                   + sa_cassette.n_extra_microstates();
+    // N == M assumed (electrons not tracked separately): both REKS(.,.) slots use M.
+    const int M = sa_cassette.n_active_orbitals();
+    std::string s;
+    if (n_si > 0 && n_si != n_sa) s = std::to_string(n_si) + "SI-";
+    s += std::to_string(n_sa) + "SA-REKS(" + std::to_string(M) + "," +
+         std::to_string(M) + ")";
+    return s;
+}
+
+std::string spin_name(int spin2) {
+    static const char* const names[] = {"singlet", "doublet", "triplet",
+                                         "quartet", "quintet", "sextet", "septet"};
+    const int mult = spin2 + 1;
+    if (mult >= 1 && mult <= 7) return names[mult - 1];
+    return "2S+1=" + std::to_string(mult);
+}
+
+std::string spin_tag(int spin2) {
+    std::string name = spin_name(spin2);
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
+        name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    return "2S=" + std::to_string(spin2) + " (" + name + ")";
+}
+
+namespace {
+
+std::string config_def(const studio::Cassette& c, int K) {
+    const char* d = c.si_config_def(K);
+    return (d != nullptr) ? std::string(d) : std::string();
+}
+
+}  // namespace
+
+void print_studio_banner() {
+    if (!reports(2)) return;
+    outfile->Printf(
+        "   =========================================================================\n\n");
+    outfile->Printf("                                REKS Studio\n\n");
+    outfile->Printf("           Spin-Restricted Ensemble-referenced Kohn-Sham DFT\n");
+    outfile->Printf("             State-Averaged (SA) and State-Interaction (SI)\n\n");
+    outfile->Printf("            Konstantin Komarov, Michael Filatov, Seung Kyu Min\n\n");
+    outfile->Printf(
+        "    Ulsan National Institute of Science and Technology (UNIST), South Korea\n\n");
+    outfile->Printf(
+        "   =========================================================================\n\n");
+}
+
+void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
+                        const std::vector<int>& active_mo_indices) {
+    if (!reports(2)) return;
+    const int N = sa.n_electrons();
+    const int M = sa.n_active_orbitals();
+    outfile->Printf("    REKS Studio Setup\n");
+    outfile->Printf("    -----------------\n");
+    outfile->Printf("      Variant            REKS(%d,%d)  scheme %d  spin %d  (%s)\n",
+                    N, M, sa.scheme(), spin, spin_name(spin).c_str());
+    outfile->Printf("      Active space       %d electrons in %d orbitals,  core %d\n",
+                    N, M, n_core);
+    // MO indices print 1-based; irrep is always A (REKS runs in C1).
+    outfile->Printf("      Active MO indices  ");
+    for (int idx : active_mo_indices) outfile->Printf("%dA ", idx + 1);
+    outfile->Printf("\n\n");
+}
+
+void print_sector_map(const std::vector<int>& sector_2S,
+                      const std::vector<int>& sa_counts,
+                      const std::vector<int>& si_counts,
+                      const std::vector<int>& n_generations) {
+    outfile->Printf("    REKS Sector Map\n");
+    outfile->Printf("    ---------------\n");
+    for (size_t s = 0; s < sector_2S.size(); ++s) {
+        const std::string sa = sa_counts[s] > 0
+            ? "SA configs " + std::to_string(sa_counts[s]) : std::string("SA-empty");
+        const std::string si = si_counts[s] > 0 ? std::to_string(si_counts[s])
+                                                : std::string("-");
+        outfile->Printf("      sector %d : 2S=%d  %-13s SSR pools %-3s generations %d\n",
+                        static_cast<int>(s), sector_2S[s], sa.c_str(), si.c_str(),
+                        n_generations[s]);
+    }
+    outfile->Printf("\n");
+}
+
+void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet) {
+    if (!reports(2)) return;
+    outfile->Printf("    Pairing schemes (GVB(2,2) geminal pairs)\n\n");
+
+    const studio::GeminalTemplate* tpl = sa.geminal_templates();
+    const int ng = sa.n_geminals();
+    std::vector<int> scheme_order;
+    for (int g = 0; g < ng; ++g) {
+        const int s = tpl[g].scheme;
+        if (std::find(scheme_order.begin(), scheme_order.end(), s) == scheme_order.end())
+            scheme_order.push_back(s);
+    }
+    for (int s : scheme_order) {
+        std::string pairs;
+        bool first = true;
+        for (int g = 0; g < ng; ++g) {
+            if (tpl[g].scheme != s) continue;
+            if (!first) pairs += " & ";
+            pairs += "(" + orbital_label(tpl[g].orbitals[0]) + "," +
+                     orbital_label(tpl[g].orbitals[1]) + ")";
+            first = false;
+        }
+        outfile->Printf("      scheme %d : %s\n", s, pairs.c_str());
+    }
+    outfile->Printf("\n");
+
+    outfile->Printf("        GVB(2,2) wavefunctions for pair (p,q)\n");
+    outfile->Printf("          Singlet closed-shell\n");
+    outfile->Printf("            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|\n");
+    outfile->Printf("                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|\n");
+    outfile->Printf("            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|\n");
+    outfile->Printf("                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|\n");
+    outfile->Printf("          Singlet open-shell\n");
+    outfile->Printf("            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|\n");
+    outfile->Printf("                         +1/sqrt(2.0) * |q,p_|\n");
+    if (show_triplet) {
+        outfile->Printf("          Triplet open-shell\n");
+        outfile->Printf("            Psi_To(p,q) = +1/sqrt(2.0) * |p,q_|\n");
+        outfile->Printf("                          -1/sqrt(2.0) * |q,p_|  [ms=0]\n");
+    }
+    outfile->Printf("          FON constraint: n_p + n_q = 2.0\n\n");
+}
+
+void print_sa_pool(const studio::Cassette& sa_cassette) {
+    if (!reports(2)) return;
+    outfile->Printf("    SA-REKS ensemble\n");
+    outfile->Printf("    ----------------\n\n");
+
+    const studio::Cassette& sa = sa_cassette;
+
+    struct Row { std::string k, name, def, ename; double w; };
+    std::vector<Row> rows;
+    double wsum = 0.0;
+    for (int K : sa.K_indices) {
+        const double w = sa.w_configs[K];
+        wsum += w;
+        const std::string name = si_config_name(sa, K);
+        rows.push_back({std::to_string(K), name, config_def(sa, K), name, w});
+    }
+    for (int e = 0; e < sa_cassette.n_extra_microstates(); ++e) {
+        const double w = sa_cassette.extra_weights[e];
+        wsum += w;
+        const std::string label = microstate_label(sa_cassette, sa_cassette.n_catalog_microstates() + e);
+        rows.push_back({"", "Extra" + std::to_string(e + 1),
+                        "A[(core) " + label + "]", label, w});
+    }
+
+    int wname = 6;  // at least as wide as the "config" header
+    for (const Row& r : rows) wname = std::max(wname, static_cast<int>(r.name.size()));
+
+    outfile->Printf("      %-4s %-*s %-11s %s\n", "K", wname, "config", "weight", "definition");
+    for (const Row& r : rows)
+        outfile->Printf("      %-4s %-*s %-11.6f %s\n", r.k.c_str(), wname, r.name.c_str(),
+                        r.w, r.def.c_str());
+    outfile->Printf("      %-4s %-*s ------------\n", "", wname, "");
+    outfile->Printf("      %-4s %-*s sum = %.6f\n\n", "", wname, "", wsum);
+
+    for (size_t i = 0; i < rows.size(); ++i)
+        outfile->Printf(i == 0 ? "      E[SA-REKS] = %.6f * E(%s)\n"
+                               : "                 + %.6f * E(%s)\n",
+                        rows[i].w, rows[i].ename.c_str());
+    outfile->Printf("\n");
+}
+
+void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
+                                   const std::vector<double>& e_config,
+                                   const std::vector<double>& e_extra,
+                                   double e_sa) {
+    const studio::Cassette& sa = sa_cassette;
+    struct Row { std::string name; double w, e; };
+    std::vector<Row> rows;
+    for (size_t i = 0; i < sa.K_indices.size(); ++i) {
+        const int K = sa.K_indices[i];
+        rows.push_back({si_config_name(sa, K), sa.w_configs[K],
+                        i < e_config.size() ? e_config[i] : 0.0});
+    }
+    for (int e = 0; e < sa_cassette.n_extra_microstates(); ++e) {
+        const std::string label = microstate_label(sa_cassette, sa_cassette.n_catalog_microstates() + e);
+        rows.push_back({label, sa_cassette.extra_weights[e],
+                        e < static_cast<int>(e_extra.size()) ? e_extra[e] : 0.0});
+    }
+    if (rows.empty()) return;
+
+    int wname = 6;  // at least as wide as the "config" header
+    for (const Row& r : rows) wname = std::max(wname, static_cast<int>(r.name.size()));
+
+    // Field widths: name(wname) sp weight(11) sp E(20) sp w*E(20).
+    const int prefix_w = wname + 1 + 11 + 1 + 20 + 1;
+    const int rule_w   = prefix_w + 20;
+    const std::string rule(rule_w, '-');
+
+    outfile->Printf("\n   => SA-REKS Energy Decomposition <=\n\n");
+    outfile->Printf("    %-*s %11s %20s %20s\n", wname, "config", "weight",
+                    "E(config) [Eh]", "w * E(config)");
+    outfile->Printf("    %s\n", rule.c_str());
+    for (const Row& r : rows)
+        outfile->Printf("    %-*s %11.6f %20.12f %20.12f\n", wname, r.name.c_str(),
+                        r.w, r.e, r.w * r.e);
+    outfile->Printf("    %s\n", rule.c_str());
+    outfile->Printf("    %-*s%20.12f\n", prefix_w, "E[SA-REKS]", e_sa);
+    outfile->Printf("\n");
+}
+
+void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
+                   const studio::Cassette& sa_cassette,
+                   const std::vector<int>& sector_2S) {
+    if (!reports(2)) return;
+    std::vector<int> sa_set(sa_cassette.K_indices);
+    std::sort(sa_set.begin(), sa_set.end());
+    const bool multi_sector = sa_cassette.n_sectors() > 1;
+
+    std::vector<size_t> show;
+    for (size_t e = 0; e < si_cassettes.size(); ++e) {
+        std::vector<int> ks(si_cassettes[e].K_indices);
+        std::sort(ks.begin(), ks.end());
+        if (ks != sa_set) show.push_back(e);
+    }
+    if (show.empty()) return;
+
+    outfile->Printf("    SSR pools\n");
+    outfile->Printf("    ---------\n\n");
+    for (size_t e : show) {
+        const studio::Cassette& c = si_cassettes[e];
+        const int dim = static_cast<int>(c.K_indices.size());
+        std::string label = method_label(sa_cassette, dim);
+        if (multi_sector) {
+            const int s = c.sector();
+            const int spin2 = (s >= 0 && s < static_cast<int>(sector_2S.size()))
+                                  ? sector_2S[s] : 0;
+            label += "  " + spin_tag(spin2);
+        }
+        std::string cap_note;
+        if (c.report_states > 0)
+            cap_note = "  report: first " + std::to_string(c.report_states) + " state(s)";
+        outfile->Printf("      pool  dim  label\n");
+        outfile->Printf("      %-4zu  %-4d %s%s\n", e, dim, label.c_str(), cap_note.c_str());
+
+        int wname = 6;  // at least as wide as the "config" header
+        for (int K : c.K_indices)
+            wname = std::max(wname, static_cast<int>(si_config_name(c, K).size()));
+        outfile->Printf("\n      %-4s %-*s %s\n", "K", wname, "config", "definition");
+        for (int K : c.K_indices)
+            outfile->Printf("      %-4d %-*s %s\n", K, wname, si_config_name(c, K).c_str(),
+                            config_def(c, K).c_str());
+        outfile->Printf("\n");
+    }
+}
+
+void print_adiabatic_energies(const reks::SIResult& sir) {
+    if (!reports(2)) return;
+    const int n_print = sir.n_report();
+    if (n_print < 1) return;
+
+    outfile->Printf("\n    %s Adiabatic State Energies\n", next_table_tag().c_str());
+    outfile->Printf("    ------------------------\n");
+    for (int i = 0; i < n_print; ++i) {
+        outfile->Printf("      SSR State S%-2d  %20.12f Ha\n", i, sir.energies[i]);
+    }
+    const int n_null = sir.n_states - sir.n_physical;
+    if (n_null > 0) {
+        outfile->Printf("\n      Note: %d of %d SI configurations linearly dependent "
+                        "(overlap null-space); %d root(s) removed, %d physical state(s).\n",
+                        n_null, sir.n_states, n_null, sir.n_physical);
+    }
+    if (n_print < sir.n_physical && sir.report_cap > 0) {
+        outfile->Printf("\n      Note: reporting the first %d of %d physical state(s) "
+                        "(SI_REKS_REPORT_STATES).\n", n_print, sir.n_physical);
+    }
+    outfile->Printf("    ------------------------\n");
+}
+
+void print_excitation_energies(const reks::SIResult& sir) {
+    if (!reports(2)) return;
+    const int n_print = sir.n_report();
+    if (n_print < 2) return;
+
+    outfile->Printf("\n    %s Excitation Energies (from S0)\n", next_table_tag().c_str());
+    outfile->Printf("    -----------------------------\n");
+    for (int i = 1; i < n_print; ++i) {
+        const double dE = sir.energies[i] - sir.energies[0];
+        outfile->Printf("      S0 -> S%-2d: Delta E = %12.6f Ha = %12.6f eV\n",
+                        i, dE, dE * 27.21138624598);
+    }
+    outfile->Printf("    -----------------------------\n");
+}
+
+void print_microstate_energies(const studio::Cassette&      sa_cassette,
+                               const std::vector<int>&    studio_L_indices,
+                               const std::vector<double>& E_L) {
+    if (!reports(2)) return;
+    const int n = static_cast<int>(studio_L_indices.size());
+    if (n == 0) return;
+
+    std::vector<int> order(n);
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(),
+                     [&](int a, int b) { return E_L[studio_L_indices[a]] < E_L[studio_L_indices[b]]; });
+
+    const int n_rows = reports(3) ? n : std::min(n, kMicrostateReportRows);
+
+    std::vector<std::string> labels(n_rows);
+    int max_w = 0;
+    for (int k = 0; k < n_rows; ++k) {
+        labels[k] = microstate_label(sa_cassette, studio_L_indices[order[k]]);
+        max_w = std::max(max_w, static_cast<int>(labels[k].size()));
+    }
+
+    outfile->Printf("    %s Microstate Energies (sorted by energy)\n", next_table_tag().c_str());
+    outfile->Printf("    --------------------------------------\n");
+    for (int k = 0; k < n_rows; ++k) {
+        outfile->Printf("      E[%-*s] = %20.12f Ha\n",
+                        max_w, labels[k].c_str(), E_L[studio_L_indices[order[k]]]);
+    }
+    if (n_rows < n)
+        outfile->Printf("      ... %d more not shown; needs REKS_REPORT_LEVEL 3\n", n - n_rows);
+    outfile->Printf("    --------------------------------------\n\n");
+}
+
+// (pq|st) over active pairs p<q, s<t; the diagonal pq == st is printed as "--".
+void print_active_eri_table(const studio::Cassette& cassette, const ActiveEriTiles& pair_eris) {
+    if (!reports(4)) return;
+    const int N = cassette.n_active_orbitals();
+
+    std::vector<std::pair<int,int>> pairs;
+    pairs.reserve(static_cast<size_t>(N) * (N - 1) / 2);
+    for (int p = 0; p < N; ++p)
+        for (int q = p + 1; q < N; ++q) pairs.emplace_back(p, q);
+    const int M = static_cast<int>(pairs.size());
+
+    std::vector<std::string> pair_label(M);
+    for (int i = 0; i < M; ++i)
+        pair_label[i] = orbital_label(pairs[i].first) + orbital_label(pairs[i].second);
+
+    const int eri_cell_w = 11;
+    const int header_w = 2 + 4 + 4 + 3 + eri_cell_w * M + 1;
+    std::string rule(header_w, '-');
+
+    outfile->Printf("\n    %s ERI (pq|st) for building SSR(%d,%d) Hamiltonian matrix\n",
+                    next_table_tag().c_str(), N, N);
+    outfile->Printf("    %s\n", rule.c_str());
+    outfile->Printf("      pq   st:");
+    for (int j = 0; j < M; ++j) outfile->Printf(" %10s", pair_label[j].c_str());
+    outfile->Printf("\n");
+    outfile->Printf("    %s\n", rule.c_str());
+    for (int i = 0; i < M; ++i) {
+        const int p = pairs[i].first;
+        const int q = pairs[i].second;
+        outfile->Printf("      %-2s      ", pair_label[i].c_str());
+        for (int j = 0; j < M; ++j) {
+            if (i == j) {
+                outfile->Printf("     --    ");
+            } else {
+                outfile->Printf(" %10.6f", pair_eris.at(p, q, pairs[j].first, pairs[j].second));
+            }
+        }
+        outfile->Printf("\n");
+    }
+    outfile->Printf("    %s\n", rule.c_str());
+}
+
+namespace {
+
+/// Shared nsi x nsi table printer; elem(i, j) supplies each entry (dense array or
+/// blocked storage).
+template <class Elem>
+void print_si_matrix_body(const studio::Cassette&   cassette,
+                          const char*             title,
+                          Elem                    elem,
+                          int                     nsi,
+                          const std::vector<int>& K_indices) {
+    const int ncol = std::max(1, kSIBlockColumns);
+    const int nblocks = (nsi + ncol - 1) / ncol;
+    const bool use_slice = static_cast<int>(K_indices.size()) == nsi;
+
+    std::vector<std::string> labels(nsi);
+    for (int i = 0; i < nsi; ++i)
+        labels[i] = si_config_name(cassette, use_slice ? K_indices[i] : i);
+
+    // PsiOutStream::Printf flushes the stream on every call; each row is assembled
+    // into one string, then Printf'd once.
+    std::string line;
+    line.reserve(static_cast<size_t>(ncol + 1) * 16 + 8);
+    char cell[64];
+    auto pad_label = [&](const std::string& lbl) {
+        line.append(lbl);
+        if (lbl.size() < 12) line.append(12 - lbl.size(), ' ');
+    };
+
+    outfile->Printf("\n    %s %s (%dx%d)\n", next_table_tag().c_str(), title, nsi, nsi);
+    outfile->Printf("    -----------------------------------------\n");
+    for (int b = 0; b < nblocks; ++b) {
+        const int j0 = b * ncol;
+        const int j1 = std::min(j0 + ncol, nsi);
+
+        line.assign("      ");
+        line.append(12, ' ');
+        for (int j = j0; j < j1; ++j) {
+            snprintf(cell, sizeof(cell), "  %12s", labels[j].c_str());
+            line.append(cell);
+        }
+        line.push_back('\n');
+        outfile->Printf(line);
+
+        for (int i = 0; i < nsi; ++i) {
+            line.assign("      ");
+            pad_label(labels[i]);
+            for (int j = j0; j < j1; ++j) {
+                snprintf(cell, sizeof(cell), "  %+12.6f", elem(i, j));
+                line.append(cell);
+            }
+            line.push_back('\n');
+            outfile->Printf(line);
+        }
+        if (b + 1 < nblocks) outfile->Printf("\n");
+    }
+    outfile->Printf("    -----------------------------------------\n");
+}
+
+}  // namespace
+
+std::string psivar_qualifier(PsivarBlock block, int index) {
+    const char* kind = block == PsivarBlock::Cassette ? "CASSETTE" : "SPIN SECTOR";
+    return std::string(" (IN ") + kind + " " + std::to_string(index) + ")";
+}
+
+// rank[mo] = position of mo when all MOs are sorted by (epsilon, mo_index)
+// ascending, on irrep 0.
+std::vector<int> mo_energy_rank(const SharedVector& epsilon, int nmo) {
+    const int h = 0;
+    std::vector<std::pair<double, int>> orb_e(nmo);
+    for (int a = 0; a < nmo; ++a) orb_e[a] = std::make_pair(epsilon->get(h, a), a);
+    std::sort(orb_e.begin(), orb_e.end());
+    std::vector<int> rank(nmo);
+    for (int a = 0; a < nmo; ++a) rank[orb_e[a].second] = a;
+    return rank;
+}
+
+// Irrep is always "A": REKS forces C1.
+std::vector<std::string> active_orbital_labels(const ReportFrame& frame) {
+    const auto rank = mo_energy_rank(frame.epsilon, frame.nmo);
+    const std::string irrep = frame.irrep;
+    std::vector<std::string> out(frame.active.size());
+    for (size_t k = 0; k < frame.active.size(); ++k)
+        out[k] = std::to_string(rank[frame.active[k]] + 1) + irrep;
+    return out;
+}
+
+void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& rank,
+                           const std::vector<std::tuple<double, int, int>>& active) {
+    const int n_active = static_cast<int>(frame.active.size());
+    char hdr[80];
+
+    if (!active.empty()) {
+        std::snprintf(hdr, sizeof(hdr), "Active Fractionally Occupied (%d):",
+                      static_cast<int>(active.size()));
+        outfile->Printf("    %-70s\n\n", hdr);
+
+        // One column per (sector, generation, scheme) with an active geminal, labelled n, m, ... (+ scheme and
+        // sector tags); empty outside its partition.
+        struct FonColumn {
+            int sector;
+            int gen;
+            int scheme;
+            std::vector<std::optional<double>> fon;
+        };
+        std::vector<FonColumn> cols;
+        for (int sec = 0; sec < frame.sa_cassette.n_sectors(); ++sec) {
+            for (int gen = 0; gen < frame.sa_cassette.n_generations(); ++gen) {
+                const auto& act = frame.sa_cassette.geminals_active(sec, gen);
+                if (act.empty()) continue;
+                std::vector<int> gen_schemes;
+                for (int g : act) {
+                    const int s = frame.sa_cassette.geminal_templates()[g].scheme;
+                    if (std::find(gen_schemes.begin(), gen_schemes.end(), s) == gen_schemes.end())
+                        gen_schemes.push_back(s);
+                }
+                std::sort(gen_schemes.begin(), gen_schemes.end());
+                for (int s : gen_schemes) {
+                    FonColumn col;
+                    col.sector = sec;
+                    col.gen = gen;
+                    col.scheme = s;
+                    col.fon.assign(n_active, std::nullopt);
+                    for (int g : act) {
+                        const auto& tpl = frame.sa_cassette.geminal_templates()[g];
+                        if (tpl.scheme != s) continue;
+                        col.fon[tpl.orbitals[0]] = frame.reel.fon_state[sec].layers[gen][g].p;
+                        col.fon[tpl.orbitals[1]] = frame.reel.fon_state[sec].layers[gen][g].q;
+                    }
+                    cols.push_back(std::move(col));
+                }
+            }
+        }
+
+        std::vector<int> all_schemes;
+        for (const auto& c : cols)
+            if (std::find(all_schemes.begin(), all_schemes.end(), c.scheme) == all_schemes.end())
+                all_schemes.push_back(c.scheme);
+        std::sort(all_schemes.begin(), all_schemes.end());
+        const bool multi_scheme = all_schemes.size() > 1;
+
+        // Slot-letter partition "(a,f) & ..." for scheme s and its energy-rank
+        // twin, pooled over all generations and de-duplicated. Returns pair count.
+        auto partition_strings = [&](int s, std::string& slots, std::string& ranks) {
+            std::vector<std::pair<int, int>> pairs;
+            for (int gen = 0; gen < frame.sa_cassette.n_generations(); ++gen)
+                for (int g : frame.sa_cassette.geminals_active_gen(gen)) {
+                    const auto& tpl = frame.sa_cassette.geminal_templates()[g];
+                    if (tpl.scheme != s) continue;
+                    std::pair<int, int> pr{tpl.orbitals[0], tpl.orbitals[1]};
+                    if (std::find(pairs.begin(), pairs.end(), pr) == pairs.end())
+                        pairs.push_back(pr);
+                }
+            std::sort(pairs.begin(), pairs.end());
+            slots.clear();
+            ranks.clear();
+            for (size_t i = 0; i < pairs.size(); ++i) {
+                const int p = pairs[i].first;
+                const int q = pairs[i].second;
+                if (i) { slots += " & "; ranks += " & "; }
+                slots += "(" + reks::report::orbital_label(p) + ","
+                             + reks::report::orbital_label(q) + ")";
+                const std::string r_p =
+                    std::to_string(rank[frame.active[p]] + 1) + frame.irrep;
+                const std::string r_q =
+                    std::to_string(rank[frame.active[q]] + 1) + frame.irrep;
+                ranks += "(" + r_p + "," + r_q + ")";
+            }
+            return pairs.size();
+        };
+
+        // Header: one shared scheme line when a single pairing scheme spans
+        // all generations, else a per-scheme legend.
+        if (!multi_scheme) {
+            std::string slots, ranks;
+            if (!all_schemes.empty() && partition_strings(all_schemes[0], slots, ranks) > 1)
+                outfile->Printf("      Geminal Pairs Scheme: %s  =  %s\n\n",
+                                slots.c_str(), ranks.c_str());
+        } else {
+            for (size_t i = 0; i < all_schemes.size(); ++i) {
+                std::string slots, ranks;
+                partition_strings(all_schemes[i], slots, ranks);
+                outfile->Printf("      %-14s Scheme %d: %s\n",
+                                i == 0 ? "Geminal Pairs" : "", all_schemes[i], slots.c_str());
+            }
+            outfile->Printf("\n");
+        }
+
+        // Cell body "<label> = <fon>"; label carries a scheme index only when
+        // more than one pairing scheme is present.
+        auto make_body = [&](const FonColumn& c, const std::string& orb, double v) {
+            std::string lab = reks::studio::fon_channel_name(
+                c.gen, c.sector, multi_scheme ? c.scheme : -1);
+            lab += "_" + orb;
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "%s = %9.6f", lab.c_str(), v);
+            return std::string(buf);
+        };
+
+        // Uniform value-cell width so the columns line up.
+        size_t body_w = 0;
+        for (const auto& it : active) {
+            const int apos = std::get<2>(it);
+            const std::string orb = reks::report::orbital_label(apos);
+            for (const auto& c : cols)
+                if (c.fon[apos]) body_w = std::max(body_w, make_body(c, orb, *c.fon[apos]).size());
+        }
+
+        constexpr int col_gap = 4;
+        for (const auto& it : active) {
+            const double e = std::get<0>(it);
+            const int rk = std::get<1>(it);
+            const int apos = std::get<2>(it);
+            const std::string orb = reks::report::orbital_label(apos);
+            char prefix[64];
+            std::snprintf(prefix, sizeof(prefix), "    %4d%-4s(%s) %9.6f",
+                          rk, frame.irrep.c_str(), orb.c_str(), e);
+            std::string row = prefix;
+            for (const auto& c : cols) {
+                row += std::string(col_gap, ' ');
+                std::string body = c.fon[apos] ? make_body(c, orb, *c.fon[apos]) : std::string();
+                body.resize(body_w, ' ');
+                row += body;
+            }
+            while (!row.empty() && row.back() == ' ') row.pop_back();
+            outfile->Printf("%s\n", row.c_str());
+        }
+        outfile->Printf("\n");
+    }
+}
+
+void print_fon_table(const ReportFrame& frame, const studio::Cassette& cassette) {
+    if (!reports(2)) return;
+    const int n_active = static_cast<int>(frame.active.size());
+    if (n_active <= 0 || !frame.epsilon) return;
+
+    const int n_gen = cassette.n_generations();
+    const auto* tpl_tab = cassette.geminal_templates();
+
+    auto add_unique = [](std::vector<int>& v, int x) {
+        if (std::find(v.begin(), v.end(), x) == v.end()) v.push_back(x);
+    };
+
+    // Distinct scheme tags active in any generation of the cassette.
+    std::vector<int> scheme_tags;
+    for (int gen = 0; gen < n_gen; ++gen)
+        for (int g : cassette.geminals_active_gen(gen))
+            add_unique(scheme_tags, tpl_tab[g].scheme);
+    std::sort(scheme_tags.begin(), scheme_tags.end());
+
+    auto gen_has_tag = [&](int gen, int tag) {
+        for (int g : cassette.geminals_active_gen(gen))
+            if (tpl_tab[g].scheme == tag) return true;
+        return false;
+    };
+    auto orb_letter = [&](int p) { return reks::report::orbital_label(p); };
+
+    // Pair partition is generation-independent; collect the scheme's distinct orbital pairs.
+    auto pair_partition_label = [&](int tag) {
+        std::string out;
+        std::vector<std::pair<int, int>> seen;
+        for (int gen = 0; gen < n_gen; ++gen) {
+            for (int g : cassette.geminals_active_gen(gen)) {
+                const auto& gem = tpl_tab[g];
+                if (gem.scheme != tag) continue;
+                std::pair<int, int> pr{gem.orbitals[0], gem.orbitals[1]};
+                if (std::find(seen.begin(), seen.end(), pr) != seen.end()) continue;
+                seen.push_back(pr);
+                if (!out.empty()) out += " & ";
+                out += "(" + orb_letter(pr.first) + "," + orb_letter(pr.second) + ")";
+            }
+        }
+        return out;
+    };
+
+    // Per-orbital FON for one (generation, scheme tag); filled[k] flags orbitals used by the scheme.
+    auto build_fon = [&](int gen, int tag) {
+        std::vector<double> fon(n_active, 0.0);
+        std::vector<int> filled(n_active, 0);
+        const auto& cass_fons = frame.reel.fon_state[cassette.sector()];
+        for (int g : cassette.geminals_active_gen(gen)) {
+            const auto& tmpl = tpl_tab[g];
+            if (tmpl.scheme != tag) continue;
+            const int p = tmpl.orbitals[0];
+            const int q = tmpl.orbitals[1];
+            if (p < 0 || p >= n_active || q < 0 || q >= n_active) continue;
+            const auto& fon_g = cass_fons.layers[gen][g];
+            fon[p] = fon_g.p;
+            fon[q] = fon_g.q;
+            filled[p] = 1;
+            filled[q] = 1;
+        }
+        return std::make_pair(std::move(fon), std::move(filled));
+    };
+
+    const int label_w = 22;
+    const int cell_w = 12;
+    const int rule_w = label_w + cell_w * n_active + 4;
+    const std::string rule(rule_w, '-');
+
+    outfile->Printf("\n    %s Fractional Occupation Numbers (active orbitals)\n",
+                    reks::report::next_table_tag().c_str());
+    outfile->Printf("    %s\n", rule.c_str());
+
+    for (size_t i = 0; i < scheme_tags.size(); ++i) {
+        outfile->Printf("      %-14s Scheme %d: %s\n",
+                        i == 0 ? "Geminal Pairs" : "",
+                        scheme_tags[i],
+                        pair_partition_label(scheme_tags[i]).c_str());
+    }
+    outfile->Printf("    %s\n", rule.c_str());
+
+    // Energy-rank labels in slot order.
+    const std::vector<std::string> rk_lab = active_orbital_labels(frame);
+    outfile->Printf("      %-14s ", "Orbital");
+    for (int k = 0; k < n_active; ++k)
+        outfile->Printf(" %10s ", rk_lab[k].c_str());
+    outfile->Printf("\n");
+
+    // frame.epsilon irrep 0: REKS is C1.
+    outfile->Printf("      %-14s ", "Energy (Ha)");
+    for (int k = 0; k < n_active; ++k) {
+        outfile->Printf(" %10.6f ", frame.epsilon->get(0, frame.active[k]));
+    }
+    outfile->Printf("\n");
+
+    outfile->Printf("      %-14s ", "REKS label");
+    for (int k = 0; k < n_active; ++k) {
+        const std::string lab = reks::report::orbital_label(k);
+        outfile->Printf(" %10s ", lab.c_str());
+    }
+    outfile->Printf("\n");
+
+    for (int tag : scheme_tags) {
+        for (int gen = 0; gen < n_gen; ++gen) {
+            if (!gen_has_tag(gen, tag)) continue;
+            auto [fon, filled] = build_fon(gen, tag);
+            const std::string chan = reks::studio::fon_channel_name(gen, cassette.sector());
+            char header[40];
+            std::snprintf(header, sizeof(header), "%s-FON (Scheme%d)", chan.c_str(), tag);
+            outfile->Printf("      %-13s", header);
+            for (int k = 0; k < n_active; ++k) {
+                if (filled[k]) outfile->Printf(" %10.6f ", fon[k]);
+                else           outfile->Printf(" %10s ", "--");
+            }
+            outfile->Printf("\n");
+        }
+    }
+
+    outfile->Printf("    %s\n", rule.c_str());
+}
+
+void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
+                            const Wavefunction& wfn) {
+    auto mat_elems = [](const SharedMatrix& M) -> std::size_t {
+        if (!M) return 0;
+        std::size_t n = 0;
+        for (int h = 0; h < M->nirrep(); ++h) {
+            n += static_cast<std::size_t>(M->rowspi()[h]) *
+                 static_cast<std::size_t>(M->colspi()[h]);
+        }
+        return n;
+    };
+    auto vec_elems = [&](const std::vector<SharedMatrix>& v) -> std::size_t {
+        std::size_t n = 0;
+        for (const auto& M : v) n += mat_elems(M);
+        return n;
+    };
+    auto elems_to_gib = [](std::size_t n) -> double {
+        return static_cast<double>(n) * 8.0 / 1073741824.0;
+    };
+
+    const int nso = wfn.nsopi()[0];
+    const int n_sa = static_cast<int>(frame.sa_cassette.microstates().size());
+    const int n_micro = frame.sa_cassette.n_total_microstates();  // per-L reel arrays are this long
+    const int n_active = frame.sa_cassette.n_active_orbitals();
+    const int n_base = (1 << frame.sa_cassette.n_active_orbitals());
+
+    auto diag_elems = [](const std::vector<std::vector<double>>& v) -> std::size_t {
+        std::size_t n = 0;
+        for (const auto& d : v) n += d.size();
+        return n;
+    };
+    const std::size_t e_F_AO_a  = mat_elems(frame.reel.F_alpha_AO_buffer);
+    const std::size_t e_F_MO_a  = vec_elems(frame.reel.F_MO_arows_a_L) + diag_elems(frame.reel.F_MO_diag_a_L);
+    const std::size_t e_F_MO_b  = vec_elems(frame.reel.F_MO_arows_b_L) + diag_elems(frame.reel.F_MO_diag_b_L);
+    const std::size_t e_F_acc   = mat_elems(frame.reel.F_acc_AO) + mat_elems(frame.reel.F_acc_MO);
+    const std::size_t e_Vxc_a   = vec_elems(frame.reel.Vxc_arows_a_L) + diag_elems(frame.reel.Vxc_diag_a_L)
+                                + mat_elems(frame.reel.V_acc_xc_a);
+    const std::size_t e_Vxc_b   = vec_elems(frame.reel.Vxc_arows_b_L) + diag_elems(frame.reel.Vxc_diag_b_L)
+                                + mat_elems(frame.reel.V_acc_xc_b);
+    const std::size_t e_Dcore   = mat_elems(frame.reel.D_core);
+    const std::size_t e_J_act   = vec_elems(frame.reel.J_act);
+    const std::size_t e_K_act   = vec_elems(frame.reel.K_act);
+    const std::size_t e_wK_act  = vec_elems(frame.reel.wK_act);
+    const std::size_t e_J_core  = mat_elems(frame.reel.J_core);
+    const std::size_t e_K_core  = mat_elems(frame.reel.K_core);
+    const std::size_t e_wK_core = mat_elems(frame.reel.wK_core);
+    const std::size_t e_Freks   = mat_elems(frame.reel.F_reks);
+    const std::size_t e_Twork   = mat_elems(frame.reel.temp_buffer);
+    const std::size_t e_Ca      = mat_elems(wfn.Ca());
+    const std::size_t e_Cb      = mat_elems(wfn.Cb());
+    const std::size_t e_Da      = mat_elems(wfn.Da());
+    const std::size_t e_Db      = mat_elems(wfn.Db());
+    const std::size_t e_H       = mat_elems(wfn.H());
+    const std::size_t e_S       = mat_elems(wfn.S());
+
+    const std::size_t e_total =
+        e_F_AO_a + e_F_MO_a + e_F_MO_b + e_F_acc +
+        e_Vxc_a  + e_Vxc_b  +
+        e_Dcore  +
+        e_J_act  + e_K_act  + e_wK_act +
+        e_J_core + e_K_core + e_wK_core +
+        e_Freks  + e_Twork  +
+        e_Ca + e_Cb + e_Da + e_Db + e_H + e_S;
+
+    outfile->Printf("\n  ==> REKS Memory Footprint (%s) <==\n\n", tag.c_str());
+    outfile->Printf("    Dimensions: nso=%d  Ncore=%d  n_active=%d  n_sa=%d  n_micro=%d  n_base=%d\n",
+                    nso, frame.Ncore, n_active, n_sa, n_micro, n_base);
+    outfile->Printf("    %-22s  %6s  %20s  %12s\n", "Pool", "Count", "Dim", "[GiB]");
+    outfile->Printf("    ---------------------------------------------------------------------\n");
+
+    auto row_vec = [&](const char* name, const std::vector<SharedMatrix>& v, std::size_t e) {
+        const int cnt = static_cast<int>(v.size());
+        int r = 0, c = 0;
+        for (const auto& M : v) { if (M) { r = M->rowspi()[0]; c = M->colspi()[0]; break; } }
+        char dim[24];
+        std::snprintf(dim, sizeof(dim), "%d x %d", r, c);
+        outfile->Printf("    %-22s  %6d  %20s  %12.3f\n", name, cnt, dim, elems_to_gib(e));
+    };
+    auto row_mat = [&](const char* name, const SharedMatrix& M, std::size_t e) {
+        int r = M ? M->rowspi()[0] : 0;
+        int c = M ? M->colspi()[0] : 0;
+        char dim[24];
+        std::snprintf(dim, sizeof(dim), "%d x %d", r, c);
+        outfile->Printf("    %-22s  %6d  %20s  %12.3f\n", name, M ? 1 : 0, dim, elems_to_gib(e));
+    };
+
+    row_mat("reel_.F_alpha_AO_buffer", frame.reel.F_alpha_AO_buffer, e_F_AO_a);
+    row_vec("F_MO_arows_a (MO)",       frame.reel.F_MO_arows_a_L,    e_F_MO_a);
+    row_vec("F_MO_arows_b (MO)",       frame.reel.F_MO_arows_b_L,    e_F_MO_b);
+    row_mat("reel_.F_acc_MO",          frame.reel.F_acc_MO,          e_F_acc);
+    row_vec("Vxc_arows_a (MO)",        frame.reel.Vxc_arows_a_L,     e_Vxc_a);
+    row_vec("Vxc_arows_b (MO)",        frame.reel.Vxc_arows_b_L,     e_Vxc_b);
+    row_mat("reel_.D_core",            frame.reel.D_core,            e_Dcore);
+    row_vec("reel_.J_act",             frame.reel.J_act,             e_J_act);
+    row_vec("reel_.K_act",             frame.reel.K_act,             e_K_act);
+    row_vec("reel_.wK_act",            frame.reel.wK_act,            e_wK_act);
+    row_mat("reel_.J_core",            frame.reel.J_core,            e_J_core);
+    row_mat("reel_.K_core",            frame.reel.K_core,            e_K_core);
+    row_mat("reel_.wK_core",           frame.reel.wK_core,           e_wK_core);
+    row_mat("reel_.F_reks",            frame.reel.F_reks,            e_Freks);
+    row_mat("reel_.temp_buffer",       frame.reel.temp_buffer,       e_Twork);
+    row_mat("Ca_",                     wfn.Ca(),                     e_Ca);
+    row_mat("Cb_",                     wfn.Cb(),                     e_Cb);
+    row_mat("Da_",                     wfn.Da(),                     e_Da);
+    row_mat("Db_",                     wfn.Db(),                     e_Db);
+    row_mat("H_",                      wfn.H(),                      e_H);
+    row_mat("S_",                      wfn.S(),                      e_S);
+    outfile->Printf("    ---------------------------------------------------------------------\n");
+    outfile->Printf("    %-22s  %6s  %20s  %12.3f\n", "TOTAL", "", "", elems_to_gib(e_total));
+    outfile->Printf("\n");
+}
+
+void print_mo_consistency(const ReportFrame& frame) {
+    if (!frame.reel.Ca_fock_transform) return;
+
+    const int nao = frame.Ca->nrow();
+    const int nmo = frame.Ca->ncol();
+    double** Cp = frame.Ca->pointer(0);
+    double** Cp_fock = frame.reel.Ca_fock_transform->pointer(0);
+
+    int act_min = frame.active[0], act_max = frame.active[0];
+    for (int idx : frame.active) {
+        act_min = std::min(act_min, idx);
+        act_max = std::max(act_max, idx);
+    }
+    const int mo_lo = std::max(0, act_min - 4);
+    const int mo_hi = std::min(nmo - 1, act_max + 4);
+    const int nshow = mo_hi - mo_lo + 1;
+
+    outfile->Printf("\n  [MO-CONSISTENCY] Ca_ (post form_C) vs reel_.Ca_fock_transform (used for F_MO / SI):\n");
+
+    outfile->Printf("%21s", "");
+    for (int j = 0; j < nshow; ++j) {
+        int mo_j = mo_lo + j;
+        const char* tag = (mo_j < act_min) ? "core" : (mo_j > act_max ? "virt" : "act ");
+        outfile->Printf("    %s[%4d]      ", tag, mo_j);
+    }
+    outfile->Printf("\n");
+
+    outfile->Printf("%21s", "");
+    for (int j = 0; j < nshow; ++j) outfile->Printf("        Ca     Cfock");
+    outfile->Printf("\n");
+
+    for (int mu = 0; mu < nao; ++mu) {
+        outfile->Printf("           AO  [%4d]", mu);
+        for (int j = 0; j < nshow; ++j) {
+            int mo_j = mo_lo + j;
+            outfile->Printf("   %+7.4f   %+7.4f", Cp[mu][mo_j], Cp_fock[mu][mo_j]);
+        }
+        outfile->Printf("\n");
+    }
+}
+
+void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Cassette& cassette,
+                                  const SIResult& sir) {
+    if (!reports(4) || sir.hamiltonian.empty()) return;
+    const int nsi = sir.n_states;
+    if (nsi <= 0) return;
+
+    const std::vector<int>& K_indices = cassette.K_indices;
+
+    print_si_matrix_body(frame.sa_cassette, "Pre-diagonalization SI Hamiltonian", [&](int i, int j) {
+        return sir.hamiltonian[static_cast<size_t>(i) * nsi + j];
+    }, nsi, K_indices);
+    if (!sir.overlap.empty())
+        print_si_matrix_body(frame.sa_cassette, "SI Overlap S",
+                             [&](int i, int j) { return sir.overlap.at(i, j); }, nsi, K_indices);
+}
+
+void print_state_properties_header(const ReportFrame& frame, const studio::Cassette& cassette,
+                                   int K, int spin2) {
+    if (!reports(2)) return;
+    std::string ml = reks::report::method_label(
+        frame.sa_cassette,
+        static_cast<int>(cassette.K_indices.size()));
+    // Multi-sector runs tag the title with the SI section's spin manifold.
+    if (frame.sa_cassette.n_sectors() > 1) {
+        ml += " " + reks::report::spin_tag(spin2);
+    }
+    outfile->Printf("\n  ==> %s State Properties (pool %d) <==\n\n", ml.c_str(), K);
+}
+
+void print_sa_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTrace& trace) {
+    int n_sa = static_cast<int>(frame.sa_cassette.microstates().size());
+    if (n_sa < 2) return;
+    if (!frame.catalog.data || frame.reel.E_L.empty()) return;
+
+    double E_SA = reks::scf::compute_E_SA(frame.sa_cassette, frame.reel.E_L, frame.reel.C_L);
+
+    // trace.last_computed_dE must be set before trace.prev_E_total is overwritten below.
+    trace.last_computed_dE =
+        (iteration > 1 && std::abs(trace.prev_E_total) > 1e-10) ? (E_SA - trace.prev_E_total) : 0.0;
+    if (iteration > 1 && std::abs(trace.prev_E_total) > 1e-10) {
+        if (iteration > 2 && std::abs(trace.prev_dE) > 1e-10 && trace.last_computed_dE * trace.prev_dE < 0) {
+            trace.energy_oscillation_count++;
+            outfile->Printf("  *** E_SA OSCILLATION (total: %d) ***\n", trace.energy_oscillation_count);
+        }
+        trace.prev_dE = trace.last_computed_dE;
+    }
+    trace.prev_E_total = E_SA;
+}
+
+void print_iteration_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTrace& trace) {
+    double E_SA = reks::scf::compute_E_SA(frame.sa_cassette, frame.reel.E_L, frame.reel.C_L);
+    double dE = trace.last_computed_dE;
+
+    outfile->Printf("  [REKS] iter=%d E_SA=%.14f dE=%+.6e", iteration, E_SA, dE);
+
+    // Gen-0 FONs per sector and their change since the last iteration (trace.prev_fon, sector order).
+    const int n_sec = frame.sa_cassette.n_sectors();
+    std::vector<double> cur_fon;
+    int flat = 0;
+    for (int sec = 0; sec < n_sec; ++sec) {
+        const auto& gem0 = frame.sa_cassette.geminals_active(sec, 0);
+        const int nps = static_cast<int>(gem0.size());
+        if (nps == 0) continue;
+        if (n_sec > 1) outfile->Printf(" sector%d", sec);
+        for (int p = 0; p < nps; ++p) {
+            double fp = frame.reel.fon_state[sec].layers[0][gem0[p]].p;
+            double prev_fp = (flat < static_cast<int>(trace.prev_fon.size())) ? trace.prev_fon[flat] : fp;
+            outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
+            cur_fon.push_back(fp);
+            ++flat;
+        }
+    }
+
+    // Fock eigenvalue gap eps[q] - eps[p] over the shared active spectrum; the gen-0
+    // pair union is sector-agnostic (one orbital set).
+    {
+        double* eps = frame.epsilon->pointer(0);
+        const auto& gen0_pool = frame.sa_cassette.geminals_active_gen(0);
+        const int npair = static_cast<int>(gen0_pool.size());
+        for (int p = 0; p < npair; ++p) {
+            const auto& orbs = frame.sa_cassette.geminal_templates()[gen0_pool[p]].orbitals;
+            int mo_p = frame.active[orbs[0]];
+            int mo_q = frame.active[orbs[1]];
+            outfile->Printf(" fgap%d=%+.6f", p, eps[mo_q] - eps[mo_p]);
+        }
+    }
+
+    if (trace.energy_oscillation_count > 0) outfile->Printf(" osc=%d", trace.energy_oscillation_count);
+    outfile->Printf("\n");
+
+    trace.prev_fon = std::move(cur_fon);
+}
+
+void print_microstate_trace(const studio::Cassette& sa_cassette, const studio::Reel& reel,
+                            const std::vector<studio::FonBlock>& blocks, int iteration) {
+    outfile->Printf("  [E_MICRO] iter=%d", iteration);
+    for (int L : sa_cassette.microstates())
+        outfile->Printf(" E[%s]=%.10f", microstate_label(sa_cassette, L).c_str(), reel.E_L[L]);
+    outfile->Printf("\n");
+    outfile->Printf("  [C_MICRO] iter=%d", iteration);
+    for (int L : sa_cassette.microstates())
+        outfile->Printf(" C[%s]=%.10f", microstate_label(sa_cassette, L).c_str(), reel.C_L[L]);
+    outfile->Printf("\n");
+    outfile->Printf("  [FON] iter=%d", iteration);
+    for (const auto& blk : blocks) {
+        const std::string chan = studio::fon_channel_name(blk.gen, blk.s);
+        const auto& gem = sa_cassette.geminals_active(blk.s, blk.gen);
+        for (int k = 0; k < blk.count; ++k) {
+            const auto& fon = reel.fon_state[blk.s].layers[blk.gen][gem[k]];
+            outfile->Printf(" %s-FON%d=(%.8f, %.8f)", chan.c_str(), k, fon.p, fon.q);
+        }
+    }
+    outfile->Printf("\n");
+}
+
+OrbitalWindow level_shift_window(int n_core, const std::vector<int>& active, int nmo) {
+    OrbitalWindow w;
+    w.n_core = n_core;
+    w.first_virt = active.empty() ? n_core : active.back() + 1;
+    for (int c = std::max(0, n_core - 4); c < n_core; ++c) w.mo.push_back(c);
+    w.mo.insert(w.mo.end(), active.begin(), active.end());
+    for (int v = w.first_virt; v < nmo && v < w.first_virt + 4; ++v) w.mo.push_back(v);
+    return w;
+}
+
+namespace {
+/// "core", "virt" or the active tag of MO i in the window.
+const char* window_tag(const OrbitalWindow& w, int i, const char* act) {
+    return i < w.n_core ? "core" : i >= w.first_virt ? "virt" : act;
+}
+}  // namespace
+
+void print_window_values(const OrbitalWindow& window, int iteration, const char* stage, const double* values,
+                         int stride) {
+    outfile->Printf("  [LEVEL_SHIFT] iter=%d %s", iteration, stage);
+    for (int i : window.mo)
+        outfile->Printf(" %s[%d]=%+.6f", window_tag(window, i, "act"), i,
+                        values[static_cast<size_t>(i) * stride]);
+    outfile->Printf("\n");
+}
+
+void print_window_overlap(const OrbitalWindow& window, int iteration, const char* title, double** U) {
+    outfile->Printf("  [LEVEL_SHIFT] iter=%d %s\n", iteration, title);
+    outfile->Printf("                       ");
+    for (int j : window.mo) outfile->Printf(" %9d", j);
+    outfile->Printf("\n");
+    for (int i : window.mo) {
+        outfile->Printf("           %s[%4d]", window_tag(window, i, "act "), i);
+        for (int j : window.mo) outfile->Printf(" %+9.4f", U[i][j]);
+        outfile->Printf("\n");
+    }
+}
+
+}  // namespace report
+}  // namespace reks
+}  // namespace psi
