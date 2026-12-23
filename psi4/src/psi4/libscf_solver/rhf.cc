@@ -124,17 +124,23 @@ void RHF::common_init() {
 }
 
 void RHF::finalize() {
-    // Form lagrangian
+    // Form lagrangian W = C_occ diag(eps_occ) C_occ^T, one DGEMM per irrep.
     for (int h = 0; h < nirrep_; ++h) {
-        for (int m = 0; m < Lagrangian_->rowdim(h); ++m) {
-            for (int n = 0; n < Lagrangian_->coldim(h); ++n) {
-                double sum = 0.0;
-                for (int i = 0; i < nalphapi_[h]; ++i) {
-                    sum += epsilon_a_->get(h, i) * Ca_->get(h, m, i) * Ca_->get(h, n, i);
-                }
-                Lagrangian_->set(h, m, n, sum);
-            }
+        const int nso = Lagrangian_->rowdim(h);
+        const int nmo = Ca_->colspi()[h];
+        const int nocc = nalphapi_[h];
+        if (nso == 0) continue;
+        if (nocc == 0) {  // no occupied orbitals in this irrep
+            double** Lp = Lagrangian_->pointer(h);
+            for (int m = 0; m < nso; ++m)
+                for (int n = 0; n < nso; ++n) Lp[m][n] = 0.0;
+            continue;
         }
+        double** Cp = Ca_->pointer(h);
+        std::vector<double> Ce(static_cast<size_t>(nso) * nocc);
+        for (int m = 0; m < nso; ++m)
+            for (int i = 0; i < nocc; ++i) Ce[static_cast<size_t>(m) * nocc + i] = Cp[m][i] * epsilon_a_->get(h, i);
+        C_DGEMM('N', 'T', nso, nso, nocc, 1.0, Ce.data(), nocc, Cp[0], nmo, 0.0, Lagrangian_->pointer(h)[0], nso);
     }
 
     Dold_.reset();
