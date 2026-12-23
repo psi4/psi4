@@ -133,6 +133,7 @@ void UHF::common_init() {
 }
 
 void UHF::finalize() {
+    timer_on("UHF: Lagrangian");
     // Form lagrangian W = Ca_occ diag(eps_a) Ca_occ^T + Cb_occ diag(eps_b) Cb_occ^T, as DGEMMs per irrep.
     for (int h = 0; h < nirrep_; ++h) {
         const int nso = Lagrangian_->rowdim(h);
@@ -144,9 +145,10 @@ void UHF::finalize() {
             if (nocc == 0) continue;
             const int nmo = C->colspi()[h];
             double** Cp = C->pointer(h);
+            const double* energies = eps->pointer(h);
             std::vector<double> Ce(static_cast<size_t>(nso) * nocc);
             for (int m = 0; m < nso; ++m)
-                for (int i = 0; i < nocc; ++i) Ce[static_cast<size_t>(m) * nocc + i] = Cp[m][i] * eps->get(h, i);
+                for (int i = 0; i < nocc; ++i) Ce[static_cast<size_t>(m) * nocc + i] = Cp[m][i] * energies[i];
             C_DGEMM('N', 'T', nso, nso, nocc, 1.0, Ce.data(), nocc, Cp[0], nmo, beta, Lp[0], nso);
             beta = 1.0;
         }
@@ -155,6 +157,7 @@ void UHF::finalize() {
                 for (int n = 0; n < nso; ++n) Lp[m][n] = 0.0;
         }
     }
+    timer_off("UHF: Lagrangian");
 
     Da_old_.reset();
     Db_old_.reset();

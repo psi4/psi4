@@ -124,6 +124,7 @@ void RHF::common_init() {
 }
 
 void RHF::finalize() {
+    timer_on("RHF: Lagrangian");
     // Form lagrangian W = C_occ diag(eps_occ) C_occ^T, one DGEMM per irrep.
     for (int h = 0; h < nirrep_; ++h) {
         const int nso = Lagrangian_->rowdim(h);
@@ -137,11 +138,13 @@ void RHF::finalize() {
             continue;
         }
         double** Cp = Ca_->pointer(h);
+        const double* energies = epsilon_a_->pointer(h);
         std::vector<double> Ce(static_cast<size_t>(nso) * nocc);
         for (int m = 0; m < nso; ++m)
-            for (int i = 0; i < nocc; ++i) Ce[static_cast<size_t>(m) * nocc + i] = Cp[m][i] * epsilon_a_->get(h, i);
+            for (int i = 0; i < nocc; ++i) Ce[static_cast<size_t>(m) * nocc + i] = Cp[m][i] * energies[i];
         C_DGEMM('N', 'T', nso, nso, nocc, 1.0, Ce.data(), nocc, Cp[0], nmo, 0.0, Lagrangian_->pointer(h)[0], nso);
     }
+    timer_off("RHF: Lagrangian");
 
     Dold_.reset();
     G_.reset();
