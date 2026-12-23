@@ -61,29 +61,6 @@
 namespace psi {
 namespace dlpno {
 
-// Declared in dlpno.h
-void accumulate_triplet(double alpha, const Matrix& A, bool transA, const Matrix& B, bool transB, const Matrix& C,
-                        bool transC, Matrix& out, std::vector<double>& work) {
-    const int d1 = transA ? A.coldim() : A.rowdim();
-    const int d2 = transA ? A.rowdim() : A.coldim();
-    const int d4 = transB ? B.rowdim() : B.coldim();
-    const int d6 = transC ? C.rowdim() : C.coldim();
-    if (d1 == 0 || d2 == 0 || d4 == 0 || d6 == 0) return;
-
-    const char tA = transA ? 'T' : 'N', tB = transB ? 'T' : 'N', tC = transC ? 'T' : 'N';
-    const int cost1 = d1 * d4 * (d2 + d6);  // (AB)C
-    const int cost2 = d2 * d6 * (d1 + d4);  // A(BC)
-    if (cost1 <= cost2) {
-        work.resize(static_cast<size_t>(d1) * d4);
-        C_DGEMM(tA, tB, d1, d4, d2, 1.0, A.pointer()[0], A.coldim(), B.pointer()[0], B.coldim(), 0.0, work.data(), d4);
-        C_DGEMM('N', tC, d1, d6, d4, alpha, work.data(), d4, C.pointer()[0], C.coldim(), 1.0, out.pointer()[0], d6);
-    } else {
-        work.resize(static_cast<size_t>(d2) * d6);
-        C_DGEMM(tB, tC, d2, d6, d4, 1.0, B.pointer()[0], B.coldim(), C.pointer()[0], C.coldim(), 0.0, work.data(), d6);
-        C_DGEMM(tA, 'N', d1, d6, d2, alpha, A.pointer()[0], A.coldim(), work.data(), d6, 1.0, out.pointer()[0], d6);
-    }
-}
-
 DLPNO::DLPNO(SharedWavefunction ref_wfn, Options& options) : Wavefunction(options) {
     shallow_copy(ref_wfn);
     reference_wavefunction_ = ref_wfn;

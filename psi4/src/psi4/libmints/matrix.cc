@@ -103,6 +103,20 @@ Matrix &Matrix::operator=(const Matrix &c) {
     return *this;
 }
 
+Matrix::Matrix(Matrix &&other) noexcept : Matrix() { *this = std::move(other); }
+
+Matrix &Matrix::operator=(Matrix &&other) noexcept {
+    std::swap(matrix_, other.matrix_);
+    std::swap(nirrep_, other.nirrep_);
+    std::swap(rowspi_, other.rowspi_);
+    std::swap(colspi_, other.colspi_);
+    std::swap(name_, other.name_);
+    std::swap(symmetry_, other.symmetry_);
+    std::swap(numpy_shape_, other.numpy_shape_);
+
+    return *this;
+}
+
 Matrix::Matrix(const SharedMatrix &c) : rowspi_(c->rowspi_), colspi_(c->colspi_) {
     matrix_ = nullptr;
     nirrep_ = c->nirrep_;

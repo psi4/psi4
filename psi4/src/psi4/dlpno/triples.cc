@@ -143,34 +143,27 @@ SharedMatrix DLPNOCCSD_T::matmul_3d(SharedMatrix A, SharedMatrix X, int dim_old,
     /*
     Performs the operation A'[i,j,k] = A[I,J,K] * X[i,I] * X[j,J] * X[k,K] for cube 3d tensors
     */
-    if (dim_new == 0 || dim_old == 0) return std::make_shared<Matrix>(dim_new, dim_new * dim_new);
 
     SharedMatrix A_new = linalg::doublet(X, A, false, false);
     A_new->reshape(dim_new * dim_old, dim_old);
     A_new = linalg::doublet(A_new, X, false, true);
 
-    // A_T[(a, b), c] = A_new[(a, c), b]. The nested loops visit the same dim_new^2 * dim_old elements in the same
-    // order as a single flat loop would, without the per-element integer division and modulo to recover a, b, c.
     SharedMatrix A_T = std::make_shared<Matrix>(dim_new * dim_new, dim_old);
-    const double* an = A_new->pointer()[0];
-    double* at = A_T->pointer()[0];
     for (int a = 0; a < dim_new; ++a) {
         for (int b = 0; b < dim_new; ++b) {
             for (int c = 0; c < dim_old; ++c) {
-                at[(a * dim_new + b) * dim_old + c] = an[(a * dim_old + c) * dim_new + b];
+                (*A_T)(a * dim_new + b, c) = (*A_new)(a * dim_old + c, b);
             }
         }
     }
     A_T = linalg::doublet(A_T, X, false, true);
 
-    // A_new[a, (b, c)] = A_T[(a, c), b]
     A_new = std::make_shared<Matrix>(dim_new, dim_new * dim_new);
-    const double* at2 = A_T->pointer()[0];
-    double* out = A_new->pointer()[0];
+
     for (int a = 0; a < dim_new; ++a) {
         for (int b = 0; b < dim_new; ++b) {
             for (int c = 0; c < dim_new; ++c) {
-                out[(a * dim_new + b) * dim_new + c] = at2[(a * dim_new + c) * dim_new + b];
+                (*A_new)(a, b * dim_new + c) = (*A_T)(a * dim_new + c, b);
             }
         }
     }
@@ -767,54 +760,48 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
         auto q_vv = std::make_shared<Matrix>(naux_ijk, ntno_ijk * ntno_ijk); // (Q_{ijk} | a_{ijk} b_{ijk})
 
-        const std::vector<int>& lmos_ijk = lmotriplet_to_lmos_[ijk];
-        const std::vector<int>& paos_ijk = lmotriplet_to_paos_[ijk];
-        double* X_tno = X_tno_[ijk]->pointer()[0];       // (u_{ijk}, a_{ijk}); non-const for C_DGEMM
-        Matrix q_vv_pao(npao_ijk, npao_ijk);              // (Q_{ijk} | u_{ijk} v_{ijk}) for one Q
-        std::vector<double> X_q(static_cast<size_t>(ntno_ijk) * npao_ijk);
+        // Buffers for a single Q_{ijk}
+        auto q_vv_pao = std::make_shared<Matrix>(npao_ijk, npao_ijk); // (u_{ijk} v_{ijk})
+        auto q_vv_half = std::make_shared<Matrix>(ntno_ijk, npao_ijk); // (a_{ijk} v_{ijk})
 
         for (int q_ijk = 0; q_ijk < naux_ijk; q_ijk++) {
             const int q = lmotriplet_to_ribfs_[ijk][q_ijk];
             const int centerq = ribasis_->function_to_center(q);
-            const std::vector<int>& lmo_dense = riatom_to_lmos_ext_dense_[centerq];
-            const std::vector<int>& pao_dense = riatom_to_paos_ext_dense_[centerq];
-            const std::vector<std::vector<int>>& pao_pair_dense = riatom_to_pao_pairs_dense_[centerq];
-            const int i_q = lmo_dense[i], j_q = lmo_dense[j], k_q = lmo_dense[k];
 
             for (int l_ijk = 0; l_ijk < nlmo_ijk; ++l_ijk) {
-                const int l_q = lmo_dense[lmos_ijk[l_ijk]];
-                (*q_io)(q_ijk, l_ijk) = (*qij_[q])(i_q, l_q);
-                (*q_jo)(q_ijk, l_ijk) = (*qij_[q])(j_q, l_q);
-                (*q_ko)(q_ijk, l_ijk) = (*qij_[q])(k_q, l_q);
+                int l = lmotriplet_to_lmos_[ijk][l_ijk];
+                (*q_io)(q_ijk, l_ijk) = (*qij_[q])(riatom_to_lmos_ext_dense_[centerq][i], riatom_to_lmos_ext_dense_[centerq][l]);
+                (*q_jo)(q_ijk, l_ijk) = (*qij_[q])(riatom_to_lmos_ext_dense_[centerq][j], riatom_to_lmos_ext_dense_[centerq][l]);
+                (*q_ko)(q_ijk, l_ijk) = (*qij_[q])(riatom_to_lmos_ext_dense_[centerq][k], riatom_to_lmos_ext_dense_[centerq][l]);
             }
 
             for (int u_ijk = 0; u_ijk < npao_ijk; ++u_ijk) {
-                const int u_q = pao_dense[paos_ijk[u_ijk]];
-                (*q_iv)(q_ijk, u_ijk) = (*qia_[q])(i_q, u_q);
-                (*q_jv)(q_ijk, u_ijk) = (*qia_[q])(j_q, u_q);
-                (*q_kv)(q_ijk, u_ijk) = (*qia_[q])(k_q, u_q);
+                int u = lmotriplet_to_paos_[ijk][u_ijk];
+                (*q_iv)(q_ijk, u_ijk) = (*qia_[q])(riatom_to_lmos_ext_dense_[centerq][i], riatom_to_paos_ext_dense_[centerq][u]);
+                (*q_jv)(q_ijk, u_ijk) = (*qia_[q])(riatom_to_lmos_ext_dense_[centerq][j], riatom_to_paos_ext_dense_[centerq][u]);
+                (*q_kv)(q_ijk, u_ijk) = (*qia_[q])(riatom_to_lmos_ext_dense_[centerq][k], riatom_to_paos_ext_dense_[centerq][u]);
             }
 
-            q_vv_pao.zero();
-            const double* qab_q = (qab_[q]->rowdim() > 0) ? qab_[q]->pointer()[0] : nullptr;
+            q_vv_pao->zero();
+            const double* qab_q = qab_[q]->get_const_pointer(); // (Q | uv)
+
             for (int u_ijk = 0; u_ijk < npao_ijk; ++u_ijk) {
-                const std::vector<int>& pair_row = pao_pair_dense[paos_ijk[u_ijk]];
-                double* q_vv_u = q_vv_pao.pointer()[u_ijk];
+                int u = lmotriplet_to_paos_[ijk][u_ijk];
+                const auto &u_pao_pairs = riatom_to_pao_pairs_dense_[centerq][u];
                 for (int v_ijk = 0; v_ijk < npao_ijk; ++v_ijk) {
-                    const int uv_idx = pair_row[paos_ijk[v_ijk]];
+                    int v = lmotriplet_to_paos_[ijk][v_ijk];
+                    int uv_idx = u_pao_pairs[v];
                     if (uv_idx == -1) continue;
-                    q_vv_u[v_ijk] = qab_q[uv_idx];
+                    (*q_vv_pao)(u_ijk, v_ijk) = qab_q[uv_idx];
                 } // end v_ijk
             } // end u_ijk
-
-            // (Q | a b) = X^T (Q | u v) X, written straight into row Q of q_vv
+            
             // naux_{ijk} * npao_{ijk}^{2} * ntno_{ijk} (this is the most expensive operation in this loop)
-            if (npao_ijk > 0) {
-                C_DGEMM('T', 'N', ntno_ijk, npao_ijk, npao_ijk, 1.0, X_tno, ntno_ijk, q_vv_pao.pointer()[0], npao_ijk,
-                        0.0, X_q.data(), npao_ijk);
-                C_DGEMM('N', 'N', ntno_ijk, ntno_ijk, npao_ijk, 1.0, X_q.data(), npao_ijk, X_tno, ntno_ijk, 0.0,
-                        q_vv->pointer()[q_ijk], ntno_ijk);
-            }
+            q_vv_half->gemm(true, false, 1.0, X_tno_[ijk], q_vv_pao, 0.0);
+            q_vv->gemm('N', 'N', ntno_ijk, ntno_ijk, npao_ijk, 1.0, q_vv_half, npao_ijk, X_tno_[ijk], ntno_ijk, 0.0,
+                       ntno_ijk, 0, 0, q_ijk * ntno_ijk * ntno_ijk);
+
+            // naux_ijk * npao_ijk^2 * ntno_{ijk}
         } // end q_ijk
 
         q_iv = linalg::doublet(q_iv, X_tno_[ijk]); // (Q_{ijk} | i u_{ijk}) -> (Q_{ijk} | i a_{ijk})
@@ -890,13 +877,8 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
         if (thread == 0) timer_on("LCCSD(T0): Form W");
 
-        // t_{il}^{ab} projected into the TNO space of ijk, one row per l: T_l[l, (a, b)]. Perms come in pairs
-        // sharing their first index (i, j, k each lead two), so each stack serves two perms.
-        const int nlmo_trip = lmotriplet_to_lmos_[ijk].size();
-        const size_t ntno2 = static_cast<size_t>(ntno_ijk) * ntno_ijk;
-        Matrix T_l(nlmo_trip, ntno2);
-        Matrix T_il(ntno_ijk, ntno_ijk);
-        std::vector<double> work;  // scratch for accumulate_triplet
+        // t_{il}^{ab} in the TNO space of ijk, stored as: (l, a * b)
+        auto T_il_list = std::make_shared<Matrix>(nlmo_ijk, ntno_ijk * ntno_ijk);
 
         for (int idx = 0; idx < perms.size(); ++idx) {
             int i, j, k;
@@ -906,39 +888,37 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
             int kj = ij_to_ji_[jk];
 
             Wperms[idx] = std::make_shared<Matrix>(ntno_ijk, ntno_ijk * ntno_ijk);
-
+            Wperms[idx]->zero();
+            
             // Compute overlap between TNOs of triplet ijk and PNOs of pair kj
             std::vector<int> kj_idx_list = index_list(triples_ext_domain, lmopair_to_paos_[kj]);
             auto S_kj_ijk = linalg::doublet(X_pno_[kj], submatrix_rows(*S_ijk, kj_idx_list), true, false);
             // (c_{kj}, d_{kj}) -> (c_{ijk}, d_{ijk})
-            auto T_kj = linalg::triplet(S_kj_ijk, T_iajb_[kj], S_kj_ijk, true, false, false);
+            auto T_kj = linalg::triplet(S_kj_ijk, T_iajb_[kj], S_kj_ijk, true, false, false); 
 
             // Jiang Eq. 109a
-            // W_{ijk}^{abc} += (ia|bd)t_{kj}^{cd}, with (ia|bd) stored as (a, b * d) and read as (a * b, d)
-            C_DGEMM('N', 'T', ntno2, ntno_ijk, ntno_ijk, 1.0, K_ovvv_list[idx]->pointer()[0], ntno_ijk,
-                    T_kj->pointer()[0], ntno_ijk, 0.0, Wperms[idx]->pointer()[0], ntno_ijk);
+            // W_{ijk}^{abc} += (ia|bd)t_{kj}^{cd}
+            Wperms[idx]->gemm('N', 'T', ntno_ijk * ntno_ijk, ntno_ijk, ntno_ijk, 1.0, K_ovvv_list[idx], ntno_ijk,
+                              T_kj, ntno_ijk, 1.0, ntno_ijk); // (a * b, d) (c, d) -> (a * b, c)
 
-            if (idx % 2 == 0) {
-                for (int l_ijk = 0; l_ijk < nlmo_trip; ++l_ijk) {
-                    int l = lmotriplet_to_lmos_[ijk][l_ijk];
-                    int il = i_j_to_ij_[i][l];
+            for (int l_ijk = 0; l_ijk < nlmo_ijk; ++l_ijk) {
+                if (idx % 2 == 1) continue; // same first index i as the previous permutation, so T_il_list is unchanged
 
-                    // Compute overlap between TNOs of triplet ijk and PNOs of pair il
-                    std::vector<int> il_idx_list = index_list(triples_ext_domain, lmopair_to_paos_[il]);
-                    auto S_il_ijk = linalg::doublet(X_pno_[il], submatrix_rows(*S_ijk, il_idx_list), true, false);
-                    // (a_{il}, b_{il}) -> (a_{ijk}, b_{ijk})
-                    T_il.zero();
-                    accumulate_triplet(1.0, *S_il_ijk, true, *T_iajb_[il], false, *S_il_ijk, false, T_il, work);
-                    std::copy_n(T_il.pointer()[0], ntno2, T_l.pointer()[l_ijk]);
-                }
-            }
+                int l = lmotriplet_to_lmos_[ijk][l_ijk];
+                int il = i_j_to_ij_[i][l];
+
+                // Compute overlap between TNOs of triplet ijk and PNOs of pair il
+                std::vector<int> il_idx_list = index_list(triples_ext_domain, lmopair_to_paos_[il]);
+                auto S_il_ijk = linalg::doublet(X_pno_[il], submatrix_rows(*S_ijk, il_idx_list), true, false);
+                // (a_{il}, b_{il}) -> (a_{ijk}, b_{ijk})
+                auto T_il = linalg::triplet(S_il_ijk, T_iajb_[il], S_il_ijk, true, false, false);
+                ::memcpy(&(*T_il_list)(l_ijk, 0), &(*T_il)(0, 0), ntno_ijk * ntno_ijk * sizeof(double));
+            }      // end l_ijk
 
             // Jiang Eq. 109b
-            // W_{ijk}^{abc} -= t_{il}^{ab}(jl|kc), summed over l: W[(a, b), c] -= T_l[l, (a, b)]^T K[l, c]
-            if (nlmo_trip > 0) {
-                C_DGEMM('T', 'N', ntno2, ntno_ijk, nlmo_trip, -1.0, T_l.pointer()[0], ntno2,
-                        K_ooov_list[idx]->pointer()[0], ntno_ijk, 1.0, Wperms[idx]->pointer()[0], ntno_ijk);
-            }
+            // W_{ijk}^{abc} -= t_{il}^{ab}(jl|kc)
+            Wperms[idx]->gemm('T', 'N', ntno_ijk * ntno_ijk, ntno_ijk, nlmo_ijk, -1.0, T_il_list, ntno_ijk * ntno_ijk,
+                              K_ooov_list[idx], ntno_ijk, 1.0, ntno_ijk); // (l, a * b) (l, c) -> (a * b, c)
         }
 
         // Encapsulates the P_{ijk}^{abc} permutation
@@ -1161,34 +1141,22 @@ SharedMatrix DLPNOCCSD_T::triples_permuter(const SharedMatrix &X, int i, int j, 
         perm_idx = 5;
     }
 
-    // The identity permutation returns X itself rather than a copy; every caller only reads the result
-    if (perm_idx == 0 || ntno_ijk == 0) return X;
+    if (perm_idx == 0) return X;
 
-    auto Xperm = std::make_shared<Matrix>(ntno_ijk, X->ncol());
-
-    // Xperm[a, b, c] = X[source index], with the source strides of a, b and c set by the permutation
-    const size_t n = ntno_ijk, n2 = n * n;
-    size_t sa, sb, sc;
-    if (perm_idx == 1) {
-        sa = n2, sb = 1, sc = n;  // X[a, c, b]
-    } else if (perm_idx == 2) {
-        sa = n, sb = n2, sc = 1;  // X[b, a, c]
-    } else if ((perm_idx == 3 && !reverse) || (perm_idx == 4 && reverse)) {
-        sa = 1, sb = n2, sc = n;  // X[b, c, a]
-    } else if ((perm_idx == 4 && !reverse) || (perm_idx == 3 && reverse)) {
-        sa = n, sb = 1, sc = n2;  // X[c, a, b]
-    } else {
-        sa = 1, sb = n, sc = n2;  // X[c, b, a]
-    }
-
-    const double* x = X->pointer()[0];
-    double* y = Xperm->pointer()[0];
-    for (size_t a_ijk = 0; a_ijk < n; a_ijk++) {
-        for (size_t b_ijk = 0; b_ijk < n; b_ijk++) {
-            double* y_ab = y + (a_ijk * n + b_ijk) * n;
-            const double* x_ab = x + a_ijk * sa + b_ijk * sb;
-            for (size_t c_ijk = 0; c_ijk < n; c_ijk++) {
-                y_ab[c_ijk] = x_ab[c_ijk * sc];
+    SharedMatrix Xperm = X->clone();
+    for (int a_ijk = 0; a_ijk < ntno_ijk; a_ijk++) {
+        for (int b_ijk = 0; b_ijk < ntno_ijk; b_ijk++) {
+            for (int c_ijk = 0; c_ijk < ntno_ijk; c_ijk++) {
+                if (perm_idx == 1)
+                    (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(a_ijk, c_ijk * ntno_ijk + b_ijk);
+                else if (perm_idx == 2)
+                    (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(b_ijk, a_ijk * ntno_ijk + c_ijk);
+                else if ((perm_idx == 3 && !reverse) || (perm_idx == 4 && reverse))
+                    (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(b_ijk, c_ijk * ntno_ijk + a_ijk);
+                else if ((perm_idx == 4 && !reverse) || (perm_idx == 3 && reverse))
+                    (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(c_ijk, a_ijk * ntno_ijk + b_ijk);
+                else
+                    (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(c_ijk, b_ijk * ntno_ijk + a_ijk);
             }
         }
     }
