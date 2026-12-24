@@ -48,8 +48,11 @@
 #include "psi4/libpsio/psio.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <iomanip>
 #include <limits>
 #include <exception>
+#include <sstream>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -65,6 +68,19 @@ DLPNO::DLPNO(SharedWavefunction ref_wfn, Options& options) : Wavefunction(option
     common_init();
 }
 DLPNO::~DLPNO() {}
+
+std::string DLPNO::memory_hint(size_t required_bytes) const {
+    std::ostringstream hint;
+    hint << " Increase MEMORY";
+    if (required_bytes) {
+        // Round up so the displayed setting covers the estimate within the 90% budget.
+        const double gib = std::ceil(required_bytes * BYTES_TO_GIB * 1000.0 / 0.9) / 1000.0;
+        hint << " to at least " << std::fixed << std::setprecision(3) << gib << " GiB for this stage";
+    }
+    if (!toggle_memory_) hint << " or enable DLPNO_TOGGLE_MEMORY for automatic storage changes";
+    return hint.str() + ".";
+}
+
 void DLPNO::common_init() {
     print_ = options_.get_int("PRINT");
     debug_ = options_.get_int("DEBUG");

@@ -68,6 +68,7 @@ def test_dlpno_post_ccsd_t_has_no_weak_pairs():
         H 1.680398 -0.373741 0.758561
         symmetry c1
     """)
+    cutoff = 2.4113e-6
     psi4.set_options({
         "basis": "sto-3g",
         "freeze_core": True,
@@ -75,11 +76,65 @@ def test_dlpno_post_ccsd_t_has_no_weak_pairs():
         "cc_type": "df",
         "e_convergence": 1.0e-6,
         "r_convergence": 1.0e-5,
-        "t_cut_pairs": 2.4113e-6,
+        "pno_convergence": "very_tight",
+        "t_cut_pairs_mp2": cutoff,
+        "t_cut_pairs": cutoff,
     })
+    # With identical cutoffs a weak CCSD pair must have crossed the threshold during LMP2.
+    _, ccsd_wfn = psi4.energy("dlpno-ccsd", molecule=dimer, return_wfn=True)
+    assert abs(ccsd_wfn.variable("DLPNO LMP2 WEAK PAIR ENERGY")) > 1.0e-12
+
     energy, wfn = psi4.energy("dlpno-ccsdt(q)", molecule=dimer, return_wfn=True)
     assert wfn.variable("DLPNO LMP2 WEAK PAIR ENERGY") == 0.0
     assert energy == wfn.variable("CCSDT(Q) TOTAL ENERGY")
+
+
+@uusing("einsums")
+def test_dlpno_ccsdtq_disk_storage(tmp_path):
+    """Keep disk-backed PNO, TNO and QNO integrals available through the full CCSDTQ iterations."""
+    water = psi4.geometry("""
+        O
+        H 1 0.957
+        H 1 0.957 2 104.5
+        symmetry c1
+    """)
+    psi4.set_options({
+        "basis": "6-31g",
+        "freeze_core": True,
+        "scf_type": "df",
+        "cc_type": "df",
+        "e_convergence": 1.0e-9,
+        "r_convergence": 1.0e-9,
+    })
+    _, ref = psi4.energy("scf", molecule=water, return_wfn=True)
+    # The CCSDT DIIS upper bound (~0.56 GiB) fits only the first budget.
+    # Both calculations use the same history length and allocate vectors as needed.
+    psi4.set_options({"diis_max_vecs": 4096})
+    default_out = tmp_path / "ccsdtq_default.dat"
+    disk_out = tmp_path / "ccsdtq_disk.dat"
+    try:
+        psi4.core.set_output_file(str(default_out), False)
+        psi4.set_memory("1 GiB")
+        expected, wfn = psi4.energy("dlpno-ccsdtq", ref_wfn=ref, return_wfn=True)
+
+        psi4.core.set_output_file(str(disk_out), False)
+        psi4.set_memory("256 MiB")
+        psi4.set_options({
+            "write_qia_pno": True,
+            "write_qab_pno": True,
+            "dlpno_ccsdt_disk_ints": True,
+            "dlpno_ccsdtq_disk_ints": True,
+        })
+        energy, disk_wfn = psi4.energy("dlpno-ccsdtq", ref_wfn=ref, return_wfn=True)
+    finally:
+        psi4.set_output_file("pytest_output.dat", True)
+    default_text = default_out.read_text()
+    assert "Writing the largest TNO-basis DF integrals to disk" in default_text
+    assert "Switching CCSDT DIIS history to disk" not in default_text
+    assert "Switching CCSDT DIIS history to disk" in disk_out.read_text()
+    assert disk_wfn.variable("DLPNO CCSDT STAGE TOTAL ENERGY") == pytest.approx(
+        wfn.variable("DLPNO CCSDT STAGE TOTAL ENERGY"), abs=1.0e-8)
+    assert energy == pytest.approx(expected, abs=1.0e-8)
 
 
 def test_dlpno_rejects_open_shell_reference():

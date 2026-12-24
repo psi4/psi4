@@ -1791,6 +1791,13 @@ void DLPNOCCSDT::print_header() {
 
 void DLPNOCCSDT::preflight_ccsdt() {
     timer_on("DLPNO-CCSDT : Estimate Memory");
+
+    // CCSDTQ retains the TNO integrals through the quadruples iterations.
+    // Their storage must be chosen here, before the quadruples peak is known.
+    if (algorithm_ == DLPNOMethod::CCSDTQ && !options_["DLPNO_CCSDT_DISK_INTS"].has_changed()) {
+        disk_ints_ = true;
+    }
+
     nthread_ = 1;
 #ifdef _OPENMP
     nthread_ = Process::environment.get_n_threads();

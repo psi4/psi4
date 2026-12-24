@@ -106,10 +106,7 @@ class DLPNO : public Wavefunction {
     
     /// toggle core and disk options based on available memory
     bool toggle_memory_;
-    std::string memory_hint() const {
-        return toggle_memory_ ? " Increase MEMORY." :
-                                " Increase MEMORY or enable DLPNO_TOGGLE_MEMORY for automatic storage changes.";
-    }
+    std::string memory_hint(size_t required_bytes = 0) const;
     /// number of core orbitals (0 if freeze_core = True)
     int ncore_;
 
@@ -839,8 +836,9 @@ class DLPNOCCSDTQ : public DLPNOCCSDT_Q {
 
     /// Print full-quadruples thresholds, iteration controls, and requested storage policy.
     void print_header();
-    /// Estimate resident and per-thread peaks and select safe automatic storage fallbacks.
+    /// Build the extended PAO domains and check the memory for full quadruples before iterative (Q).
     void preflight_ccsdtq() override;
+    /// Estimate resident and per-thread peaks and select safe automatic storage fallbacks.
     void estimate_memory(bool preflight = false);
     /// Build the QNO-basis density-fitted integrals required by the CCSDTQ iteration.
     void compute_integrals();

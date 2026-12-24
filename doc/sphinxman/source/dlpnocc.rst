@@ -694,8 +694,11 @@ Practical Advice
 
 * |dlpno__dlpno_ccsdt_disk_ints| and |dlpno__dlpno_ccsdtq_disk_ints| select disk
   storage for the largest TNO and QNO density-fitting integrals, respectively.
-  Both default to ``false``. Automatic memory management can move these integrals
-  and the CCSDT DIIS history to disk. CCSDTQ stores its DIIS history on disk.
+  TNO integrals default to disk only for DLPNO-CCSDTQ, which retains them through
+  the quadruples iterations. QNO integrals default to memory. Automatic memory
+  management can select disk storage for TNO integrals and DIIS history during
+  the CCSDT memory check. Later checks can move QNO integrals to disk but cannot
+  change TNO storage. CCSDTQ stores its DIIS history on disk.
 
 * For iterative :math:`(Q)`, |dlpno__write_quadruples_intermediates| stores the
   :math:`\Gamma_{ijkl}` source and reusable energy intermediates on disk. For

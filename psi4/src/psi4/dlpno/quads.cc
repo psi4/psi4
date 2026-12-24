@@ -433,8 +433,9 @@ void DLPNOCCSDT_Q::quadruples_sparsity(bool prescreening) {
     const size_t domain_bytes = ijkl_to_i_j_k_l_.size() *
         (sizeof(ijkl_to_i_j_k_l_[0]) + 3 * sizeof(std::vector<int>)) +
         i_j_k_l_to_ijkl_.size() * sizeof(*i_j_k_l_to_ijkl_.begin());
-    if (retained_lower_rank_memory_ * sizeof(double) + domain_bytes > 0.9 * memory_) {
-        throw PSIEXCEPTION("Too little memory for DLPNO quadruplet domains. Increase MEMORY.");
+    const size_t required_bytes = retained_lower_rank_memory_ * sizeof(double) + domain_bytes;
+    if (required_bytes > 0.9 * memory_) {
+        throw PSIEXCEPTION("Too little memory for DLPNO quadruplet domains." + memory_hint(required_bytes));
     }
 
     // => Local density fitting domains <= //
@@ -617,7 +618,8 @@ void DLPNOCCSDT_Q::qno_transform(double t_cut_qno, bool use_tuple_cutoffs) {
         // Canonicalization, projected pair densities and their sum per active worker.
         qno_words += 16 * std::min(nthread_, n_lmo_quadruplets) * max_pao * max_pao;
         if (qno_words > budget) {
-            throw PSIEXCEPTION("Too little memory for the DLPNO QNO transformation. Increase MEMORY.");
+            throw PSIEXCEPTION("Too little memory for the DLPNO QNO transformation." +
+                               memory_hint(qno_words * sizeof(double)));
         }
     }
 
@@ -786,7 +788,8 @@ void DLPNOCCSDT_Q::qno_transform(double t_cut_qno, bool use_tuple_cutoffs) {
     }
 
     if (transform_words.load() > transform_budget) {
-        throw PSIEXCEPTION("Too little memory for the retained DLPNO QNO transforms. Increase MEMORY.");
+        throw PSIEXCEPTION("Too little memory for the retained DLPNO QNO transforms." +
+                           memory_hint((qno_words + transform_words.load()) * sizeof(double)));
     }
 
     int qno_count_total = 0, qno_count_min = C_pao_->colspi(0), qno_count_max = 0;
@@ -1218,7 +1221,7 @@ double DLPNOCCSDT_Q::compute_gamma_ijkl(bool store_amplitudes) {
                 if (i_idx >= j_idx) continue;
 
                 // T_mkl = T_mlk with the last two virtual axes transposed, so only
-                // the ten unordered positional pairs need an explicit transform.
+                // the six positional pairs with i_idx < j_idx need an explicit transform.
                 const int kl_position = pair_position(i_idx, j_idx);
                 T_mkl_list[kl_position] =
                     Tensor<double, 4>("T_mkl", nlmo_ijkl, nqno_ijkl, nqno_ijkl, nqno_ijkl);
@@ -3016,7 +3019,8 @@ void DLPNOCCSDTQ::estimate_memory(bool preflight) {
     if (preflight) {
         const auto peaks = memory_peaks();
         if (peaks.xpno > 0.9 * memory_ / sizeof(double)) {
-            throw PSIEXCEPTION("Too little memory for DLPNO-CCSDTQ XPNO construction. Increase MEMORY.");
+            throw PSIEXCEPTION("Too little memory for DLPNO-CCSDTQ XPNO construction." +
+                               memory_hint(peaks.xpno * sizeof(double)));
         }
         // Even without any XPNO blocks these phases must fit. Account for
         // every automatic storage fallback before rejecting a calculation.
@@ -3029,7 +3033,8 @@ void DLPNOCCSDTQ::estimate_memory(bool preflight) {
                                                nthreads * std::max(delta_lm_workspace_per_thread,
                                                                    quadruples_workspace_per_thread)});
         if (resident + workspace > 0.9 * memory_ / sizeof(double)) {
-            throw PSIEXCEPTION("Too little memory for DLPNO-CCSDTQ before iterative (Q)." + memory_hint());
+            throw PSIEXCEPTION("Too little memory for DLPNO-CCSDTQ before iterative (Q)." +
+                               memory_hint((resident + workspace) * sizeof(double)));
         }
         return;
     }

@@ -2936,7 +2936,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             This also writes T4 amplitudes for standalone DLPNO-CCSDT(Q). DLPNO-CCSDTQ
             always keeps T4 amplitudes in memory. !expert -*/
         options.add_bool("WRITE_QUADRUPLES_INTERMEDIATES", false);
-        /*- Write expensive DLPNO-CCSDT TNO integrals to disk? !expert -*/
+        /*- Write expensive DLPNO-CCSDT TNO integrals to disk? Defaults to true for
+            DLPNO-CCSDTQ only, which retains these integrals during quadruples iterations. !expert -*/
         options.add_bool("DLPNO_CCSDT_DISK_INTS", false);
         /*- Write expensive DLPNO-CCSDTQ QNO integrals to disk? May be enabled automatically
             by ``DLPNO_TOGGLE_MEMORY`` when the estimated peak is too large. !expert -*/
