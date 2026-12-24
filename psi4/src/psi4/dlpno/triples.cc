@@ -998,10 +998,18 @@ double DLPNOCCSD_T::compute_t_iteration_energy() {
             prefactor /= 2.0;
         }
 
-        SharedMatrix V_ijk;
-        SharedMatrix T_ijk;
+        // Grab T3_new (updated T3 amplitudes from iterative (T))
+        SharedMatrix T_ijk_new;
 
-        // Grab V3 and T3 as needed
+        std::stringstream t_new_name;
+        t_new_name << "T_new " << (ijk);
+        T_ijk_new = std::make_shared<Matrix>(t_new_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
+#pragma omp critical
+        T_ijk_new->load(psio_, PSIF_DLPNO_TRIPLES, psi::Matrix::SubBlocks);
+
+        // Grab V3 as needed
+        SharedMatrix V_ijk;
+        
         if (write_intermediates_) {
             std::stringstream v_name;
             v_name << "V " << (ijk);
@@ -1012,24 +1020,25 @@ double DLPNOCCSD_T::compute_t_iteration_energy() {
             V_ijk = V_iajbkc_[ijk];
         }
 
+        e_ijk_[ijk] = 8.0 * prefactor * V_ijk->vector_dot(T_ijk_new);
+        e_ijk_[ijk] -= 4.0 * prefactor * triples_permuter(V_ijk, k, j, i)->vector_dot(T_ijk_new);
+        e_ijk_[ijk] -= 4.0 * prefactor * triples_permuter(V_ijk, i, k, j)->vector_dot(T_ijk_new);
+        e_ijk_[ijk] -= 4.0 * prefactor * triples_permuter(V_ijk, j, i, k)->vector_dot(T_ijk_new);
+        e_ijk_[ijk] += 2.0 * prefactor * triples_permuter(V_ijk, j, k, i)->vector_dot(T_ijk_new);
+        e_ijk_[ijk] += 2.0 * prefactor * triples_permuter(V_ijk, k, i, j)->vector_dot(T_ijk_new);
+
+        E_T += e_ijk_[ijk];
+
+        // Update T3 as T3_new
         if (write_amplitudes_) {
             std::stringstream t_name;
             t_name << "T " << (ijk);
-            T_ijk = std::make_shared<Matrix>(t_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
+            T_ijk_new->set_name(t_name.str());
 #pragma omp critical
-            T_ijk->load(psio_, PSIF_DLPNO_TRIPLES, psi::Matrix::SubBlocks);
+            T_ijk_new->save(psio_, PSIF_DLPNO_TRIPLES, psi::Matrix::SubBlocks);
         } else {
-            T_ijk = T_iajbkc_[ijk];
+            T_iajbkc_[ijk] = T_ijk_new;
         }
-
-        e_ijk_[ijk] = 8.0 * prefactor * V_ijk->vector_dot(T_ijk);
-        e_ijk_[ijk] -= 4.0 * prefactor * triples_permuter(V_ijk, k, j, i)->vector_dot(T_ijk);
-        e_ijk_[ijk] -= 4.0 * prefactor * triples_permuter(V_ijk, i, k, j)->vector_dot(T_ijk);
-        e_ijk_[ijk] -= 4.0 * prefactor * triples_permuter(V_ijk, j, i, k)->vector_dot(T_ijk);
-        e_ijk_[ijk] += 2.0 * prefactor * triples_permuter(V_ijk, j, k, i)->vector_dot(T_ijk);
-        e_ijk_[ijk] += 2.0 * prefactor * triples_permuter(V_ijk, k, i, j)->vector_dot(T_ijk);
-
-        E_T += e_ijk_[ijk];
     }
 
     timer_off("Compute (T) Energy");
@@ -1166,12 +1175,15 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
             // This maximizes parallel efficiency
             int ijk = ijk_sorted_by_cost[ijk_idx];
 
+            // Individual LMO indices i, j, k
             int i, j, k;
             std::tie(i, j, k) = ijk_to_i_j_k_[ijk];
 
+            // Number of triples natural orbitals
             int ntno_ijk = n_tno_[ijk];
 
-            if (std::fabs(e_ijk_[ijk] - e_ijk_old[ijk]) < std::fabs(e_ijk_old[ijk] * T_CUT_ITER)) continue;
+            // Skip if T_CUT_ITER condition is satisfied (Guo 2018)
+            if (ntno_ijk == 0 || std::fabs(e_ijk_[ijk] - e_ijk_old[ijk]) < std::fabs(e_ijk_old[ijk] * T_CUT_ITER)) continue;
 
             // S integrals
             std::vector<int> triplet_ext_domain;
@@ -1201,21 +1213,8 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
             auto S_ijk = submatrix_rows_and_cols(*S_pao_, triplet_ext_domain, lmotriplet_to_paos_[ijk]);
             S_ijk = linalg::doublet(S_ijk, X_tno_[ijk], false, false);
 
-            auto R_ijk = std::make_shared<Matrix>("R_ijk", ntno_ijk, ntno_ijk * ntno_ijk);
-            
-            SharedMatrix W_ijk;
-            SharedMatrix T_ijk;
-
-            // Grab W3 and T3 as needed
-            if (write_intermediates_) {
-                std::stringstream w_name;
-                w_name << "W " << (ijk);
-                W_ijk = std::make_shared<Matrix>(w_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
-#pragma omp critical
-                W_ijk->load(psio_, PSIF_DLPNO_TRIPLES, psi::Matrix::SubBlocks);
-            } else {
-                W_ijk = W_iajbkc_[ijk];
-            }
+            // Initialize T3 and W3, grab from disk if it is stored there
+            SharedMatrix T_ijk, W_ijk;
 
             if (write_amplitudes_) {
                 std::stringstream t_name;
@@ -1226,12 +1225,22 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
             } else {
                 T_ijk = T_iajbkc_[ijk];
             }
+            
+            if (write_intermediates_) {
+                std::stringstream w_name;
+                w_name << "W " << (ijk);
+                W_ijk = std::make_shared<Matrix>(w_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
+#pragma omp critical
+                W_ijk->load(psio_, PSIF_DLPNO_TRIPLES, psi::Matrix::SubBlocks);
+            } else {
+                W_ijk = W_iajbkc_[ijk];
+            }
 
             // => Jiang Eq. 111 <= //
             // R_{ijk}^{abc} = W_{ijk}^{abc} + (typo in original work, plus, not minus)
             // T_{ijk}^{abc} (e_{a} + e_{b} + e_{c} - f_{ii} - f_{jj} - f_{kk})
             // - f_{il} t_{ljk}^{abc} - f_{jl} t_{ilk}^{abc} - f_{kl} t_{ijl}^{abc}
-            R_ijk->copy(W_ijk);
+            SharedMatrix R_ijk = W_ijk->clone();
 
             for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {
                 for (int b_ijk = 0; b_ijk < ntno_ijk; ++b_ijk) {
@@ -1239,9 +1248,9 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
                         (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) += (*T_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) *
                             ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk) 
                                 - (*F_lmo_)(i, i) - (*F_lmo_)(j, j) - (*F_lmo_)(k, k));
-                    }
-                }
-            }
+                    } // end c_ijk
+                } // end b_ijk
+            } // end a_ijk
 
             // This inner loop performs the operation
             // R_{ijk}^{abc} += - f_{il} t_{ljk}^{abc} - f_{jl} t_{ilk}^{abc} - f_{kl} t_{ijl}^{abc}
@@ -1325,23 +1334,29 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
                 }
             }
 
+            // Keep track of residual norm
+            R_iajbkc_rms[ijk] = R_ijk->rms();
+
+            // Save an updated T_ijk to disk
+            std::stringstream t_new_name;
+            t_new_name << "T_new " << (ijk);
+            SharedMatrix T_ijk_new = T_ijk->clone();
+            T_ijk_new->set_name(t_new_name.str());
+
             // => Update T3 Amplitudes (Jiang Eq. 112) <= //
             for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {
                 for (int b_ijk = 0; b_ijk < ntno_ijk; ++b_ijk) {
                     for (int c_ijk = 0; c_ijk < ntno_ijk; ++c_ijk) {
-                        (*T_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) -= (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) /
+                        (*T_ijk_new)(a_ijk, b_ijk * ntno_ijk + c_ijk) -= (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) /
                             ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk) 
                                 - (*F_lmo_)(i, i) - (*F_lmo_)(j, j) - (*F_lmo_)(k, k));
-                    }
-                }
-            }
+                    } // end a_ijk
+                } // end b_ijk
+            } // end c_ijk
 
-            if (write_amplitudes_) {
+            // Save T_ijk_new (T_ijk will be updated when energy is computed)
 #pragma omp critical
-                T_ijk->save(psio_, PSIF_DLPNO_TRIPLES, psi::Matrix::SubBlocks);
-            }
-            
-            R_iajbkc_rms[ijk] = R_ijk->rms();
+            T_ijk_new->save(psio_, PSIF_DLPNO_TRIPLES, psi::Matrix::SubBlocks);
         }
 
         // evaluate convergence

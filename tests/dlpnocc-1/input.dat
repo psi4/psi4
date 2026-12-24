@@ -12,6 +12,11 @@ ref_dfccsd_tot           =    -76.238084351147              #TEST
 ref_dfccsd_t_corl        =     -0.214333036603              #TEST
 ref_dfccsd_t_tot         =    -76.241120312197              #TEST
 
+ref_dlpno_ccsd_corl      =     -0.211297047465              #TEST
+ref_dlpno_ccsd_tot       =    -76.238084323059              #TEST
+ref_dlpno_ccsd_t_corl    =     -0.214333003682              #TEST
+ref_dlpno_ccsd_t_tot     =    -76.241120279277              #TEST
+
 molecule h2o {
 O
 H 1 0.957
@@ -22,8 +27,8 @@ symmetry c1
 set basis cc-pvdz
 set freeze_core True
 set scf_type df
-set e_convergence 1.0e-8
-set r_convergence 1.0e-8
+set e_convergence 1.0e-10
+set r_convergence 1.0e-10
 set t_cut_pno 0.0
 set t_cut_do 0.0
 set t_cut_mkn 0.0
@@ -33,16 +38,30 @@ set t_cut_mkn_triples 0.0
 set dlpno_toggle_memory false
 
 print('   Testing DLPNO-CCSD(T) ...')
+set_num_threads(1)
 val = energy('dlpno-ccsd(t)')
 
 # The DLPNO-CCSD(T) energy should exactly match DF-CCSD(T) with these parameters
-compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                           #TEST
-compare_values(ref_dfccsd_corl, variable('CCSD CORRELATION ENERGY'), 7, 'ccsd corl')          #TEST
-compare_values(ref_dfccsd_tot, variable('CCSD TOTAL ENERGY'), 7, 'ccsd tot')                  #TEST
-compare_values(ref_dfccsd_t_corl, variable('CCSD(T) CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_dfccsd_t_tot, variable('CCSD(T) TOTAL ENERGY'), 7, 'ccsd(t) tot')          #TEST
-compare_values(ref_scf, variable('CURRENT REFERENCE ENERGY'), 7, 'scf ref')                   #TEST
-compare_values(ref_dfccsd_t_corl, variable('CURRENT CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_dfccsd_t_tot, variable('CURRENT ENERGY'), 7, 'ccsd(t) tot')                #TEST
-compare_values(ref_dfccsd_t_tot, val, 7, 'ccsd(t) return')                                    #TEST
+e_ccsd_corl_1t   =  variable('CCSD CORRELATION ENERGY')
+e_ccsd_tot_1t    =  variable('CCSD TOTAL ENERGY')
+e_ccsd_t_corl_1t =  variable('CCSD(T) CORRELATION ENERGY')
+e_ccsd_t_tot_1t  =  variable('CCSD(T) TOTAL ENERGY')
+
+compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                             #TEST
+compare_values(ref_dfccsd_corl, e_ccsd_corl_1t, 7, 'ccsd corl')                                 #TEST
+compare_values(ref_dfccsd_tot, e_ccsd_tot_1t, 7, 'ccsd tot')                                    #TEST
+compare_values(ref_dfccsd_t_corl, e_ccsd_t_corl_1t, 7, 'ccsd(t) corl')                          #TEST
+compare_values(ref_dfccsd_t_tot, e_ccsd_t_tot_1t, 7, 'ccsd(t) tot')                             #TEST
+compare_values(ref_scf, variable('CURRENT REFERENCE ENERGY'), 7, 'scf ref')                     #TEST
+compare_values(ref_dfccsd_t_corl, variable('CURRENT CORRELATION ENERGY'), 7, 'ccsd(t) corl')    #TEST
+compare_values(ref_dfccsd_t_tot, variable('CURRENT ENERGY'), 7, 'ccsd(t) tot')                  #TEST
+compare_values(ref_dfccsd_t_tot, val, 7, 'ccsd(t) return')                                      #TEST
 clean()
+
+set_num_threads(4)
+e_threaded = energy('dlpno-ccsd(t)')
+compare_values(e_ccsd_corl_1t, variable('CCSD CORRELATION ENERGY'), 9, 'ccsd corl thread')         #TEST
+compare_values(e_ccsd_tot_1t, variable('CCSD TOTAL ENERGY'), 9, 'ccsd tot thread')                 #TEST
+compare_values(e_ccsd_t_corl_1t, variable('CCSD(T) CORRELATION ENERGY'), 9, 'ccsd(t) corl thread') #TEST
+compare_values(e_ccsd_t_tot_1t, variable('CCSD(T) TOTAL ENERGY'), 9, 'ccsd(t) tot thread')         #TEST
+compare_values(val, e_threaded, 9, 'ccsd(t) thread test')                                          #TEST
