@@ -740,8 +740,9 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
         // number of LMOs in the triplet domain
         const int nlmo_ijk = lmotriplet_to_lmos_[ijk].size();
-        // number of PAOs in the triplet domain (before removing linear dependencies)
-        const int npao_ijk = lmotriplet_to_paos_[ijk].size();
+        // PAOs in the triplet domain (before removing linear dependencies)
+        const auto &paos_ijk = lmotriplet_to_paos_[ijk];
+        const int npao_ijk = paos_ijk.size();
         // number of auxiliary functions in the triplet domain
         const int naux_ijk = lmotriplet_to_ribfs_[ijk].size();
 
@@ -786,20 +787,21 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
             const double* qab_q = qab_[q]->get_const_pointer(); // (Q | uv)
 
             for (int u_ijk = 0; u_ijk < npao_ijk; ++u_ijk) {
-                int u = lmotriplet_to_paos_[ijk][u_ijk];
+                int u = paos_ijk[u_ijk];
                 const auto &u_pao_pairs = riatom_to_pao_pairs_dense_[centerq][u];
+                double* q_vv_u = &(*q_vv_pao)(u_ijk, 0); // row u_{ijk}
                 for (int v_ijk = 0; v_ijk < npao_ijk; ++v_ijk) {
-                    int v = lmotriplet_to_paos_[ijk][v_ijk];
+                    int v = paos_ijk[v_ijk];
                     int uv_idx = u_pao_pairs[v];
                     if (uv_idx == -1) continue;
-                    (*q_vv_pao)(u_ijk, v_ijk) = qab_q[uv_idx];
+                    q_vv_u[v_ijk] = qab_q[uv_idx];
                 } // end v_ijk
             } // end u_ijk
             
             // naux_{ijk} * npao_{ijk}^{2} * ntno_{ijk} (this is the most expensive operation in this loop)
             q_vv_half->gemm(true, false, 1.0, X_tno_[ijk], q_vv_pao, 0.0);
             q_vv->gemm('N', 'N', ntno_ijk, ntno_ijk, npao_ijk, 1.0, q_vv_half, npao_ijk, X_tno_[ijk], ntno_ijk, 0.0,
-                       ntno_ijk, 0, 0, q_ijk * ntno_ijk * ntno_ijk);
+                       ntno_ijk, 0, 0, static_cast<size_t>(q_ijk) * ntno_ijk * ntno_ijk);
 
             // naux_ijk * npao_ijk^2 * ntno_{ijk}
         } // end q_ijk
@@ -912,7 +914,7 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
                 auto S_il_ijk = linalg::doublet(X_pno_[il], submatrix_rows(*S_ijk, il_idx_list), true, false);
                 // (a_{il}, b_{il}) -> (a_{ijk}, b_{ijk})
                 auto T_il = linalg::triplet(S_il_ijk, T_iajb_[il], S_il_ijk, true, false, false);
-                ::memcpy(&(*T_il_list)(l_ijk, 0), &(*T_il)(0, 0), ntno_ijk * ntno_ijk * sizeof(double));
+                ::memcpy(&(*T_il_list)(l_ijk, 0), &(*T_il)(0, 0), static_cast<size_t>(ntno_ijk) * ntno_ijk * sizeof(double));
             }      // end l_ijk
 
             // Jiang Eq. 109b
