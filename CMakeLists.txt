@@ -258,7 +258,7 @@ file(TO_CMAKE_PATH "${CMAKE_PREFIX_PATH}" _cmake_CMAKE_PREFIX_PATH)
 set(_psi4_core_device_args)
     # Only forward what's set as empty CMAKE_CUDA_ARCHITECTURES is an error and FindMAGMA skips its pkg-config lookup whenever MAGMA_ROOT_DIR is defined, even empty
     # Typed cache args keep a multi-flag CMAKE_EXE_LINKER_FLAGS intact
-foreach(_var CMAKE_CUDA_HOST_COMPILER CMAKE_CUDA_ARCHITECTURES MAGMA_ROOT_DIR MAGMA_INCLUDE_DIR MAGMA_LIBRARY CMAKE_EXE_LINKER_FLAGS)
+foreach(_var CUDAToolkit_ROOT CUDAToolkit_rt_LIBRARY CMAKE_CUDA_HOST_COMPILER CMAKE_CUDA_ARCHITECTURES MAGMA_ROOT_DIR MAGMA_INCLUDE_DIR MAGMA_LIBRARY CMAKE_EXE_LINKER_FLAGS)
     if(NOT "${${_var}}" STREQUAL "")
         list(APPEND _psi4_core_device_args "-D${_var}:STRING=${${_var}}")
     endif()
@@ -400,8 +400,6 @@ ExternalProject_Add(psi4-core
               -DOpenMP_iomp5_LIBRARY=${OpenMP_iomp5_LIBRARY}
               -DOpenMP_libiomp5md_LIBRARY=${OpenMP_libiomp5md_LIBRARY}
               -DOpenMP_pthread_LIBRARY=${OpenMP_pthread_LIBRARY}
-              -DCUDAToolkit_ROOT=${CUDAToolkit_ROOT}
-              -DCUDAToolkit_rt_LIBRARY=${CUDAToolkit_rt_LIBRARY}
               -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
               -DENABLE_CYTHONIZE=${ENABLE_CYTHONIZE}
               -Dpsi4_SHGSHELL_ORDERING=${psi4_SHGSHELL_ORDERING}
