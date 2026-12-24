@@ -1,4 +1,5 @@
 list(APPEND sources
+  df_deriv.cc
   jk_grad.cc
   response.cc
   scf_grad.cc
