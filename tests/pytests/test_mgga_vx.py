@@ -252,7 +252,7 @@ def test_gradient_grid_response(func, ref, geom):
 
 
 @pytest.mark.d2ints
-@pytest.mark.parametrize("func", ["SVWN", "PBE", "TPSS"])  # LDA, GGA, meta-GGA
+@pytest.mark.parametrize("func", ["SVWN", "PBE", "TPSS", "B3LYP"])  # LDA, GGA, meta-GGA, hybrid
 @pytest.mark.parametrize("ref,geom", [("rks", _WATER), ("uks", _NH2)])
 def test_hessian_grid_response(func, ref, geom):
     """End-to-end analytic Hessian (dertype=2) through the full driver
@@ -261,7 +261,8 @@ def test_hessian_grid_response(func, ref, geom):
     the Hessian grid-response classes, including the second weight derivatives,
     over the whole matrix. Run for an LDA, a GGA, and a meta-GGA functional,
     restricted and unrestricted, to drive every ansatz branch of the newly
-    enabled GGA/meta-GGA analytic Hessians and their grid-response terms."""
+    enabled GGA/meta-GGA analytic Hessians and their grid-response terms, and
+    for a global hybrid to combine them with exact exchange."""
     psi4.core.clean()
     psi4.set_options(_gr_opts(ref, True))
     mol = psi4.geometry(geom)
@@ -272,6 +273,23 @@ def test_hessian_grid_response(func, ref, geom):
     psi4.set_options(_gr_opts(ref, True))
     H_findif = np.array(psi4.hessian(func, dertype=1, molecule=mol))
     assert np.max(np.abs(H_analytic - H_findif)) < 1e-6
+
+
+@pytest.mark.d2ints
+def test_hessian_range_separated_findif():
+    """There is no analytic Hessian for range-separated hybrids yet, so a
+    Hessian without an explicit dertype must use finite differences of the
+    analytic gradients instead of stopping with an error."""
+    opts = {"basis": "sto-3g", "scf_type": "pk", "reference": "rks",
+            "dft_spherical_points": 110, "dft_radial_points": 30}
+    hessians = []
+    for kwargs in ({}, {"dertype": 1}):
+        psi4.core.clean()
+        psi4.set_options(opts)
+        mol = psi4.geometry("H\nH 1 0.75")
+        hessians.append(np.array(psi4.hessian("CAM-B3LYP", molecule=mol, **kwargs)))
+    assert np.max(np.abs(hessians[0])) > 0.1
+    assert np.allclose(hessians[0], hessians[1], atol=1e-8)
 
 
 # Distorted water and NH2 placed off every symmetry plane, so that every
