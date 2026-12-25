@@ -2628,6 +2628,13 @@ std::shared_ptr<Matrix> USCFDeriv::hessian_response()
         double** Tap = Ta->pointer();
         double** Tbp = Tb->pointer();
 
+        // Write some junk for now, to set the sizing for PSIO: the batches below alternate between the alpha and
+        // beta entries, and an entry cannot grow once another one has been written after it
+        for (int pert = 0; pert < 3 * natom; ++pert) {
+            psio_->write(PSIF_HESS,"Uai^A_a",(char*)Tap[0], static_cast<size_t> (navir) * naocc * sizeof(double),next_Uaia,&next_Uaia);
+        }
+        next_Uaia = PSIO_ZERO;
+
         for (int A = 0; A < 3 * natom; A+=max_A) {
             int nA = max_A;
             if (A + max_A >= 3 * natom) {
