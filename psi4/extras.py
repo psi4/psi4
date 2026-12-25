@@ -184,6 +184,8 @@ _addons_ = {
     "ooo": _CMake_to_Py_boolean("@ENABLE_OpenOrbitalOptimizer@"),
     "qcmanybody": which_import("qcmanybody", return_bool=True),
     "otr": _CMake_to_Py_boolean("@ENABLE_OpenTrustRegion@"),
+    "cuest": _CMake_to_Py_boolean("@ENABLE_cuEST@"),
+    "pycuest": which_import("cuest", return_bool=True),
 }
 
 
