@@ -252,7 +252,7 @@ def test_gradient_grid_response(func, ref, geom):
 
 
 @pytest.mark.d2ints
-@pytest.mark.parametrize("func", ["SVWN", "PBE", "TPSS", "B3LYP"])  # LDA, GGA, meta-GGA, hybrid
+@pytest.mark.parametrize("func", ["SVWN", "PBE", "TPSS", "B3LYP", "CAM-B3LYP"])  # LDA, GGA, meta-GGA, hybrids
 @pytest.mark.parametrize("ref,geom", [("rks", _WATER), ("uks", _NH2)])
 def test_hessian_grid_response(func, ref, geom):
     """End-to-end analytic Hessian (dertype=2) through the full driver
@@ -262,7 +262,7 @@ def test_hessian_grid_response(func, ref, geom):
     over the whole matrix. Run for an LDA, a GGA, and a meta-GGA functional,
     restricted and unrestricted, to drive every ansatz branch of the newly
     enabled GGA/meta-GGA analytic Hessians and their grid-response terms, and
-    for a global hybrid to combine them with exact exchange."""
+    for global and range-separated hybrids to combine them with exact exchange."""
     psi4.core.clean()
     psi4.set_options(_gr_opts(ref, True))
     mol = psi4.geometry(geom)
@@ -276,20 +276,20 @@ def test_hessian_grid_response(func, ref, geom):
 
 
 @pytest.mark.d2ints
-def test_hessian_range_separated_findif():
-    """There is no analytic Hessian for range-separated hybrids yet, so a
-    Hessian without an explicit dertype must use finite differences of the
-    analytic gradients instead of stopping with an error."""
-    opts = {"basis": "sto-3g", "scf_type": "pk", "reference": "rks",
-            "dft_spherical_points": 110, "dft_radial_points": 30}
+@pytest.mark.parametrize("scf_type", ["mem_df", "disk_df"])
+@pytest.mark.parametrize("ref,geom", [("rks", _WATER), ("uks", _NH2)])
+def test_hessian_range_separated_df(scf_type, ref, geom):
+    """Analytic Hessian of a range-separated hybrid with density fitting, where the
+    long-range exchange has mixed Coulomb and erf three-index integrals. The
+    tolerance is looser than with exact integrals, since the DF response code
+    does not treat the left and right orbitals of long-range exchange alike."""
     hessians = []
-    for kwargs in ({}, {"dertype": 1}):
+    for dertype in (2, 1):
         psi4.core.clean()
-        psi4.set_options(opts)
-        mol = psi4.geometry("H\nH 1 0.75")
-        hessians.append(np.array(psi4.hessian("CAM-B3LYP", molecule=mol, **kwargs)))
-    assert np.max(np.abs(hessians[0])) > 0.1
-    assert np.allclose(hessians[0], hessians[1], atol=1e-8)
+        psi4.set_options({**_gr_opts(ref, True), "scf_type": scf_type})
+        mol = psi4.geometry(geom)
+        hessians.append(np.array(psi4.hessian("CAM-B3LYP", dertype=dertype, molecule=mol)))
+    assert np.max(np.abs(hessians[0] - hessians[1])) < 1e-5
 
 
 # Distorted water and NH2 placed off every symmetry plane, so that every

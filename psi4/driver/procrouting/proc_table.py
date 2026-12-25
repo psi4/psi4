@@ -298,12 +298,10 @@ for key in functionals:
 
     # Gradients and Hessians. The driver takes a registered Hessian to mean that analytic
     # gradients exist too, so a functional without gradients (double hybrids, VV10) must not
-    # get a Hessian either. Range-separated hybrids have analytic gradients but not Hessians
-    # yet, so they are left to finite differences of gradients.
+    # get a Hessian either.
     if not (ssuper.is_c_hybrid() or ssuper.is_c_lrc() or ssuper.needs_vv10()):
         procedures['gradient'][key] = proc.select_scf_gradient
-        if not ssuper.is_x_lrc():
-            procedures['hessian'][key] = proc.run_scf_hessian
+        procedures['hessian'][key] = proc.run_scf_hessian
 
 # Integrate CFOUR with driver routines
 for ssuper in interface_cfour.cfour_list():

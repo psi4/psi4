@@ -29,7 +29,10 @@
 #ifndef SCF_GRAD_H
 #define SCF_GRAD_H
 
+#include "jk_grad.h"
+
 #include "psi4/libfock/jk.h"
+#include "psi4/libmints/twobody.h"
 #include "psi4/libmints/wavefunction.h"
 #include "psi4/libmints/typedefs.h"
 #include "psi4/libscf_solver/hf.h"
@@ -44,6 +47,21 @@ namespace scf {
 
 namespace scfgrad {
 
+/// One pass over the two-electron integral derivatives in the skeleton derivatives of the Fock matrix
+struct JKDerivPass {
+    JKOperator op;
+    double omega;
+    /// Weights of the Coulomb and exchange terms in this pass
+    double Jscale;
+    double Kscale;
+    /// Add to the result of the previous passes?
+    bool accumulate;
+
+    std::unique_ptr<TwoBodyAOInt> eri(IntegralFactory& factory, int deriv) const {
+        return operator_eri(factory, op, omega, deriv);
+    }
+};
+
 class SCFDeriv : public Wavefunction {
 
 protected:
@@ -54,6 +72,9 @@ protected:
     std::shared_ptr<VBase> potential_;
     std::map<std::string, SharedMatrix> gradients_;
     std::map<std::string, SharedMatrix> hessians_;
+
+    /// Passes that give the Coulomb and exact exchange terms of the functional
+    std::vector<JKDerivPass> jk_deriv_passes() const;
 
 public:
     SCFDeriv(std::shared_ptr<scf::HF> ref_wfn, Options& options);
@@ -103,7 +124,7 @@ protected:
                    std::shared_ptr<Matrix> C1, 
                    std::shared_ptr<Matrix> C1occ,
                    std::shared_ptr<Matrix> D2, 
-                   int nso, int nocc, int nvir, bool alpha);
+                   int nso, int nocc, int nvir, bool alpha, const JKDerivPass& pass);
 
     // Compute the JK contribution to the the overlap derivative *
     //   TEI term  on the right-side of the CP-SCF equations.
