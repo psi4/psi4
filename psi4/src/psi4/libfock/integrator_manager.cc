@@ -34,6 +34,8 @@
 #include "psi4/libmints/petitelist.h"
 #include "psi4/libpsi4util/exception.h"
 
+#include <utility>
+
 
 namespace psi {
 void DensityFunctionalIntegratorManager::set_D(std::vector<SharedMatrix> Dvec) {
@@ -71,6 +73,20 @@ void DensityFunctionalIntegratorManager::set_D(std::vector<SharedMatrix> Dvec) {
             D_AO_[i]->copy(Dvec[i]);
         }
     }
+}
+
+void DensityFunctionalIntegratorManager::set_Cocc(std::vector<SharedMatrix> Coccvec) {
+    if (Coccvec.size() > 2) {
+        throw PSIEXCEPTION("DensityFunctionalIntegratorManager::set_Cocc: Can only set up to two Cocc matrices.");
+    }
+
+    for (const auto& Cocc : Coccvec) {
+        if (Cocc->nirrep() != 1) {
+            throw PSIEXCEPTION("DensityFunctionalIntegratorManager::set_Cocc: Occupied orbitals must be in the AO basis.");
+        }
+    }
+
+    Cocc_AO_ = std::move(Coccvec);
 }
 
 namespace {
