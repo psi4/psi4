@@ -2056,18 +2056,27 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
     2. Molden file for CI/MCSCF computation using NO roots.
        Any method returning a ``CIWavefunction`` object will work: ``detci``,
        ``fci``, ``casscf``, etc. The first two arguments of ``get_opdm`` can be
-       set to ``n, n`` where n => 0 selects the root to write out, provided
+       set to ``n, n`` where n >= 0 selects the root to write out, provided
        these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
        third argument controls the spin (``"A"``, ``"B"`` or ``"SUM"``) and the final
        boolean option determines whether inactive orbitals are included.
+       A single-root ``detci`` or ``fci`` energy computation does not form the density by default, so set
+       :term:`OPDM <OPDM (DETCI)>` as below. With :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>` > 1 it is formed automatically.
 
+       >>> set_options({'opdm': True})
        >>> E, wfn = energy('detci', return_wfn=True)
        >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True))
 
-    3. The following produces **an INCORRECT Molden file**, because the
-       ``molden`` function needs orbitals in the MO basis (which are internally
-       converted and written to the Molden file in the AO basis). The correct
-       usage is given in the next point.
+       If only ``density_a`` is given, it is also used as the beta density. This is wrong when the two
+       differ, as in open-shell systems, so pass both in that case:
+
+       >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True), density_b=wfn.get_opdm(0, 0, "B", True))
+
+    3. The following produces **an INCORRECT Molden file** for two reasons. First, the
+       ``molden`` function needs the density in the MO basis, but ``wfn.Da()`` is in the
+       SO basis. Second, an energy call does not compute the CCSD density, so ``wfn.Da()``
+       still holds the SCF density, and transforming it to the MO basis would not give CCSD
+       natural orbitals. The correct usage is given in the next point.
 
        >>> E, wfn = energy('ccsd', return_wfn=True)
        >>> molden(wfn, 'ccsd_no.molden', density_a=wfn.Da())

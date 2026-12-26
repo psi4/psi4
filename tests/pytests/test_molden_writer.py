@@ -52,6 +52,35 @@ def test_H2O_molden(inp_h2o, datadir):
     wfn.write_molden(molden_file, do_virtual=inp_h2o['do_virtual'], use_natural=inp_h2o['use_natural'])
     assert psi4.compare_moldenfiles(ref, molden_file)
 
+# SCF MOLDEN_WRITE keyword: scf_helper writes the file itself, without a write_molden call
+# in the input. Regression test for psi4/psi4#3552, where this raised AttributeError.
+@pytest.mark.parametrize('inp_h2o_kw', [
+    pytest.param({'name': 'h2o_normal', 'molden_with_virtual': True}, id='h2o_normal'),
+    pytest.param({'name': 'dovirt_false', 'molden_with_virtual': False}, id='dovirt_false'),
+    ])
+def test_H2O_scf_molden_write(inp_h2o_kw, datadir):
+    mol = psi4.geometry("""
+            0 1
+            O
+            H   1   0.951342
+            H   1   0.951342   2   112.505645
+            """)
+    psi4.set_options({
+        'basis': 'dz',
+        'scf_type': 'pk',
+        'e_convergence': 9,
+        'd_convergence': 9,
+        'scf__molden_write': True,
+        'molden_with_virtual': inp_h2o_kw['molden_with_virtual'],
+        })
+    molden_file = psi4.core.get_writer_file_prefix(mol.name()) + ".molden"
+    if os.path.exists(molden_file):
+        os.remove(molden_file)
+    ref = datadir.join(f"{inp_h2o_kw['name']}.ref")
+    psi4.energy('scf', molecule=mol)
+    assert os.path.isfile(molden_file), f"SCF MOLDEN_WRITE did not write {molden_file}"
+    assert psi4.compare_moldenfiles(ref, molden_file)
+
 @pytest.mark.parametrize('inp_h2o_density', [
     pytest.param({'name': 'orbso_density', 'energy': 'ccsd', 'do_virtual':True, 'use_natural': True}, id='orbso_density'),
     ])
