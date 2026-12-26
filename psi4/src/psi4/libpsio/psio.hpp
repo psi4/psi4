@@ -251,6 +251,22 @@ class PSI_API PSIO {
      **                   byte after the end of the write request.
      */
     void write(size_t unit, const char *key, char *buffer, size_t size, psio_address start, psio_address *end);
+    /** Reserves space for a TOC entry in a PSI file without writing any data to it.
+     **
+     **  The next entry in a file starts right where this one ends, so an entry can only grow while it is the last one.
+     **  Reserve its full size first if its data will be written in pieces with other entries added in between, or out
+     **  of order. An entry that is already large enough is left as it is, and existing data is never changed.
+     **
+     **  The contents of the reserved space are undefined until they are written. On most file systems the space is also
+     **  not taken up on the disk before then, so a full disk is only noticed when the data is written.
+     **
+     **  \param unit    = The PSI unit number used to identify the file to all read
+     **                   and write functions.
+     **  \param key     = The TOC keyword identifying the desired entry.
+     **  \param size    = The full size of the entry in bytes.
+     */
+    void reserve(size_t unit, const char *key, size_t size);
+    void reserve(size_t unit, const std::string& key, size_t size) { reserve(unit, key.c_str(), size); };
 
     void read_entry(size_t unit, const char *key, char *buffer, size_t size);
     void read_entry(size_t unit, const std::string& key, char *buffer, size_t size) { read_entry(unit, key.c_str(), buffer, size); };
@@ -347,6 +363,10 @@ class PSI_API PSIO {
 
     /// Read the table of contents for file number 'unit'.
     void tocread(size_t unit);
+
+    /// Do everything that write() does short of writing the data: find or create the entry, extend it if it is too
+    /// small, and update the TOC. Returns the global address at which the data goes.
+    psio_address prepare_write(size_t unit, const char *key, size_t size, psio_address start);
 
     friend class AIO_Handler;
 
