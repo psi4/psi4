@@ -1,0 +1,66 @@
+#! MP2-F12/3C(FIX) and DF-MP2-F12/3C(FIX) of water in the field of an external point charge.
+#! The external potential is part of the Fock operator of the reference and has to enter the
+#! Fock matrix in the orbital (OBS) and in the complementary auxiliary (CABS) space alike.
+#! If it is left out of the F12 Fock matrix (Psi4 <= 1.11), the occupied orbitals violate the
+#! Brillouin condition and the CABS singles correction comes out about twice too large here.
+#! Reference values are from Psi4 with the external potential in the F12 Fock matrix; the CABS
+#! singles agree to 1e-12 with an independent NumPy evaluation of the OBS+CABS Fock matrix, and
+#! all values agree with a calculation that replaces the point charge by a bare nucleus.
+
+#                                         conv               df
+# F12 CABS CORRECTION ENERGY
+#   no point charge                -0.003252198378    -0.003252418258
+#   point charge, V_ext in Fock    -0.003511687967    -0.003512608861    (this test)
+#   point charge, V_ext missing    -0.006251369959    -0.006251620322    (Psi4 <= 1.11)
+
+ref = {
+    "conv": {
+        "SCF TOTAL ENERGY":            -76.084859078113,    # TEST
+        "MP2 CORRELATION ENERGY":       -0.240265115509,    # TEST
+        "MP2-F12 CORRECTION ENERGY":    -0.055459725055,    # TEST
+        "F12 CABS CORRECTION ENERGY":   -0.003511687967,    # TEST
+        "MP2-F12 TOTAL ENERGY":        -76.384095606644,    # TEST
+    },
+    "df": {
+        "SCF TOTAL ENERGY":            -76.084871578304,    # TEST
+        "MP2 CORRELATION ENERGY":       -0.240258819584,    # TEST
+        "MP2-F12 CORRECTION ENERGY":    -0.055463930980,    # TEST
+        "F12 CABS CORRECTION ENERGY":   -0.003512608861,    # TEST
+        "MP2-F12 TOTAL ENERGY":        -76.384106937729,    # TEST
+    },
+}
+
+molecule h2o {
+0 1
+O  0.000  0.000  0.000
+H  0.757  0.586  0.000
+H -0.757  0.586  0.000
+symmetry c1
+no_com
+no_reorient
+}
+
+# +1 e point charge 3 Angstrom from O on the C2 axis, on the side away from the H atoms [a0]
+external_potentials = [[1.0, [0.0, -3.0 / psi_bohr2angstroms, 0.0]]]
+
+set {
+  basis          cc-pvdz-f12
+  freeze_core    true
+  e_convergence  1e-10
+  d_convergence  1e-10
+}
+
+for mp2_type, scf_type in [("conv", "pk"), ("df", "df")]:
+    set scf_type $scf_type
+    set mp2_type $mp2_type
+
+    print(f'   Testing {mp2_type.upper()} MP2-F12/3C(FIX) with an external point charge ...')
+    val, wfn = energy('mp2-f12', return_wfn=True, external_potentials=external_potentials)
+
+    for qcvar, ref_val in ref[mp2_type].items():
+        # the DF F12 doubles correction is only reproducible to a few 1e-9 Eh
+        atol = 1.e-7 if (mp2_type == "df" and "F12" in qcvar and "CABS" not in qcvar) else 1.e-8
+        compare_values(ref_val, variable(qcvar), atol, f"{mp2_type} {qcvar}")            #TEST
+        compare_values(ref_val, wfn.variable(qcvar), atol, f"{mp2_type} wfn {qcvar}")    #TEST
+
+    clean()

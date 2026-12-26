@@ -392,3 +392,97 @@ def test_extern_points_diffuse(ep, anskey):
 
     ene = psi4.energy("hf/6-31G*", molecule=water, external_potentials=ep)
     psi4.compare_values(ans[anskey]["energy"], ene, 6, anskey)
+
+
+def _extern_points_and_diffuse(points=None, diffuse=None):
+    """Assemble an ExternalPotential like the driver does via a throwaway wavefunction."""
+    from psi4.driver.procrouting.proc import _set_external_potentials_to_wavefunction
+
+    mol = psi4.core.Molecule.from_arrays(units="Bohr", geom=[0, 0, 0, 0, 0, 1.4], elem=["H", "H"],
+                                         fix_symmetry="c1", fix_com=True, fix_orientation=True)
+    wfn = psi4.core.Wavefunction.build(mol, "sto-3g")
+    ep = {}
+    if points is not None:
+        ep["points"] = points
+    if diffuse is not None:
+        ep["diffuse"] = diffuse
+    _set_external_potentials_to_wavefunction(ep, wfn)
+    return wfn.external_pot()
+
+
+_extern_h2o_bohr = [-1.47172438,  0.0,         2.14046066,
+                    -1.25984639,  1.44393784,  3.22442268,
+                    -1.25984639, -1.44393784,  3.22442079]
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("screening", ["csam", "schwarz", "density", "none"])
+def test_extern_diffuse_screening(screening):
+    """The potential of diffuse charges must not depend on the integral screening algorithm.
+    Diffuse charges used to be dropped silently with ``SCREENING NONE``."""
+
+    water = psi4.core.Molecule.from_arrays(units="Bohr", geom=_extern_h2o_bohr, elem=["O", "H", "H"],
+                                           fix_symmetry="c1", fix_com=True, fix_orientation=True)
+    basis = psi4.core.BasisSet.build(water, "BASIS", "6-31G*")
+    ep = _extern_points_and_diffuse(diffuse=[[-0.834, 3.11659683, 0.0, -4.45223948, 0.5],
+                                             [0.417, 1.02944157, 0.0, -7.18088971, 2.0]])
+
+    psi4.set_options({"screening": "csam"})
+    ref = ep.computePotentialMatrix(basis).np
+    assert np.abs(ref).max() > 1.e-2
+
+    psi4.set_options({"screening": screening})
+    mat = ep.computePotentialMatrix(basis).np
+    assert psi4.compare_values(ref, mat, 1.e-12, f"diffuse potential, screening={screening}")
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("kind", ["points", "diffuse", "points_diffuse"])
+def test_extern_mixed_basis(kind):
+    """<bs1|V_ext|bs2> between two basis sets, as needed for OBS/CABS blocks in explicitly correlated methods,
+    must reproduce the corresponding block of the single-basis potential matrix."""
+
+    water = psi4.core.Molecule.from_arrays(units="Bohr", geom=_extern_h2o_bohr, elem=["O", "H", "H"],
+                                           fix_symmetry="c1", fix_com=True, fix_orientation=True)
+    points = [[-0.834, 3.11659683, 0.0, -4.45223948], [0.417, 1.02944157, 0.0, -7.18088971]]
+    diffuse = [[0.417, 1.02944157, 0.0, -1.72359012, 0.5], [-0.3, 0.2, 3.0, 1.0, 2.0]]
+    ep = _extern_points_and_diffuse(points=points if "points" in kind else None,
+                                    diffuse=diffuse if "diffuse" in kind else None)
+
+    # two separate BasisSet objects: the second is not recognized as "the same basis" and takes the mixed-basis route
+    bs1 = psi4.core.BasisSet.build(water, "BASIS", "6-31G*")
+    bs1_again = psi4.core.BasisSet.build(water, "BASIS", "6-31G*")
+    bs2 = psi4.core.BasisSet.build(water, "BASIS", "cc-pVDZ")
+
+    # diffuse charges between different basis sets need unscreened three-center integrals
+    psi4.set_options({"screening": "none"})
+
+    ref = ep.computePotentialMatrix(bs1).np
+    assert np.abs(ref).max() > 1.e-2
+    assert psi4.compare_values(ref, ep.computePotentialMatrix(bs1, bs1).np, 1.e-12, f"{kind}: same basis object")
+    assert psi4.compare_values(ref, ep.computePotentialMatrix(bs1, bs1_again).np, 1.e-12, f"{kind}: equal basis sets")
+
+    v12 = ep.computePotentialMatrix(bs1, bs2).np
+    v21 = ep.computePotentialMatrix(bs2, bs1).np
+    assert v12.shape == (bs1.nbf(), bs2.nbf())
+    assert psi4.compare_values(v12, v21.T, 1.e-12, f"{kind}: <bs1|V|bs2> = <bs2|V|bs1>^T")
+
+    if "diffuse" in kind:
+        psi4.set_options({"screening": "csam"})
+        with pytest.raises(RuntimeError, match="SCREENING = NONE"):
+            ep.computePotentialMatrix(bs1, bs2)
+
+
+def test_extern_mixed_basis_matrix_error():
+    """A potential given as a matrix in the orbital basis cannot be evaluated between two basis sets."""
+
+    water = psi4.core.Molecule.from_arrays(units="Bohr", geom=_extern_h2o_bohr, elem=["O", "H", "H"],
+                                           fix_symmetry="c1", fix_com=True, fix_orientation=True)
+    bs1 = psi4.core.BasisSet.build(water, "BASIS", "6-31G*")
+    bs2 = psi4.core.BasisSet.build(water, "BASIS", "cc-pVDZ")
+    ep = psi4.core.ExternalPotential()
+    ep.setMatrix(psi4.core.Matrix(bs1.nbf(), bs1.nbf()))
+
+    assert ep.computePotentialMatrix(bs1, bs1).np.shape == (bs1.nbf(), bs1.nbf())
+    with pytest.raises(RuntimeError, match="cannot be evaluated between two different basis sets"):
+        ep.computePotentialMatrix(bs1, bs2)
