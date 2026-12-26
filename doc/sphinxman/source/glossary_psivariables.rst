@@ -902,8 +902,8 @@ PSI Variables by Alpha
 
 .. psivar:: DLPNO DIPOLE ENERGY
 
-   Dipole correction [E_h] for distant occupied orbital pairs screened out
-   of DLPNO-MP2, DLPNO-CCSD, and DLPNO-CCSD(T). Each pair contributes once.
+   Sum of the dipole energies [E_h] of distant occupied orbital pairs
+   screened out of DLPNO-MP2, DLPNO-CCSD, and DLPNO-CCSD(T).
 
 .. psivar:: DLPNO LMP2 WEAK PAIR ENERGY
    DLPNO SC-LMP2 PAIR ENERGY

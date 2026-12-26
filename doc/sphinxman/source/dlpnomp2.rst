@@ -143,9 +143,9 @@ The error in :math:`E^{(2)}` scales quadratically with the error in the amplitud
 No local approximations have been made so far, and this iterative approach can
 be used to exactly determine :math:`E^{(2)}` with :math:`{\cal O}(N^5)` cost.
 In DLPNO-MP2, the first local approximation is to screen distant occupied
-orbital pairs ``ij``. An off-diagonal pair is screened only when **both**
-conditions hold. Its differential overlap must be at most |dlpno__t_cut_do_ij|,
-and the magnitude of its estimated pair energy must be at most |dlpno__t_cut_pre|.
+orbital pairs ``ij``. Screening an off-diagonal pair requires **both** a
+differential overlap of at most |dlpno__t_cut_do_ij| and an estimated
+pair energy whose magnitude is at most |dlpno__t_cut_pre|.
 Diagonal pairs are always retained. For sufficiently large systems, the
 number of pairs entering the local MP2 equations grows linearly with system size.
 
@@ -168,11 +168,13 @@ The pair energy estimate used for screening is
    {\epsilon_{a_i} + \epsilon_{b_j} - f_{ii} - f_{jj}}.
 
 Both dipole estimates use small virtual domains :math:`[i]` and :math:`[j]`.
-For each localized occupied orbital :math:`i`, |PSIfour| selects PAOs
-:math:`u` with :math:`DOI_{iu}` greater than |dlpno__t_cut_do_pre|,
-includes all PAOs on each selected atom, and orthogonalizes and
-canonicalizes the resulting domain. The explicit local MP2 calculation
-uses |dlpno__t_cut_do| for PAO selection instead.
+For each localized occupied orbital :math:`i`, |PSIfour| selects atoms
+with at least one projected atomic orbital (PAO) :math:`u` for which
+:math:`DOI_{iu}` exceeds |dlpno__t_cut_do_pre|. All PAOs on these atoms
+form the PAO domain of :math:`i` for prescreening. Orthogonalizing and
+canonicalizing this domain gives the virtual orbitals in :math:`[i]`.
+The explicit local MP2 calculation uses |dlpno__t_cut_do| for PAO selection.
+
 The orbital center is :math:`\mathbf{R}_i = \langle i|\mathbf{r}|i\rangle`.
 The distance between centers is :math:`R_{ij}=|\mathbf{R}_i-\mathbf{R}_j|`,
 and :math:`\widehat{\mathbf{R}}_{ij}` is the unit vector along their separation.
@@ -208,8 +210,7 @@ of a unique off-diagonal pair,
 :math:`\widetilde{e}_{ij}^{\mathrm{dip}} = e_{ij}^{\mathrm{dip}} + e_{ji}^{\mathrm{dip}}`,
 has a prefactor of :math:`-4`. The screening estimate in
 Eq. :eq:`Dipole Approximation` also uses this unique-pair convention.
-|PSIfour| stores the unique-pair energy in both matrix elements ``(i,j)``
-and ``(j,i)``, so the ordered loop adds half of each stored value:
+The total dipole correction is the sum over screened pairs,
 
 .. math::
    :label: Dipole Energy Correction

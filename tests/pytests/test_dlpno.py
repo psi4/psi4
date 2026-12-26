@@ -55,6 +55,5 @@ def test_dlpno_dipole_pair_correction():
     assert compare_values(0.0, psi4.variable("DLPNO LMP2 WEAK PAIR ENERGY"), 12, "no weak pairs with T_CUT_PRE = 0")
 
     # The dipole approximation and explicit SC-LMP2 differ by about 4% here.
-    # Double counting the dipole contribution gives a discrepancy over 100%.
     assert sc_lmp2 < -1.0e-8, f"Expected a nonzero distant-pair energy, got {sc_lmp2}"
     assert compare_values(sc_lmp2, dipole, 0.10 * abs(sc_lmp2), "dipole vs. SC-LMP2 distant-pair energy")
