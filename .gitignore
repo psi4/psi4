@@ -97,7 +97,7 @@ build*
 debug
 debug_latest
 *.sh
-TEST
+/TEST
 */test.py
 */test.dat
 install*
