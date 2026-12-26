@@ -81,6 +81,61 @@ using namespace psi;
 namespace psi {
 namespace scfgrad {
 
+namespace {
+
+/// Folds long-range exchange, if any, into the K matrices of a JK object, and returns the factor that the K matrices
+/// have to be multiplied with to get the exact exchange of the functional.
+double fold_exchange(const JK& jk, const SuperFunctional& functional) {
+    if (!functional.is_x_lrc()) return functional.x_alpha();
+    for (size_t i = 0; i < jk.K().size(); ++i) {
+        jk.K()[i]->scale(functional.x_alpha());
+        jk.K()[i]->axpy(functional.x_beta(), jk.wK()[i]);
+    }
+    return 1.0;
+}
+
+/// JK object for the terms of the Hessian that need perturbed densities, including the CPHF equations
+std::shared_ptr<JK> build_response_jk(std::shared_ptr<BasisSet> primary, std::shared_ptr<BasisSet> auxiliary,
+                                      const SuperFunctional& functional, Options& options, size_t mem) {
+    auto jk = JK::build_JK(primary, auxiliary, options, functional.is_x_lrc(), mem);
+    jk->set_memory(mem);
+    if (functional.is_x_lrc()) {
+        jk->set_do_wK(true);
+        jk->set_wcombine(false);  // K and wK are needed separately
+        jk->set_omega(functional.x_omega());
+    }
+    jk->initialize();
+    return jk;
+}
+
+/// Adds the record that is already on disk at the given address to the matrix
+void add_record(PSIO& psio, const char* label, Matrix& M, psio_address address) {
+    Matrix old(M.rowdim(), M.coldim());
+    psio.read(PSIF_HESS, label, (char*)old.pointer()[0],
+              static_cast<size_t>(M.rowdim()) * M.coldim() * sizeof(double), address, &address);
+    M.add(old);
+}
+
+}  // namespace
+
+std::vector<JKDerivPass> SCFDeriv::jk_deriv_passes() const {
+    const double alpha = functional_->x_alpha();
+    if (!functional_->is_x_lrc()) return {{JKOperator::Coulomb, 0.0, 1.0, alpha, false}};
+
+#ifdef USING_BrianQC
+    if (brianEnable) throw PSIEXCEPTION("Hessians for LRC functionals are not implemented with BrianQC.");
+#endif
+    const double beta = functional_->x_beta();
+    const double omega = functional_->x_omega();
+    if (options_.get_str("SCF_TYPE").find("DF") != std::string::npos) {
+        // See JKOperator for the density fitted long-range exchange
+        return {{JKOperator::Coulomb, omega, 1.0, alpha + 0.5 * beta, false},
+                {JKOperator::Erf, omega, 0.0, 0.5 * beta, true},
+                {JKOperator::Erfc, omega, 0.0, -0.5 * beta, true}};
+    }
+    return {{JKOperator::Coulomb, omega, 1.0, alpha, false}, {JKOperator::Erf, omega, 0.0, beta, true}};
+}
+
 std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
     // => Control Parameters <= //
 
@@ -793,10 +848,8 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
     }
 
     // => Jpi/Kpi <= //
-    {
-        // Figure out DFT functional info
-        double Kscale = functional_->x_alpha();
-        if (functional_->is_x_lrc()) throw PSIEXCEPTION("Hessians for LRC functionals are not implemented yet.");
+    auto jk_deriv1 = [&](const JKDerivPass& pass) {
+        const double Kscale = pass.Kscale;
 
         size_t memory = 0.9 * memory_ / 8L;
         size_t max_a = memory / (3L * nso * nso);
@@ -814,7 +867,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
         double** pGpi = Gpi->pointer();
         psio_address next_Gpi = PSIO_ZERO;
         // Write some junk for now, to set the sizing for PSIO
-        for (int pert = 0; pert < 3 * natom; ++pert) {
+        for (int pert = 0; pert < 3 * natom && !pass.accumulate; ++pert) {
             psio_->write(PSIF_HESS, "Gpi^A", (char*)pGpi[0], static_cast<size_t>(nmo) * nocc * sizeof(double), next_Gpi,
                          &next_Gpi);
         }
@@ -900,7 +953,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
             // reduced into dGmats afterward. max_a was shrunk above to keep those
             // per-thread copies within the memory budget.
             std::vector<std::shared_ptr<TwoBodyAOInt>> Amn_ints(nthreads);
-            Amn_ints[0] = std::shared_ptr<TwoBodyAOInt>(Pmnfactory->eri(2));
+            Amn_ints[0] = std::shared_ptr<TwoBodyAOInt>(pass.eri(*Pmnfactory, 2));
             for (int t = 1; t < nthreads; ++t) Amn_ints[t] = std::shared_ptr<TwoBodyAOInt>(Amn_ints[0]->clone());
 #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
             for (int P = 0; P < nauxshell; ++P) {
@@ -941,7 +994,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
             }
 
             // d[A] = Minv[A][B] c[B]  (factor of 2, to account for RHF)
-            C_DGEMV('n', np, np, 2.0, PQp[0], np, cp, 1, 0.0, dp, 1);
+            C_DGEMV('n', np, np, 2.0 * pass.Jscale, PQp[0], np, cp, 1, 0.0, dp, 1);
 
             // B[B][m,n] = Minv[A][B] (A|mn)
             C_DGEMM('n', 'n', np, nso * nso, np, 1.0, PQp[0], np, Amnp[0], nso * nso, 0.0, Bmnp[0], nso * nso);
@@ -957,7 +1010,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
             // its own pdG map; the copies are reduced into dGmats after the loops.
             std::vector<std::shared_ptr<TwoBodyAOInt>> PQ_ints(nthreads), Pmn_ints(nthreads);
             PQ_ints[0] = std::shared_ptr<TwoBodyAOInt>(PQfactory->eri(2));
-            Pmn_ints[0] = std::shared_ptr<TwoBodyAOInt>(Pmnfactory->eri(2));
+            Pmn_ints[0] = std::shared_ptr<TwoBodyAOInt>(pass.eri(*Pmnfactory, 2));
             for (int t = 1; t < nthreads; ++t) {
                 PQ_ints[t] = std::shared_ptr<TwoBodyAOInt>(PQ_ints[0]->clone());
                 Pmn_ints[t] = std::shared_ptr<TwoBodyAOInt>(Pmn_ints[0]->clone());
@@ -1177,15 +1230,15 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
                                         ++delta;
                                     }
                                 }
-                                pTempP[0][p] = valPx;
-                                pTempP[1][p] = valPy;
-                                pTempP[2][p] = valPz;
-                                pTempP[3][p] = valmx;
-                                pTempP[4][p] = valmy;
-                                pTempP[5][p] = valmz;
-                                pTempP[6][p] = valnx;
-                                pTempP[7][p] = valny;
-                                pTempP[8][p] = valnz;
+                                pTempP[0][p] = pass.Jscale * valPx;
+                                pTempP[1][p] = pass.Jscale * valPy;
+                                pTempP[2][p] = pass.Jscale * valPz;
+                                pTempP[3][p] = pass.Jscale * valmx;
+                                pTempP[4][p] = pass.Jscale * valmy;
+                                pTempP[5][p] = pass.Jscale * valmz;
+                                pTempP[6][p] = pass.Jscale * valnx;
+                                pTempP[7][p] = pass.Jscale * valny;
+                                pTempP[8][p] = pass.Jscale * valnz;
                             }
 
                             if (pert_incore[Pcenter]) {
@@ -1299,6 +1352,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
                     G->add(G->transpose());
                     Gpi->transform(C, G, Cocc);
                     Gpi->scale(0.5);
+                    if (pass.accumulate) add_record(*psio_, "Gpi^A", *Gpi, next_Gpi);
                     psio_->write(PSIF_HESS, "Gpi^A", (char*)pGpi[0], static_cast<size_t>(nmo) * nocc * sizeof(double),
                                  next_Gpi, &next_Gpi);
                 }
@@ -1365,7 +1419,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
                 }
             } else {
 #endif
-            std::shared_ptr<TwoBodyAOInt> ints(integral_->eri(1));
+            std::shared_ptr<TwoBodyAOInt> ints(pass.eri(*integral_, 1));
 
             const std::vector<std::pair<int, int>>& shell_pairs = ints->shell_pairs();
             size_t npairs = shell_pairs.size();
@@ -1397,7 +1451,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
                 int nthreads = Process::environment.get_n_threads();
                 std::vector<std::vector<std::vector<double>>> thread_temps;
                 for (int thread = 0; thread < nthreads; thread++) {
-                    ints.push_back(std::shared_ptr<TwoBodyAOInt>(integral_->eri(1)));
+                    ints.push_back(std::shared_ptr<TwoBodyAOInt>(pass.eri(*integral_, 1)));
                     std::vector<std::vector<double>> temps(4);
                     for (auto& t : temps) t.resize((size_t)nbuffers * maxnpair);
                     thread_temps.push_back(temps);
@@ -1556,8 +1610,8 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
                                     for (int q = 0; q < Qsize; q++) {
                                         for (int r = 0; r < Rsize; r++) {
                                             for (int s = 0; s < Ssize; s++) {
-                                                Dpq = Dap[p + Poff][q + Qoff];
-                                                Drs = Dap[r + Roff][s + Soff];
+                                                Dpq = pass.Jscale * Dap[p + Poff][q + Qoff];
+                                                Drs = pass.Jscale * Dap[r + Roff][s + Soff];
                                                 Ax = prefactor * pAx[delta];
                                                 Ay = prefactor * pAy[delta];
                                                 Az = prefactor * pAz[delta];
@@ -2010,6 +2064,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
                     G->add(G->transpose());
                     Gpi->transform(C, G, Cocc);
                     Gpi->scale(0.5);
+                    if (pass.accumulate) add_record(*psio_, "Gpi^A", *Gpi, next_Gpi);
                     psio_->write(PSIF_HESS, "Gpi^A", (char*)pGpi[0], static_cast<size_t>(nmo) * nocc * sizeof(double),
                                  next_Gpi, &next_Gpi);
                 }
@@ -2018,25 +2073,18 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
             }
 #endif
         } // End if density fitted
-    }
+    };
+    for (const auto& pass : jk_deriv_passes()) jk_deriv1(pass);
 
     size_t mem = 0.9 * memory_ / 8L;
-    size_t per_A = 3L * nso * nso + 1L * nocc * nso;
+    size_t per_A = (functional_->is_x_lrc() ? 4L : 3L) * nso * nso + 1L * nocc * nso;
     size_t max_A = (mem / 2L) / per_A;
     max_A = (max_A > 3 * natom ? 3 * natom : max_A);
 
-    std::shared_ptr<JK> jk;
-    jk = JK::build_JK(basisset_, get_basisset("DF_BASIS_SCF"), options_, false, mem);
-
-    jk->set_memory(mem);
-    jk->initialize();
+    auto jk = build_response_jk(basisset_, get_basisset("DF_BASIS_SCF"), *functional_, options_, mem);
 
     // => J2pi/K2pi <= //
     {
-        // Figure out DFT functional info
-        double Kscale = functional_->x_alpha();
-        if (functional_->is_x_lrc()) throw PSIEXCEPTION("Hessians for LRC functionals are not implemented yet.");
-
         std::vector<std::shared_ptr<Matrix>>& L = jk->C_left();
         std::vector<std::shared_ptr<Matrix>>& R = jk->C_right();
         const std::vector<std::shared_ptr<Matrix>>& J = jk->J();
@@ -2087,6 +2135,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
             }
 
             jk->compute();
+            const double Kscale = fold_exchange(*jk, *functional_);
             if (functional_->needs_xc()) {
                 potential_->compute_Vx(Dx, Vx);
             }
@@ -2311,7 +2360,6 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
 
     // => Qpi <= //
     {
-        double Kscale = functional_->x_alpha();
         std::vector<std::shared_ptr<Matrix>>& L = jk->C_left();
         std::vector<std::shared_ptr<Matrix>>& R = jk->C_right();
         const std::vector<std::shared_ptr<Matrix>>& J = jk->J();
@@ -2352,6 +2400,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
             }
 
             jk->compute();
+            const double Kscale = fold_exchange(*jk, *functional_);
             if (functional_->needs_xc()) {
                 potential_->compute_Vx(Dx, Vx);
             }
@@ -2587,14 +2636,12 @@ std::shared_ptr<Matrix> USCFDeriv::hessian_response()
     potential_deriv(Cb, Cb_occ, nso, nbocc, nbvir, false);
 
     // Jpi/Kpi
-    JK_deriv1(Da, Ca, Ca_occ, Db, nso, naocc, navir, true);
-    JK_deriv1(Db, Cb, Cb_occ, Da, nso, nbocc, nbvir, false);
+    for (const auto& pass : jk_deriv_passes()) {
+        JK_deriv1(Da, Ca, Ca_occ, Db, nso, naocc, navir, true, pass);
+        JK_deriv1(Db, Cb, Cb_occ, Da, nso, nbocc, nbvir, false, pass);
+    }
 
-    std::shared_ptr<JK> jk;
-    jk = JK::build_JK(basisset_, get_basisset("DF_BASIS_SCF"), options_, false, mem);
-
-    jk->set_memory(mem);
-    jk->initialize();
+    auto jk = build_response_jk(basisset_, get_basisset("DF_BASIS_SCF"), *functional_, options_, mem);
 
     // Jpi/Kpi
     JK_deriv2(jk,mem, Ca, Ca_occ, Cb, Cb_occ, nso, naocc, nbocc, navir);
@@ -3673,7 +3720,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
                           std::shared_ptr<Matrix> C1, 
                           std::shared_ptr<Matrix> C1occ,
                           std::shared_ptr<Matrix> D2, 
-                          int nso, int nocc, int nvir, bool alpha)
+                          int nso, int nocc, int nvir, bool alpha, const JKDerivPass& pass)
 {
     // Computed JK deriv. for spin 1
     double** D1p  = D1->pointer();  
@@ -3689,10 +3736,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
     size_t nmo = nocc + nvir;
     int natom = molecule_->natom();
 
-    // Figure out DFT functional info
-    double Kscale = functional_->x_alpha();
-    if (functional_->is_x_lrc())
-        throw PSIEXCEPTION("Hessians for LRC functionals are not implemented yet.");
+    const double Kscale = pass.Kscale;
 
     size_t memory = 0.9 * memory_ / 8L;
     size_t max_a = memory / (3L * nso * nso);
@@ -3710,7 +3754,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
     auto Gpi_str = (alpha) ? "Gpi^A_a" : "Gpi^A_b";
 
     // Write some junk for now, to set the sizing for PSIO
-    for(int pert = 0; pert < 3*natom; ++pert){
+    for(int pert = 0; pert < 3*natom && !pass.accumulate; ++pert){
         psio_->write(PSIF_HESS,Gpi_str,(char*)pGpi[0], static_cast<size_t> (nmo) * nocc * sizeof(double),next_Gpi,&next_Gpi);
     }
 
@@ -3789,7 +3833,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
         // that is reduced into dGmats afterward; max_a was shrunk above to keep
         // those copies within the memory budget.
         std::vector<std::shared_ptr<TwoBodyAOInt>> Amn_ints(nthreads);
-        Amn_ints[0] = std::shared_ptr<TwoBodyAOInt>(Pmnfactory->eri(2));
+        Amn_ints[0] = std::shared_ptr<TwoBodyAOInt>(pass.eri(*Pmnfactory, 2));
         for (int t = 1; t < nthreads; ++t) Amn_ints[t] = std::shared_ptr<TwoBodyAOInt>(Amn_ints[0]->clone());
 #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
         for (int P = 0; P < nauxshell; ++P){
@@ -3823,7 +3867,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
         C_DGEMV('N', np, nso*(size_t)nso, 1.0, Amnp[0], nso*(size_t)nso, Dtp[0], 1, 0.0, cp, 1);
         // d[A] = Minv[A][B] c[B]
         //C_DGEMV('n', np, np, 2.0, PQp[0], np, cp, 1, 0.0, dp, 1);
-        C_DGEMV('n', np, np, 1.0, PQp[0], np, cp, 1, 0.0, dp, 1);
+        C_DGEMV('n', np, np, pass.Jscale, PQp[0], np, cp, 1, 0.0, dp, 1);
 
         // B[B][m,n] = Minv[A][B] (A|mn)
         C_DGEMM('n','n', np, nso*nso, np, 1.0, PQp[0], np, Amnp[0], nso*nso, 0.0, Bmnp[0], nso*nso);
@@ -3839,7 +3883,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
         // hessian_response for the layout).
         std::vector<std::shared_ptr<TwoBodyAOInt>> PQ_ints(nthreads), Pmn_ints(nthreads);
         PQ_ints[0] = std::shared_ptr<TwoBodyAOInt>(PQfactory->eri(2));
-        Pmn_ints[0] = std::shared_ptr<TwoBodyAOInt>(Pmnfactory->eri(2));
+        Pmn_ints[0] = std::shared_ptr<TwoBodyAOInt>(pass.eri(*Pmnfactory, 2));
         for (int t = 1; t < nthreads; ++t) {
             PQ_ints[t] = std::shared_ptr<TwoBodyAOInt>(PQ_ints[0]->clone());
             Pmn_ints[t] = std::shared_ptr<TwoBodyAOInt>(Pmn_ints[0]->clone());
@@ -4043,7 +4087,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
                                         ++delta;
                                     }
                                 }
-                                pTempP[x][p] = val;
+                                pTempP[x][p] = pass.Jscale * val;
                             }
                         }
 
@@ -4141,6 +4185,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
                 G->add(G->transpose());
                 Gpi->transform(C1, G, C1occ);
                 Gpi->scale(0.5);
+                if (pass.accumulate) add_record(*psio_, Gpi_str, *Gpi, next_Gpi);
                 psio_->write(PSIF_HESS,Gpi_str,(char*)pGpi[0], static_cast<size_t> (nmo) * nocc * sizeof(double),next_Gpi,&next_Gpi);
             }
         } // End loop over A batches
@@ -4215,7 +4260,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
             }
         } else {
 #endif
-        std::shared_ptr<TwoBodyAOInt> ints(integral_->eri(1));
+        std::shared_ptr<TwoBodyAOInt> ints(pass.eri(*integral_, 1));
 
         const std::vector<std::pair<int, int> >& shell_pairs = ints->shell_pairs();
         size_t npairs = shell_pairs.size();
@@ -4333,8 +4378,8 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
                     for (int q = Qoff; q < Qoff+Qsize; q++) {
                         for (int r = Roff; r < Roff+Rsize; r++) {
                             for (int s = Soff; s < Soff+Ssize; s++) {
-                                Dpq = Dtp[p][q];
-                                Drs = Dtp[r][s];
+                                Dpq = pass.Jscale * Dtp[p][q];
+                                Drs = pass.Jscale * Dtp[r][s];
                                 Ax = prefactor * AxBuf[delta];
                                 Ay = prefactor * AyBuf[delta];
                                 Az = prefactor * AzBuf[delta];
@@ -4486,6 +4531,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
                 G->add(G->transpose());
                 Gpi->transform(C1, G, C1occ);
                 Gpi->scale(0.5);
+                if (pass.accumulate) add_record(*psio_, Gpi_str, *Gpi, next_Gpi);
                 psio_->write(PSIF_HESS,Gpi_str,(char*)pGpi[0], static_cast<size_t> (nmo) * nocc * sizeof(double),next_Gpi,&next_Gpi);
             }
         } // End loop over A batches
@@ -4512,14 +4558,9 @@ void USCFDeriv::JK_deriv2(std::shared_ptr<JK> jk, int mem,
     auto natom = molecule_->natom();
 
     // Dx, Vx (alpha and beta); L, R (C1); L, R (C2)
-    size_t per_A = 2L * (2 * nso + naocc + nbocc) * nso;
+    size_t per_A = 2L * ((functional_->is_x_lrc() ? 3 : 2) * nso + naocc + nbocc) * nso;
     size_t max_A = (mem / 2L) / per_A;
     max_A = std::min(max_A, 3 * static_cast<size_t>(natom));
-
-    // Figure out DFT functional info
-    double Kscale = functional_->x_alpha();
-    if (functional_->is_x_lrc())
-        throw PSIEXCEPTION("Hessians for LRC functionals are not implemented yet.");
 
     auto Sija = std::make_shared<Matrix>("Sij alpha",naocc,naocc);
     auto Sijap = Sija->pointer();
@@ -4587,6 +4628,7 @@ void USCFDeriv::JK_deriv2(std::shared_ptr<JK> jk, int mem,
         }
 
         jk->compute();
+        const double Kscale = fold_exchange(*jk, *functional_);
         if(functional_->needs_xc()) {
             potential_->compute_Vx(Dx, Vx);
         }
@@ -4809,7 +4851,7 @@ void USCFDeriv::assemble_Q(std::shared_ptr<JK> jk,
     int natom = molecule_->natom();
     size_t mem = 0.9 * memory_ / 8L;
     // Dx, Vx (alpha and beta); L, R (C1); L, R (C2)
-    size_t per_A = 2L * (2 * nso + naocc + nbocc) * nso;
+    size_t per_A = 2L * ((functional_->is_x_lrc() ? 3 : 2) * nso + naocc + nbocc) * nso;
     size_t max_A = (mem / 2L) / per_A;
     max_A = std::min(max_A, 3 * static_cast<size_t>(natom));
 
@@ -4819,7 +4861,6 @@ void USCFDeriv::assemble_Q(std::shared_ptr<JK> jk,
     auto Cbop = Cbocc->pointer();
 
     max_A = (max_A > 3 * natom ? 3 * natom : max_A);
-    double Kscale = functional_->x_alpha();
     auto& L = jk->C_left();
     auto& R = jk->C_right();
     const auto& J = jk->J();
@@ -4880,6 +4921,7 @@ void USCFDeriv::assemble_Q(std::shared_ptr<JK> jk,
         }
 
         jk->compute();
+        const double Kscale = fold_exchange(*jk, *functional_);
         if(functional_->needs_xc()) {
             potential_->compute_Vx(Dx, Vx);
         }
