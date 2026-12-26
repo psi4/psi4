@@ -45,8 +45,14 @@
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libpsi4util/process.h"
 #include "psi4/libqt/qt.h"
+#include "psi4/libpsio/psio.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <limits>
+#include <exception>
+#include <sstream>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -62,6 +68,19 @@ DLPNO::DLPNO(SharedWavefunction ref_wfn, Options& options) : Wavefunction(option
     common_init();
 }
 DLPNO::~DLPNO() {}
+
+std::string DLPNO::memory_hint(size_t required_bytes) const {
+    std::ostringstream hint;
+    hint << " Increase MEMORY";
+    if (required_bytes) {
+        // Round up so the displayed setting covers the estimate within the 90% budget.
+        const double gib = std::ceil(required_bytes * BYTES_TO_GIB * 1000.0 / 0.9) / 1000.0;
+        hint << " to at least " << std::fixed << std::setprecision(3) << gib << " GiB for this stage";
+    }
+    if (!toggle_memory_) hint << " or enable DLPNO_TOGGLE_MEMORY for automatic storage changes";
+    return hint.str() + ".";
+}
+
 void DLPNO::common_init() {
     print_ = options_.get_int("PRINT");
     debug_ = options_.get_int("DEBUG");
@@ -86,12 +105,21 @@ void DLPNO::common_init() {
     // TNO Truncation cutoff for (T)
     T_CUT_TNO_ = options_.get_double("T_CUT_TNO");
 
+    T_CUT_XPNO_ = options_["T_CUT_XPNO"].has_changed() ? options_.get_double("T_CUT_XPNO")
+                                                       : 3.0 * options_.get_double("T_CUT_QNO_FULL");
+
     if (options_.get_str("DLPNO_ALGORITHM") == "MP2") {
         algorithm_ = DLPNOMethod::MP2;
     } else if (options_.get_str("DLPNO_ALGORITHM") == "CCSD") {
         algorithm_ = DLPNOMethod::CCSD;
     } else if (options_.get_str("DLPNO_ALGORITHM") == "CCSD(T)") {
         algorithm_ = DLPNOMethod::CCSD_T;
+    } else if (options_.get_str("DLPNO_ALGORITHM") == "CCSDT") {
+        algorithm_ = DLPNOMethod::CCSDT;
+    } else if (options_.get_str("DLPNO_ALGORITHM") == "CCSDT(Q)") {
+        algorithm_ = DLPNOMethod::CCSDT_Q;
+    } else if (options_.get_str("DLPNO_ALGORITHM") == "CCSDTQ") {
+        algorithm_ = DLPNOMethod::CCSDTQ;
     } else {
         throw PSIEXCEPTION("Requested DLPNO algorithm has NOT been implemented yet");
     }
@@ -109,7 +137,8 @@ void DLPNO::common_init() {
     const bool T_CUT_PAIRS_changed = options_["T_CUT_PAIRS"].has_changed();
     const bool T_CUT_PRE_changed = options_["T_CUT_PRE"].has_changed();
 
-    // if not, values are determined by the user-friendly "PNO_CONVERGENCE"
+    // If not, DLPNO-MP2, DLPNO-CCSD, and DLPNO-CCSD(T) take their values from the user-friendly
+    // "PNO_CONVERGENCE" preset. DLPNO-CCSDT and higher methods ignore PNO_CONVERGENCE (see below).
     if (algorithm_ == DLPNOMethod::MP2) {
         if (options_.get_str("PNO_CONVERGENCE") == "LOOSE") {
             if (!T_CUT_PNO_changed) T_CUT_PNO_ = 1e-7;
@@ -128,7 +157,7 @@ void DLPNO::common_init() {
             if (!T_CUT_DO_changed) T_CUT_DO_ = 5e-3;
             if (!T_CUT_MKN_changed) T_CUT_MKN_ = 1e-4;
         }
-    } else { // Coupled-cluster defaults
+    } else if (!is_post_ccsd_t()) { // DLPNO-CCSD and DLPNO-CCSD(T) defaults
         if (options_.get_str("PNO_CONVERGENCE") == "LOOSE") {
             if (!T_CUT_PNO_changed) T_CUT_PNO_ = 1e-6;
             if (!T_CUT_TRACE_changed) T_CUT_TRACE_ = 0.9;
@@ -181,12 +210,38 @@ void DLPNO::common_init() {
             if (!T_CUT_DO_changed) T_CUT_DO_ = 5e-3;
             if (!T_CUT_MKN_changed) T_CUT_MKN_ = 1e-4;
         }
-        if (!T_CUT_PRE_changed) T_CUT_PRE_ = std::min(T_CUT_PRE_, 0.01 * T_CUT_PAIRS_);
+    } else { // DLPNO-CCSDT, DLPNO-CCSDT(Q), and DLPNO-CCSDTQ defaults
+        // Higher-order DLPNO methods are intended for benchmark-quality work, so every
+        // post-CCSD(T) computation starts from the same thresholds regardless of
+        // PNO_CONVERGENCE. Advanced users can still tighten (or loosen) any of them by
+        // setting the corresponding expert option explicitly.
+        if (!T_CUT_PNO_changed) T_CUT_PNO_ = 1e-8;
+        if (!T_CUT_TRACE_changed) T_CUT_TRACE_ = 0.999;
+        if (!T_CUT_ENERGY_changed) T_CUT_ENERGY_ = 0.997;
+        if (!T_CUT_PAIRS_changed) T_CUT_PAIRS_ = 1e-8;
+        if (!T_DIAG_SCALE_changed) T_CUT_PNO_DIAG_SCALE_ = 3e-2;
+
+        if (!T_CUT_PNO_MP2_changed) T_CUT_PNO_MP2_ = 1e-10;
+        if (!T_CUT_TRACE_MP2_changed) T_CUT_TRACE_MP2_ = 0.9999;
+        if (!T_CUT_ENERGY_MP2_changed) T_CUT_ENERGY_MP2_ = 0.999;
+
+        if (!T_CUT_DO_changed) T_CUT_DO_ = 5e-3;
+        if (!T_CUT_MKN_changed) T_CUT_MKN_ = 1e-4;
+
+        // Use the requested threshold for the crude screen. filter_pairs<false>
+        // promotes all survivors, since iterated LMP2 can change their energies.
+        T_CUT_PAIRS_MP2_ = T_CUT_PAIRS_;
     }
 
-    // TODO: Is this reasonable?
-    // Answer: Yes, this is what they do in ORCA
-    if (!options_["T_CUT_PAIRS_MP2"].has_changed()) T_CUT_PAIRS_MP2_ = std::min(1.0e-6, T_CUT_PAIRS_ * 0.1);
+    if (!is_post_ccsd_t() && !options_["T_CUT_PAIRS_MP2"].has_changed()) {
+        T_CUT_PAIRS_MP2_ = std::min(1.0e-6, T_CUT_PAIRS_ * 0.1);
+    }
+
+    // Derive dipole prescreening from the final pair cutoff. In particular,
+    // the post-CCSD(T) defaults use a much tighter T_CUT_PAIRS than the presets.
+    if (algorithm_ != DLPNOMethod::MP2 && !T_CUT_PRE_changed) {
+        T_CUT_PRE_ = std::min(T_CUT_PRE_, 0.01 * T_CUT_PAIRS_);
+    }
 
     name_ = "DLPNO";
     set_module("dlpno");
@@ -198,6 +253,14 @@ void DLPNO::common_init() {
 
     memory_ = Process::environment.get_memory();
     toggle_memory_ = options_.get_bool("DLPNO_TOGGLE_MEMORY");
+}
+
+void DLPNO::print_pno_convergence() {
+    if (is_post_ccsd_t()) {
+        outfile->Printf("  DLPNO convergence set to post-CCSD(T) defaults (PNO_CONVERGENCE is not used).\n\n");
+    } else {
+        outfile->Printf("  DLPNO convergence set to %s.\n\n", options_.get_str("PNO_CONVERGENCE").c_str());
+    }
 }
 
 /* Utility function for making C_DGESV calls
@@ -231,6 +294,15 @@ void DLPNO::C_DGESV_wrapper(SharedMatrix A, SharedMatrix B) {
     }
 }
 
+int DLPNO::checked_diis_length(size_t elements) {
+    constexpr int max_length = std::numeric_limits<int>::max();
+    if (elements > static_cast<size_t>(max_length)) {
+        throw PSIEXCEPTION("The flattened DLPNO DIIS vector requires " + std::to_string(elements) +
+                           " elements, exceeding the Psi4 Vector limit of " + std::to_string(max_length) + ".");
+    }
+    return static_cast<int>(elements);
+}
+
 /*
  * In order to use DIIS to accelerate convergence of the MP2 amplitudes,
  * we need to "flatten" the sparse data structure (list of Matrix objects)
@@ -242,7 +314,7 @@ SharedVector DLPNO::flatten_mats(const std::vector<SharedMatrix>& mat_list) {
         total_size += mat->size();
     }
 
-    auto flat = std::make_shared<Vector>("flattened matrix list", total_size);
+    auto flat = std::make_shared<Vector>("flattened matrix list", checked_diis_length(total_size));
     double* flatp = flat->pointer();
 
     size_t flat_ind = 0;
@@ -367,10 +439,10 @@ void DLPNO::setup_orbitals() {
 
     // map from atomic center to orbital/aux basis function/shell index
 
-    atom_to_bf_.resize(natom);
-    atom_to_ribf_.resize(natom);
-    atom_to_shell_.resize(natom);
-    atom_to_rishell_.resize(natom);
+    atom_to_bf_.assign(natom, {});
+    atom_to_ribf_.assign(natom, {});
+    atom_to_shell_.assign(natom, {});
+    atom_to_rishell_.assign(natom, {});
 
     for (size_t i = 0; i < nbf; ++i) {
         atom_to_bf_[basisset_->function_to_center(i)].push_back(i);
@@ -668,8 +740,13 @@ void DLPNO::prep_sparsity(bool initial, bool final) {
 
                     // off-diag pops (p_uv) split between u and v prop to diag pops
                     double p_uv = P_i->get(u, v);
-                    mkn_pop[centerU] += p_uv * ((p_uu) / (p_uu + p_vv));
-                    mkn_pop[centerV] += p_uv * ((p_vv) / (p_uu + p_vv));
+                    double p_diag_sum = p_uu + p_vv;
+                    // Symmetry-exact orbitals can have C_ui = C_vi = 0. In that
+                    // case p_uv is also zero and the limiting contribution is
+                    // zero; avoid contaminating the atomic population with 0/0.
+                    if (p_diag_sum == 0.0) continue;
+                    mkn_pop[centerU] += p_uv * (p_uu / p_diag_sum);
+                    mkn_pop[centerV] += p_uv * (p_vv / p_diag_sum);
                 }
             }
 
@@ -713,7 +790,9 @@ void DLPNO::prep_sparsity(bool initial, bool final) {
     //   and also approximated pair energies from dipole integrals
     // This is only performed in the initial step to eliminate dipole pairs
     if (initial) {
-        i_j_to_ij_.resize(naocc);
+        ij_to_i_j_.clear();
+        ij_to_ji_.clear();
+        i_j_to_ij_.assign(naocc, {});
         de_dipole_ = 0.0;
 
         for (size_t i = 0, ij = 0; i < naocc; i++) {
@@ -805,7 +884,7 @@ void DLPNO::prep_sparsity(bool initial, bool final) {
         // => Coefficient Sparsity <= //
 
         // which basis functions (on which atoms) contribute to each local MO?
-        lmo_to_bfs_.resize(naocc);
+        lmo_to_bfs_.assign(naocc, {});
         lmo_to_atoms_.resize(naocc);
 
         for (int i = 0; i < naocc; ++i) {
@@ -818,7 +897,7 @@ void DLPNO::prep_sparsity(bool initial, bool final) {
         }
 
         // which basis functions (on which atoms) contribute to each projected AO?
-        pao_to_bfs_.resize(nbf);
+        pao_to_bfs_.assign(nbf, {});
         pao_to_atoms_.resize(nbf);
 
         for (int u = 0; u < nbf; ++u) {
@@ -1148,8 +1227,8 @@ void DLPNO::compute_qab() {
     double T_CUT_DO_UV = options_.get_double("T_CUT_DO_UV");
 
     // Prepare Sparsity info for QAB intergrals
-    riatom_to_pao_pairs_.resize(natom);
-    riatom_to_pao_pairs_dense_.resize(natom);
+    riatom_to_pao_pairs_.assign(natom, {});
+    riatom_to_pao_pairs_dense_.assign(natom, {});
 
     for (int Qatom = 0; Qatom < natom; ++Qatom) {
         int npao_Q = riatom_to_paos_ext_[Qatom].size();
@@ -1292,7 +1371,7 @@ void DLPNO::compute_qab() {
     }
 
     qab_memory_ = qab_doubles;
-    outfile->Printf("    * PAO/PAO Integral Memory After Screening: %.3f [GiB]\n\n", qab_doubles * pow(2.0, -30) * sizeof(double));
+    outfile->Printf("    * PAO/PAO Integral Memory After Screening: %.3f [GiB]\n\n", qab_doubles * DOUBLES_TO_GIB);
 
     timer_off("(mn|K)->(ab|K)");
 }
@@ -1679,7 +1758,64 @@ void DLPNO::print_pao_pair_domains() {
     outfile->Printf("      Max     = %4d PAOs (%d atoms)\n", max_domain_pao, max_domain_atom);
 }
 
-double DLPNO::compute_energy() { return 0.0; }
+// Record only units opened by this calculation, including those shared across stages.
+void DLPNO::open_scratch(size_t unit, int mode) {
+    psio_->open(unit, mode);
+    scratch_units_.push_back(unit);
+}
+
+void DLPNO::timer_on(const std::string& label) {
+    psi::timer_on(label);
+    active_timers_.push_back(label);
+}
+
+void DLPNO::timer_off(const std::string& label) {
+    psi::timer_off(label);
+    active_timers_.pop_back();
+}
+
+double DLPNO::compute_energy() {
+    memory_ = Process::environment.get_memory();
+#ifdef USING_Einsums
+    if (is_post_ccsd_t()) einsums::profile::initialize();
+#endif
+    double energy = 0.0;
+    std::exception_ptr failure;
+    try {
+        energy = compute_energy_impl();
+    } catch (...) {
+        failure = std::current_exception();
+    }
+
+    // Unwind nested stages before propagating a convergence or memory error.
+    // A cleanup error must not mask the original exception or skip other units.
+    for (auto unit : scratch_units_) {
+        try {
+            if (psio_->open_check(unit)) psio_->close(unit, 0);
+        } catch (...) {
+            if (!failure) failure = std::current_exception();
+        }
+    }
+    scratch_units_.clear();
+    while (!active_timers_.empty()) {
+        try {
+            psi::timer_off(active_timers_.back());
+        } catch (...) {
+            if (!failure) failure = std::current_exception();
+        }
+        active_timers_.pop_back();
+    }
+#ifdef USING_Einsums
+    if (is_post_ccsd_t()) einsums::profile::finalize();
+#endif
+    if (is_post_ccsd_t()) {
+        qij_.clear();
+        qia_.clear();
+        qab_.clear();
+    }
+    if (failure) std::rethrow_exception(failure);
+    return energy;
+}
 
 }
 }
