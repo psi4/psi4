@@ -280,6 +280,11 @@ def _write_molden(
        >>> E, wfn = energy('detci', return_wfn=True)
        >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True))
 
+       If only ``density_a`` is given, it is also used as the beta density. This is wrong when the two
+       differ, as in open-shell systems, so pass both in that case:
+
+       >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True), density_b=wfn.get_opdm(0, 0, "B", True))
+
     """
     if filename is None:
         filename = core.get_writer_file_prefix(self.molecule().name()) + ".molden"
