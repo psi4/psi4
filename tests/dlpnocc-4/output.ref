@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.10a1.dev107 
+                               Psi4 1.12a1.dev95 
 
-                         Git: Rev {dlpno_ccsd_t_pr_branch} dbf34c0 dirty
+                         Git: Rev {dipole_energy_fix} 94363be 
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -20,7 +20,8 @@
     E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
     J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
     P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
-    M. F. Herbst, D. L. Poole, and Erica C. Mitchell
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
 
              Previous Authors, Complete List of Code Contributors,
                        and Citations for Specific Modules
@@ -31,18 +32,19 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Wednesday, 03 December 2025 01:40AM
+    Psi4 started on: Sunday, 13 December 2026 05:36PM
 
-    Process ID: 3041476
-    Host:       ra4-3
-    PSIDATADIR: /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4
+    Process ID: 11305
+    Host:       Androlomews-MacBook-Pro.local
+    PSIDATADIR: /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4
     Memory:     500.0 MiB
-    Threads:    16
-    Addons:     adcc, ambit, bse, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, cppe, ddx, dftd3, dftd4, dkh, ecpint,
-                einsums, f̶o̶r̶t̶e̶, g̶a̶u̶x̶c̶, gcp, gdma, geometric, g̶p̶u̶_̶d̶f̶c̶c̶,
-                integratorxx, ipi, libefp, mdi, m̶p̶2̶d̶, m̶r̶c̶c̶,
-                o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, pcmsolver, p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶,
-                r̶e̶s̶p̶, s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+    Threads:    12
+    Addons:     adcc, a̶m̶b̶i̶t̶, bse, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, cppe, ddx, dftd3, dftd4,
+                d̶k̶h̶, e̶c̶p̶i̶n̶t̶, einsums, f̶o̶r̶t̶e̶, g̶a̶u̶x̶c̶, gcp, gdma, geometric,
+                g̶p̶u̶_̶d̶f̶c̶c̶, i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶, ipi, libefp, mdi, m̶p̶2̶d̶,
+                m̶r̶c̶c̶, o̶o̶o̶, o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, o̶t̶r̶, p̶c̶m̶s̶o̶l̶v̶e̶r̶,
+                p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶, pyeinsums, qcmanybody, r̶e̶s̶p̶,
+                s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶, v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
 
   ==> Input File <==
 
@@ -50,22 +52,30 @@
 #! Decane chain at different pno convergences (databases/bench12.py)
 memory 16 GB
 
+# The dipole correction is additive and does not change the amplitudes.
+# Relative to output.ref, halve each old dipole correction and shift all
+# CCSD/CCSD(T) correlation and total references by minus half the old value.
+ref_dipole_loose         =      -0.0000007324775           #TEST
+ref_dipole_normal        =      -0.0000007324775           #TEST
+ref_dipole_tight         =      -0.000000135279            #TEST
+ref_dipole_vtight        =       0.000000000000            #TEST
+
 ref_scf                  =    -391.231691174187             #TEST
 
-ref_ccsd_corl_loose      =      -1.584233242090             #TEST
-ref_ccsd_tot_loose       =    -392.815924416277             #TEST
-ref_ccsd_t_corl_loose    =      -1.621212635630             #TEST
-ref_ccsd_t_tot_loose     =    -392.852903809817             #TEST
+ref_ccsd_corl_loose      =      -1.584232509613             #TEST
+ref_ccsd_tot_loose       =    -392.815923683800             #TEST
+ref_ccsd_t_corl_loose    =      -1.621211903153             #TEST
+ref_ccsd_t_tot_loose     =    -392.852903077340             #TEST
 
-ref_ccsd_corl_normal     =      -1.582425532072             #TEST
-ref_ccsd_tot_normal      =    -392.814116707135             #TEST
-ref_ccsd_t_corl_normal   =      -1.628517828763             #TEST
-ref_ccsd_t_tot_normal    =    -392.860209003826             #TEST
+ref_ccsd_corl_normal     =      -1.582424799595             #TEST
+ref_ccsd_tot_normal      =    -392.814115974658             #TEST
+ref_ccsd_t_corl_normal   =      -1.628517096286             #TEST
+ref_ccsd_t_tot_normal    =    -392.860208271349             #TEST
 
-ref_ccsd_corl_tight      =      -1.582627562127             #TEST
-ref_ccsd_tot_tight       =    -392.814318736864             #TEST
-ref_ccsd_t_corl_tight    =      -1.629986501510             #TEST
-ref_ccsd_t_tot_tight     =    -392.861677676247             #TEST
+ref_ccsd_corl_tight      =      -1.582627426848             #TEST
+ref_ccsd_tot_tight       =    -392.814318601585             #TEST
+ref_ccsd_t_corl_tight    =      -1.629986366231             #TEST
+ref_ccsd_t_tot_tight     =    -392.861677540968             #TEST
 
 ref_ccsd_corl_vtight     =      -1.582786356344             #TEST
 ref_ccsd_tot_vtight      =    -392.814477531228             #TEST
@@ -118,13 +128,18 @@ set cc_type df
 set nat_orbs False
 set pno_convergence tight
 set e_convergence 1.0e-8
+set d_convergence 1.0e-8
 set r_convergence 1.0e-8
+
+# normal-PNO correlated energies shift ~1e-7 with orbital optimizer and BLAS (Accelerate vs OpenBLAS)  # KP-TOL
+tol = 3e-7
 
 print('   Testing DLPNO-CCSD(T) loose...')
 set pno_convergence loose
 val = energy('dlpno-ccsd(t)')
 
 compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                                #TEST
+compare_values(ref_dipole_loose, variable('DLPNO DIPOLE ENERGY'), 9, 'dipole correction')       #TEST
 compare_values(ref_ccsd_corl_loose, variable('CCSD CORRELATION ENERGY'), 7, 'ccsd corl')           #TEST
 compare_values(ref_ccsd_tot_loose, variable('CCSD TOTAL ENERGY'), 7, 'ccsd tot')                   #TEST
 compare_values(ref_ccsd_t_corl_loose, variable('CCSD(T) CORRELATION ENERGY'), 7, 'ccsd(t) corl')   #TEST
@@ -140,14 +155,15 @@ set pno_convergence normal
 val = energy('dlpno-ccsd(t)')
 
 compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                                #TEST
-compare_values(ref_ccsd_corl_normal, variable('CCSD CORRELATION ENERGY'), 7, 'ccsd corl')          #TEST
-compare_values(ref_ccsd_tot_normal, variable('CCSD TOTAL ENERGY'), 7, 'ccsd tot')                  #TEST
-compare_values(ref_ccsd_t_corl_normal, variable('CCSD(T) CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_ccsd_t_tot_normal, variable('CCSD(T) TOTAL ENERGY'), 7, 'ccsd(t) tot')          #TEST
+compare_values(ref_dipole_normal, variable('DLPNO DIPOLE ENERGY'), 9, 'dipole correction')      #TEST
+compare_values(ref_ccsd_corl_normal, variable('CCSD CORRELATION ENERGY'), tol, 'ccsd corl')        #TEST
+compare_values(ref_ccsd_tot_normal, variable('CCSD TOTAL ENERGY'), tol, 'ccsd tot')                #TEST
+compare_values(ref_ccsd_t_corl_normal, variable('CCSD(T) CORRELATION ENERGY'), tol, 'ccsd(t) corl')  #TEST
+compare_values(ref_ccsd_t_tot_normal, variable('CCSD(T) TOTAL ENERGY'), tol, 'ccsd(t) tot')        #TEST
 compare_values(ref_scf, variable('CURRENT REFERENCE ENERGY'), 7, 'scf ref')                        #TEST
-compare_values(ref_ccsd_t_corl_normal, variable('CURRENT CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_ccsd_t_tot_normal, variable('CURRENT ENERGY'), 7, 'ccsd(t) tot')                #TEST
-compare_values(ref_ccsd_t_tot_normal, val, 7, 'ccsd(t) return')                                    #TEST
+compare_values(ref_ccsd_t_corl_normal, variable('CURRENT CORRELATION ENERGY'), tol, 'ccsd(t) corl')  #TEST
+compare_values(ref_ccsd_t_tot_normal, variable('CURRENT ENERGY'), tol, 'ccsd(t) tot')              #TEST
+compare_values(ref_ccsd_t_tot_normal, val, tol, 'ccsd(t) return')                                  #TEST
 clean()
 
 print('   Testing DLPNO-CCSD(T) tight...')
@@ -155,6 +171,7 @@ set pno_convergence tight
 val = energy('dlpno-ccsd(t)')
 
 compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                                #TEST
+compare_values(ref_dipole_tight, variable('DLPNO DIPOLE ENERGY'), 9, 'dipole correction')       #TEST
 compare_values(ref_ccsd_corl_tight, variable('CCSD CORRELATION ENERGY'), 7, 'ccsd corl')           #TEST
 compare_values(ref_ccsd_tot_tight, variable('CCSD TOTAL ENERGY'), 7, 'ccsd tot')                   #TEST
 compare_values(ref_ccsd_t_corl_tight, variable('CCSD(T) CORRELATION ENERGY'), 7, 'ccsd(t) corl')   #TEST
@@ -170,6 +187,7 @@ set pno_convergence very_tight
 val = energy('dlpno-ccsd(t)')
 
 compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                                #TEST
+compare_values(ref_dipole_vtight, variable('DLPNO DIPOLE ENERGY'), 9, 'dipole correction')      #TEST
 compare_values(ref_ccsd_corl_vtight, variable('CCSD CORRELATION ENERGY'), 7, 'ccsd corl')          #TEST
 compare_values(ref_ccsd_tot_vtight, variable('CCSD TOTAL ENERGY'), 7, 'ccsd tot')                  #TEST
 compare_values(ref_ccsd_t_corl_vtight, variable('CCSD(T) CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
@@ -178,28 +196,31 @@ compare_values(ref_scf, variable('CURRENT REFERENCE ENERGY'), 7, 'scf ref')     
 compare_values(ref_ccsd_t_corl_vtight, variable('CURRENT CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
 compare_values(ref_ccsd_t_tot_vtight, variable('CURRENT ENERGY'), 7, 'ccsd(t) tot')                #TEST
 compare_values(ref_ccsd_t_tot_vtight, val, 7, 'ccsd(t) return')                                    #TEST
-clean()--------------------------------------------------------------------------
+clean()
+--------------------------------------------------------------------------
 
   Memory set to  14.901 GiB by Python driver.
 
 Scratch directory: /tmp/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
+    Version 2.13.1
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 3
     Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Onebody   basis highest AM E, G, H:  7, 6, 3
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:40:36 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:36:14 2026
 
    => Loading Basis Set <=
 
     Name: DEF2-SVP
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
 
 
          ---------------------------------------------------------
@@ -207,7 +228,7 @@ Scratch directory: /tmp/
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                       16 Threads,  15258 MiB Core
+                       12 Threads,  15258 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -219,36 +240,36 @@ Scratch directory: /tmp/
 
        Center              X                  Y                   Z               Mass       
     ------------   -----------------  -----------------  -----------------  -----------------
-         C            0.402672350000     0.649779040000    -0.000000000000    12.000000000000
+         C            0.402672350000     0.649779040000     0.000000000000    12.000000000000
          H            1.062102120000     0.665478320000     0.874412250000     1.007825032230
          H            1.062102120000     0.665478320000    -0.874412250000     1.007825032230
-         C           -0.464314710000     1.908984970000    -0.000000000000    12.000000000000
+         C           -0.464314710000     1.908984970000     0.000000000000    12.000000000000
          H           -1.123775200000     1.893234440000    -0.874429480000     1.007825032230
          H           -1.123775200000     1.893234440000     0.874429480000     1.007825032230
-         C            0.340279060000     3.208749360000    -0.000000000000    12.000000000000
+         C            0.340279060000     3.208749360000     0.000000000000    12.000000000000
          H            0.999881970000     3.226115040000    -0.874446820000     1.007825032230
          H            0.999881970000     3.226115040000     0.874446820000     1.007825032230
-         C           -0.526638040000     4.468013170000    -0.000000000000    12.000000000000
+         C           -0.526638040000     4.468013170000     0.000000000000    12.000000000000
          H           -1.185295560000     4.451819500000     0.873864450000     1.007825032230
          H           -1.185295560000     4.451819500000    -0.873864450000     1.007825032230
-         C            0.285017630000     5.762023280000    -0.000000000000    12.000000000000
-         H           -0.362425740000     6.640197370000    -0.000000000000     1.007825032230
+         C            0.285017630000     5.762023280000     0.000000000000    12.000000000000
+         H           -0.362425740000     6.640197370000     0.000000000000     1.007825032230
          H            0.927985720000     5.825345680000     0.880548220000     1.007825032230
          H            0.927985720000     5.825345680000    -0.880548220000     1.007825032230
-         C           -0.402672350000    -0.649779040000    -0.000000000000    12.000000000000
+         C           -0.402672350000    -0.649779040000     0.000000000000    12.000000000000
          H           -1.062102120000    -0.665478320000     0.874412250000     1.007825032230
          H           -1.062102120000    -0.665478320000    -0.874412250000     1.007825032230
-         C            0.464314710000    -1.908984970000    -0.000000000000    12.000000000000
+         C            0.464314710000    -1.908984970000     0.000000000000    12.000000000000
          H            1.123775200000    -1.893234440000     0.874429480000     1.007825032230
          H            1.123775200000    -1.893234440000    -0.874429480000     1.007825032230
-         C           -0.340279060000    -3.208749360000    -0.000000000000    12.000000000000
+         C           -0.340279060000    -3.208749360000     0.000000000000    12.000000000000
          H           -0.999881970000    -3.226115040000    -0.874446820000     1.007825032230
          H           -0.999881970000    -3.226115040000     0.874446820000     1.007825032230
-         C            0.526638040000    -4.468013170000    -0.000000000000    12.000000000000
+         C            0.526638040000    -4.468013170000     0.000000000000    12.000000000000
          H            1.185295560000    -4.451819500000    -0.873864450000     1.007825032230
          H            1.185295560000    -4.451819500000     0.873864450000     1.007825032230
-         C           -0.285017630000    -5.762023280000    -0.000000000000    12.000000000000
-         H            0.362425740000    -6.640197370000    -0.000000000000     1.007825032230
+         C           -0.285017630000    -5.762023280000     0.000000000000    12.000000000000
+         H            0.362425740000    -6.640197370000     0.000000000000     1.007825032230
          H           -0.927985720000    -5.825345680000    -0.880548220000     1.007825032230
          H           -0.927985720000    -5.825345680000     0.880548220000     1.007825032230
 
@@ -290,12 +311,12 @@ Scratch directory: /tmp/
     Name: (DEF2-SVP AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.405 GiB; user supplied 11.176 GiB. 
+  DFHelper Memory: AOs need 0.403 GiB; user supplied 11.176 GiB. 
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -304,7 +325,7 @@ Scratch directory: /tmp/
     J tasked:                   Yes
     K tasked:                   Yes
     wK tasked:                   No
-    OpenMP threads:              16
+    OpenMP threads:              12
     Memory [MiB]:             11444
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
@@ -339,23 +360,21 @@ Scratch directory: /tmp/
 
   ==> Iterations <==
 
+  The orbital optimizer module is Internal, second-order off
+
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD:  -367.11436765154690   -3.67114e+02   0.00000e+00 
-   @DF-RHF iter   1:  -337.78564953054234    2.93287e+01   2.58665e-02 ADIIS/DIIS
-   @DF-RHF iter   2:  -234.41181447919470    1.03374e+02   4.86996e-02 ADIIS/DIIS
-   @DF-RHF iter   3:  -377.26119463369281   -1.42849e+02   1.91312e-02 ADIIS/DIIS
-   @DF-RHF iter   4:  -389.00626038214551   -1.17451e+01   8.03266e-03 ADIIS/DIIS
-   @DF-RHF iter   5:  -391.15188969088774   -2.14563e+00   1.28345e-03 ADIIS/DIIS
-   @DF-RHF iter   6:  -391.22348481775623   -7.15951e-02   3.94340e-04 ADIIS/DIIS
-   @DF-RHF iter   7:  -391.23060402142175   -7.11920e-03   1.39152e-04 ADIIS/DIIS
-   @DF-RHF iter   8:  -391.23160548008906   -1.00146e-03   3.80150e-05 DIIS
-   @DF-RHF iter   9:  -391.23168318182400   -7.77017e-05   1.14192e-05 DIIS
-   @DF-RHF iter  10:  -391.23169047343134   -7.29161e-06   2.91526e-06 DIIS
-   @DF-RHF iter  11:  -391.23169114962559   -6.76194e-07   5.61220e-07 DIIS
-   @DF-RHF iter  12:  -391.23169117370162   -2.40760e-08   8.06569e-08 DIIS
-   @DF-RHF iter  13:  -391.23169117416825   -4.66628e-10   1.85649e-08 DIIS
-   @DF-RHF iter  14:  -391.23169117418729   -1.90425e-11   6.05320e-09 DIIS
+   @DF-RHF iter SAD:  -390.52132696766665   -3.90521e+02   0.00000e+00 
+   @DF-RHF iter   1:  -390.91837536075019   -3.97048e-01   2.65655e-03 DIIS/ADIIS
+   @DF-RHF iter   2:  -391.18824551592633   -2.69870e-01   1.06855e-03 DIIS/ADIIS
+   @DF-RHF iter   3:  -391.22805298785073   -3.98075e-02   2.38277e-04 DIIS/ADIIS
+   @DF-RHF iter   4:  -391.23163604228063   -3.58305e-03   3.12413e-05 DIIS
+   @DF-RHF iter   5:  -391.23168536415483   -4.93219e-05   1.15215e-05 DIIS
+   @DF-RHF iter   6:  -391.23169103909748   -5.67494e-06   1.48967e-06 DIIS
+   @DF-RHF iter   7:  -391.23169116457984   -1.25482e-07   4.13663e-07 DIIS
+   @DF-RHF iter   8:  -391.23169117327166   -8.69181e-09   1.11092e-07 DIIS
+   @DF-RHF iter   9:  -391.23169117406275   -7.91090e-10   2.91795e-08 DIIS
+   @DF-RHF iter  10:  -391.23169117412880   -6.60521e-11   5.88687e-09 DIIS
   Energy and wave function converged.
 
 
@@ -367,8 +386,8 @@ Scratch directory: /tmp/
     Doubly Occupied:                                                      
 
        1A    -11.217845     2A    -11.217844     3A    -11.216056  
-       4A    -11.215932     5A    -11.215722     6A    -11.215490  
-       7A    -11.215356     8A    -11.215348     9A    -11.215264  
+       4A    -11.215932     5A    -11.215722     6A    -11.215491  
+       7A    -11.215355     8A    -11.215348     9A    -11.215264  
       10A    -11.215091    11A     -1.084887    12A     -1.064986  
       13A     -1.032124    14A     -0.987702    15A     -0.934027  
       16A     -0.874798    17A     -0.818239    18A     -0.783812  
@@ -391,7 +410,7 @@ Scratch directory: /tmp/
       57A      0.288358    58A      0.301438    59A      0.307988  
       60A      0.315125    61A      0.316915    62A      0.343738  
       63A      0.344909    64A      0.369556    65A      0.373036  
-      66A      0.379244    67A      0.407597    68A      0.408091  
+      66A      0.379243    67A      0.407597    68A      0.408091  
       69A      0.412229    70A      0.471987    71A      0.486773  
       72A      0.488446    73A      0.571434    74A      0.598203  
       75A      0.604372    76A      0.612009    77A      0.621524  
@@ -404,7 +423,7 @@ Scratch directory: /tmp/
       96A      0.903452    97A      0.906160    98A      0.910711  
       99A      0.912739   100A      0.920160   101A      0.925314  
      102A      0.925777   103A      0.928412   104A      0.934228  
-     105A      0.935872   106A      0.936567   107A      0.939996  
+     105A      0.935873   106A      0.936567   107A      0.939996  
      108A      0.946897   109A      0.953379   110A      0.955595  
      111A      0.955933   112A      0.959513   113A      0.963505  
      114A      0.970955   115A      0.979526   116A      0.980863  
@@ -420,7 +439,7 @@ Scratch directory: /tmp/
      144A      1.648270   145A      1.649127   146A      1.654687  
      147A      1.670720   148A      1.671674   149A      1.690503  
      150A      1.772664   151A      1.823731   152A      1.823748  
-     153A      1.882571   154A      1.967850   155A      1.974823  
+     153A      1.882571   154A      1.967850   155A      1.974822  
      156A      1.981808   157A      2.022269   158A      2.036199  
      159A      2.045326   160A      2.050233   161A      2.055945  
      162A      2.064490   163A      2.066392   164A      2.077602  
@@ -431,7 +450,7 @@ Scratch directory: /tmp/
      177A      2.158959   178A      2.160021   179A      2.166173  
      180A      2.172011   181A      2.195731   182A      2.198177  
      183A      2.198549   184A      2.224655   185A      2.225396  
-     186A      2.234647   187A      2.254129   188A      2.263785  
+     186A      2.234646   187A      2.254129   188A      2.263785  
      189A      2.270099   190A      2.275972   191A      2.277130  
      192A      2.292162   193A      2.329107   194A      2.371133  
      195A      2.380299   196A      2.395017   197A      2.402137  
@@ -442,7 +461,7 @@ Scratch directory: /tmp/
      210A      2.747299   211A      2.754524   212A      2.776460  
      213A      2.786998   214A      2.797130   215A      2.808400  
      216A      2.832397   217A      2.857898   218A      2.873556  
-     219A      2.909231   220A      2.921806   221A      2.922726  
+     219A      2.909232   220A      2.921806   221A      2.922726  
      222A      2.935607   223A      2.957327   224A      2.963736  
      225A      2.966148   226A      2.988753   227A      3.012234  
      228A      3.029878   229A      3.121383   230A      3.185035  
@@ -460,14 +479,14 @@ Scratch directory: /tmp/
     NA   [    41 ]
     NB   [    41 ]
 
-  @DF-RHF Final Energy:  -391.23169117418729
+  @DF-RHF Final Energy:  -391.23169117412880
 
    => Energetics <=
 
     Nuclear Repulsion Energy =            517.6542700304115669
-    One-Electron Energy =               -1553.0885525261551265
-    Two-Electron Energy =                 644.2025913215561559
-    Total Energy =                       -391.2316911741872900
+    One-Electron Energy =               -1553.0885515334909996
+    Two-Electron Energy =                 644.2025903289508051
+    Total Energy =                       -391.2316911741287413
 
 Computation Completed
 
@@ -484,25 +503,25 @@ Properties computed using the SCF density matrix
  ------------------------------------------------------------------------------------
 
  L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
- Dipole X            :         -0.0000000           -0.0000000           -0.0000000
+ Dipole X            :          0.0000000           -0.0000000            0.0000000
  Dipole Y            :         -0.0000000            0.0000000           -0.0000000
- Dipole Z            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.0000000            0.0000000           -0.0000000
  Magnitude           :                                                    0.0000000
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:40:38 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:36:16 2026
 Module time:
-	user time   =      27.60 seconds =       0.46 minutes
-	system time =       2.05 seconds =       0.03 minutes
+	user time   =      19.97 seconds =       0.33 minutes
+	system time =       3.35 seconds =       0.06 minutes
 	total time  =          2 seconds =       0.03 minutes
 Total time:
-	user time   =      27.60 seconds =       0.46 minutes
-	system time =       2.05 seconds =       0.03 minutes
+	user time   =      19.97 seconds =       0.33 minutes
+	system time =       3.35 seconds =       0.06 minutes
 	total time  =          2 seconds =       0.03 minutes
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:40:38 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:36:16 2026
 
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
@@ -514,8 +533,8 @@ Total time:
     Name: (DEF2-SVP AUX)
     Role: RIFIT
     Keyword: DF_BASIS_CC
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
 
    --------------------------------------------
                     DLPNO-CCSD                 
@@ -540,10 +559,10 @@ Total time:
     T_CUT_TRACE_MP2  = 9.9000e-01 
     T_CUT_ENERGY_MP2 = 9.9000e-01 
     T_CUT_DO         = 2.0000e-02 
-    T_CUT_DO_ij      = 1.0000e-05 
-    T_CUT_DO_uv      = 1.0000e-05 
-    T_CUT_CLMO       = 1.0000e-03 
-    T_CUT_CPAO       = 1.0000e-03 
+    T_CUT_DO_IJ      = 1.0000e-05 
+    T_CUT_DO_UV      = 1.0000e-05 
+    T_CUT_CLMO       = 1.0000e-04 
+    T_CUT_CPAO       = 1.0000e-04 
     S_CUT            = 1.0000e-08 
     F_CUT            = 1.0000e-05 
     INTS_TOL (AO)    = 1.0000e-10 
@@ -564,16 +583,16 @@ Total time:
     Maxiter     =        1000
 
     Iteration                   Metric       Residual
-    @Boys    0   8.3110238375816901E-15              -
-    @Boys    1   1.0920871449966967E+03   1.314022E+17
-    @Boys    2   1.5464585174340141E+03   4.160578E-01
-    @Boys    3   1.6736146833810051E+03   8.222410E-02
-    @Boys    4   1.6887803214488561E+03   9.061607E-03
-    @Boys    5   1.6890055768809027E+03   1.333835E-04
-    @Boys    6   1.6890062855610697E+03   4.195843E-07
-    @Boys    7   1.6890062891095329E+03   2.100918E-09
-    @Boys    8   1.6890062891371158E+03   1.633086E-11
-    @Boys    9   1.6890062891372770E+03   9.544543E-14
+    @Boys    0   3.3517803810226057E-15              -
+    @Boys    1   1.2675949387714677E+03   3.781856E+17
+    @Boys    2   1.5689005698082015E+03   2.376987E-01
+    @Boys    3   1.6728607354637873E+03   6.626307E-02
+    @Boys    4   1.6886629250014150E+03   9.446207E-03
+    @Boys    5   1.6890047792382277E+03   2.024408E-04
+    @Boys    6   1.6890062889181133E+03   8.938281E-07
+    @Boys    7   1.6890062966038151E+03   4.550428E-09
+    @Boys    8   1.6890062966425785E+03   2.295039E-11
+    @Boys    9   1.6890062966428875E+03   1.829483E-13
 
     Boys Localizer converged.
 
@@ -603,7 +622,7 @@ Total time:
              24 pairs met overlap criteria
              195 pairs met energy criteria
  
-    Screened LMO pair energy =  -0.000001464955 
+    Screened LMO pair energy =  -0.000000732478 
 
   ==> Merging LMO Domains into LMO Pair Domains <==
   
@@ -631,7 +650,7 @@ Total time:
     Eliminated Pairs (SC-LMP2)         = 242
     Surviving Pairs                    = 695
     Surviving Pairs / Non-dipole Pairs = (74.17 %)
-    Eliminated Pair dE                 = -0.000080743207
+    Eliminated Pair dE                 = -0.000080743209
 
   ==> Refined Prescreening (Determines Strong and Weak Pairs) <==
 
@@ -702,7 +721,7 @@ Total time:
       Min Energy Ratio: 0.990645 
       Max Energy Ratio: 1.000000 
 
-    PNO truncation energy = -0.000143316710
+    PNO truncation energy = -0.000143316712
 
   ==> PNO-LMP2 Memory Estimate <== 
 
@@ -722,18 +741,18 @@ Total time:
     R_CONVERGENCE = 1.00e-10
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @PNO-LMP2 iter   1:  -1.431108725648 -1.431e+00  4.050e-04        0
-  @PNO-LMP2 iter   2:  -1.442390259321 -1.128e-02  6.770e-05        0
-  @PNO-LMP2 iter   3:  -1.443060457185 -6.702e-04  1.057e-05        0
-  @PNO-LMP2 iter   4:  -1.443104998914 -4.454e-05  1.530e-06        1
-  @PNO-LMP2 iter   5:  -1.443107433407 -2.434e-06  1.260e-07        0
-  @PNO-LMP2 iter   6:  -1.443107653352 -2.199e-07  2.137e-08        0
-  @PNO-LMP2 iter   7:  -1.443107452981  2.004e-07  2.883e-09        0
-  @PNO-LMP2 iter   8:  -1.443107440384  1.260e-08  3.977e-10        0
-  @PNO-LMP2 iter   9:  -1.443107433993  6.391e-09  6.967e-11        0
-  @PNO-LMP2 iter  10:  -1.443107433429  5.636e-10  1.141e-11        0
-  @PNO-LMP2 iter  11:  -1.443107433291  1.376e-10  3.032e-12        0
-  @PNO-LMP2 iter  12:  -1.443107433285  6.233e-12  3.677e-13        0
+  @PNO-LMP2 iter   1:  -1.431108716642 -1.431e+00  4.050e-04        0
+  @PNO-LMP2 iter   2:  -1.442390249813 -1.128e-02  6.770e-05        0
+  @PNO-LMP2 iter   3:  -1.443060447608 -6.702e-04  1.057e-05        0
+  @PNO-LMP2 iter   4:  -1.443104989331 -4.454e-05  1.530e-06        0
+  @PNO-LMP2 iter   5:  -1.443107423824 -2.434e-06  1.260e-07        0
+  @PNO-LMP2 iter   6:  -1.443107643769 -2.199e-07  2.137e-08        0
+  @PNO-LMP2 iter   7:  -1.443107443398  2.004e-07  2.883e-09        0
+  @PNO-LMP2 iter   8:  -1.443107430802  1.260e-08  3.977e-10        0
+  @PNO-LMP2 iter   9:  -1.443107424410  6.391e-09  6.967e-11        0
+  @PNO-LMP2 iter  10:  -1.443107423846  5.636e-10  1.141e-11        0
+  @PNO-LMP2 iter  11:  -1.443107423709  1.376e-10  3.032e-12        0
+  @PNO-LMP2 iter  12:  -1.443107423703  6.233e-12  3.677e-13        0
 
   ==> Final Strong and Weak Pairs <==
 
@@ -741,14 +760,14 @@ Total time:
     Strong Pairs                    = 151
     Strong Pairs / Total Pairs      = (21.73 %)
   
-  Total DLPNO-MP2 Correlation Energy:  -1.443332958157 
-    MP2 Correlation Energy:            -1.443107433285 
-    Semicanonical MP2 Correction:      -0.000080743207 
-    Dipole Correction:                 -0.000001464955 
-    PNO Truncation Correction:         -0.000143316710 
+  Total DLPNO-MP2 Correlation Energy:  -1.443332216101 
+    MP2 Correlation Energy:            -1.443107423703 
+    Semicanonical MP2 Correction:      -0.000080743209 
+    Dipole Correction:                 -0.000000732478 
+    PNO Truncation Correction:         -0.000143316712 
 
 
-  @Total DLPNO-MP2 Energy: -392.675024132344 
+  @Total DLPNO-MP2 Energy: -392.675023390230 
 
    * WARNING: This answer will likely vary from one obtained by a energy('dlpno-mp2') call
                 due to lack of a semi-canonical MP2 prescreening step in DLPNO-MP2, as well
@@ -806,8 +825,8 @@ Total time:
       Min Energy Ratio: 0.900349 
       Max Energy Ratio: 0.999982 
 
-    LMP2 Weak Pair energy = -0.085723593787
-    PNO truncation energy = -0.005494512352
+    LMP2 Weak Pair energy = -0.085723588828
+    PNO truncation energy = -0.005494512086
 
   ==> Transforming 3-Index Integrals to LMO/LMO basis <==
 
@@ -831,18 +850,18 @@ Total time:
     (Q_{ij} | m_{ij} a_{ij})      :    0.114 [GiB]
     (Q_{ij} | a_{ij} b_{ij})      :    0.131 [GiB]
 
-    *** Maximum ERI buffer space of 0.053 [GiB] per pair, over 16 threads...
+    *** Maximum ERI buffer space of 0.053 [GiB] per pair, over 12 threads...
 
-    Buffer Space for ERIs         :    0.845 [GiB]
-    Total Memory Required (ERIs)  :    1.387 [GiB]
+    Buffer Space for ERIs         :    0.633 [GiB]
+    Total Memory Required (ERIs)  :    1.175 [GiB]
 
     *** Quantities for LCCSD Iterations ***
     PNO overlaps                  :    0.108 [GiB]
 
-    *** Maximum CCSD buffer space of 0.015 [GiB] per pair, over 16 threads...
+    *** Maximum CCSD buffer space of 0.015 [GiB] per pair, over 12 threads...
 
-    Buffer Space for Iterations   :    0.233 [GiB]
-    Total Memory Required (LCCSD) :    0.884 [GiB]
+    Buffer Space for Iterations   :    0.175 [GiB]
+    Total Memory Required (LCCSD) :    0.825 [GiB]
 
     Total Memory Given            :   14.901 [GiB]
 
@@ -854,7 +873,7 @@ Total time:
 
     Computing integrals in the PNO basis from PAO integrals...
 
-    Integral Computation Complete!!! Time Elapsed:    2 seconds
+    Integral Computation Complete!!! Time Elapsed:    4 seconds
 
 
   ==> Local CCSD <==
@@ -863,29 +882,29 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                       Corr. Energy    Delta E     Max R1     Max R2     Time (s)
-  @LCCSD iter   1:  -1.539183931207 -1.539e+00  2.672e-03  1.856e-03        0
-  @LCCSD iter   2:  -1.573069265764 -3.389e-02  5.714e-04  5.107e-04        0
-  @LCCSD iter   3:  -1.577789375920 -4.720e-03  1.122e-04  1.080e-04        0
-  @LCCSD iter   4:  -1.578609130721 -8.198e-04  1.968e-05  2.068e-05        0
-  @LCCSD iter   5:  -1.578652791838 -4.366e-05  3.868e-06  5.159e-06        0
-  @LCCSD iter   6:  -1.578656418703 -3.627e-06  8.832e-07  1.378e-06        0
-  @LCCSD iter   7:  -1.578657636157 -1.217e-06  2.862e-07  3.424e-07        1
-  @LCCSD iter   8:  -1.578656664787  9.714e-07  8.517e-08  7.648e-08        0
-  @LCCSD iter   9:  -1.578656576395  8.839e-08  2.132e-08  1.755e-08        0
-  @LCCSD iter  10:  -1.578656518274  5.812e-08  5.879e-09  4.499e-09        0
-  @LCCSD iter  11:  -1.578656521344 -3.069e-09  1.644e-09  1.308e-09        0
+  @LCCSD iter   1:  -1.539183923269 -1.539e+00  2.672e-03  1.856e-03        0
+  @LCCSD iter   2:  -1.573069258071 -3.389e-02  5.714e-04  5.107e-04        0
+  @LCCSD iter   3:  -1.577789368177 -4.720e-03  1.122e-04  1.080e-04        0
+  @LCCSD iter   4:  -1.578609122965 -8.198e-04  1.968e-05  2.068e-05        1
+  @LCCSD iter   5:  -1.578652784080 -4.366e-05  3.868e-06  5.159e-06        0
+  @LCCSD iter   6:  -1.578656410945 -3.627e-06  8.832e-07  1.378e-06        0
+  @LCCSD iter   7:  -1.578657628399 -1.217e-06  2.862e-07  3.424e-07        0
+  @LCCSD iter   8:  -1.578656657029  9.714e-07  8.517e-08  7.648e-08        0
+  @LCCSD iter   9:  -1.578656568637  8.839e-08  2.132e-08  1.755e-08        1
+  @LCCSD iter  10:  -1.578656510516  5.812e-08  5.879e-09  4.499e-09        0
+  @LCCSD iter  11:  -1.578656513585 -3.069e-09  1.644e-09  1.308e-09        0
 
   T1 Diagnostic: 0.00614419 
   
-  Total DLPNO-CCSD Correlation Energy:  -1.584233241858 
-    CCSD Correlation Energy:            -1.492992192735 
-    Weak Pair Contribution:             -0.085664328608 
-    Semicanonical MP2 Correction:       -0.000080743207 
-    Dipole Pair Correction:             -0.000001464955 
-    PNO Truncation Correction:          -0.005494512352 
+  Total DLPNO-CCSD Correlation Energy:  -1.584232501358 
+    CCSD Correlation Energy:            -1.492992189956 
+    Weak Pair Contribution:             -0.085664323629 
+    Semicanonical MP2 Correction:       -0.000080743209 
+    Dipole Pair Correction:             -0.000000732478 
+    PNO Truncation Correction:          -0.005494512086 
 
 
-  @Total DLPNO-CCSD Energy: -392.815924416045 
+  @Total DLPNO-CCSD Energy: -392.815923675487 
     *** Wow, that was fast! A thousand hallelujahs!!! 
 
    --------------------------------------------
@@ -947,11 +966,11 @@ Total time:
       Min:  35 NOs 
       Max:  64 NOs 
   
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    0 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    1 seconds
 
-    DLPNO-CCSD(T0) Correlation Energy:  -1.529185554078 
-    * DLPNO-CCSD Contribution:          -1.492992192735 
-    * DLPNO-(T0) Contribution:          -0.036193361343 
+    DLPNO-CCSD(T0) Correlation Energy:  -1.529185551165 
+    * DLPNO-CCSD Contribution:          -1.492992189956 
+    * DLPNO-(T0) Contribution:          -0.036193361209 
     * Screened Triplets Contribution:    0.000000000000 
 
 
@@ -996,37 +1015,38 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @LCCSD(T) iter   1:  -0.036797130130 -3.680e-02  7.564e-06        0
-  @LCCSD(T) iter   2:  -0.036855732417 -5.860e-05  6.258e-07        0
-  @LCCSD(T) iter   3:  -0.036856304833 -5.724e-07  4.440e-08        0
-  @LCCSD(T) iter   4:  -0.036856346347 -4.151e-08  4.465e-09        1
-  @LCCSD(T) iter   5:  -0.036856346347  0.000e+00  0.000e+00        0
+  @LCCSD(T) iter   1:  -0.036794554798 -3.679e-02  7.602e-06        1
+  @LCCSD(T) iter   2:  -0.036855924091 -6.137e-05  6.938e-07        0
+  @LCCSD(T) iter   3:  -0.036856332214 -4.081e-07  4.690e-08        1
+  @LCCSD(T) iter   4:  -0.036856345957 -1.374e-08  3.642e-09        0
+  @LCCSD(T) iter   5:  -0.036856345957  0.000e+00  0.000e+00        0
 
-    DLPNO-CCSD(T0) energy at looser tolerance:  -0.036070314973
-    DLPNO-CCSD(T)  energy at looser tolerance:  -0.036856346347
-    * Net Iterative (T) contribution:           -0.000786031373
+    DLPNO-CCSD(T0) energy at looser tolerance:  -0.036070314727
+    DLPNO-CCSD(T)  energy at looser tolerance:  -0.036856345957
+    * Net Iterative (T) contribution:           -0.000786031230
 
   
-  Total DLPNO-CCSD(T) Correlation Energy:  -1.621212634574 
-    DLPNO-CCSD Contribution:               -1.584233241858 
-    DLPNO-(T) Contribution:                -0.036979392716 
+  Total DLPNO-CCSD(T) Correlation Energy:  -1.621211893798 
+    DLPNO-CCSD Contribution:               -1.584232501358 
+    DLPNO-(T) Contribution:                -0.036979392439 
     Screened Triplets Contribution:         0.000000000000 
 
 
-  @Total DLPNO-CCSD(T) Energy: -392.852903808761 
+  @Total DLPNO-CCSD(T) Energy: -392.852903067926 
     *** Andy Jiang... FOR THREEEEEEEEEEE!!!
 
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:40:47 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:36:30 2026
 Module time:
-	user time   =     128.19 seconds =       2.14 minutes
-	system time =       2.59 seconds =       0.04 minutes
-	total time  =          9 seconds =       0.15 minutes
+	user time   =     161.33 seconds =       2.69 minutes
+	system time =       5.35 seconds =       0.09 minutes
+	total time  =         14 seconds =       0.23 minutes
 Total time:
-	user time   =     155.99 seconds =       2.60 minutes
-	system time =       4.66 seconds =       0.08 minutes
-	total time  =         11 seconds =       0.18 minutes
+	user time   =     181.30 seconds =       3.02 minutes
+	system time =       8.70 seconds =       0.14 minutes
+	total time  =         16 seconds =       0.27 minutes
     scf ref...............................................................................PASSED
+    dipole correction.....................................................................PASSED
     ccsd corl.............................................................................PASSED
     ccsd tot..............................................................................PASSED
     ccsd(t) corl..........................................................................PASSED
@@ -1039,21 +1059,23 @@ Total time:
 Scratch directory: /tmp/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
+    Version 2.13.1
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 3
     Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Onebody   basis highest AM E, G, H:  7, 6, 3
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:40:47 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:36:30 2026
 
    => Loading Basis Set <=
 
     Name: DEF2-SVP
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
 
 
          ---------------------------------------------------------
@@ -1061,7 +1083,7 @@ Scratch directory: /tmp/
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                       16 Threads,  15258 MiB Core
+                       12 Threads,  15258 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -1073,36 +1095,36 @@ Scratch directory: /tmp/
 
        Center              X                  Y                   Z               Mass       
     ------------   -----------------  -----------------  -----------------  -----------------
-         C            0.402672350000     0.649779040000    -0.000000000000    12.000000000000
+         C            0.402672350000     0.649779040000     0.000000000000    12.000000000000
          H            1.062102120000     0.665478320000     0.874412250000     1.007825032230
          H            1.062102120000     0.665478320000    -0.874412250000     1.007825032230
-         C           -0.464314710000     1.908984970000    -0.000000000000    12.000000000000
+         C           -0.464314710000     1.908984970000     0.000000000000    12.000000000000
          H           -1.123775200000     1.893234440000    -0.874429480000     1.007825032230
          H           -1.123775200000     1.893234440000     0.874429480000     1.007825032230
-         C            0.340279060000     3.208749360000    -0.000000000000    12.000000000000
+         C            0.340279060000     3.208749360000     0.000000000000    12.000000000000
          H            0.999881970000     3.226115040000    -0.874446820000     1.007825032230
          H            0.999881970000     3.226115040000     0.874446820000     1.007825032230
-         C           -0.526638040000     4.468013170000    -0.000000000000    12.000000000000
+         C           -0.526638040000     4.468013170000     0.000000000000    12.000000000000
          H           -1.185295560000     4.451819500000     0.873864450000     1.007825032230
          H           -1.185295560000     4.451819500000    -0.873864450000     1.007825032230
-         C            0.285017630000     5.762023280000    -0.000000000000    12.000000000000
-         H           -0.362425740000     6.640197370000    -0.000000000000     1.007825032230
+         C            0.285017630000     5.762023280000     0.000000000000    12.000000000000
+         H           -0.362425740000     6.640197370000     0.000000000000     1.007825032230
          H            0.927985720000     5.825345680000     0.880548220000     1.007825032230
          H            0.927985720000     5.825345680000    -0.880548220000     1.007825032230
-         C           -0.402672350000    -0.649779040000    -0.000000000000    12.000000000000
+         C           -0.402672350000    -0.649779040000     0.000000000000    12.000000000000
          H           -1.062102120000    -0.665478320000     0.874412250000     1.007825032230
          H           -1.062102120000    -0.665478320000    -0.874412250000     1.007825032230
-         C            0.464314710000    -1.908984970000    -0.000000000000    12.000000000000
+         C            0.464314710000    -1.908984970000     0.000000000000    12.000000000000
          H            1.123775200000    -1.893234440000     0.874429480000     1.007825032230
          H            1.123775200000    -1.893234440000    -0.874429480000     1.007825032230
-         C           -0.340279060000    -3.208749360000    -0.000000000000    12.000000000000
+         C           -0.340279060000    -3.208749360000     0.000000000000    12.000000000000
          H           -0.999881970000    -3.226115040000    -0.874446820000     1.007825032230
          H           -0.999881970000    -3.226115040000     0.874446820000     1.007825032230
-         C            0.526638040000    -4.468013170000    -0.000000000000    12.000000000000
+         C            0.526638040000    -4.468013170000     0.000000000000    12.000000000000
          H            1.185295560000    -4.451819500000    -0.873864450000     1.007825032230
          H            1.185295560000    -4.451819500000     0.873864450000     1.007825032230
-         C           -0.285017630000    -5.762023280000    -0.000000000000    12.000000000000
-         H            0.362425740000    -6.640197370000    -0.000000000000     1.007825032230
+         C           -0.285017630000    -5.762023280000     0.000000000000    12.000000000000
+         H            0.362425740000    -6.640197370000     0.000000000000     1.007825032230
          H           -0.927985720000    -5.825345680000    -0.880548220000     1.007825032230
          H           -0.927985720000    -5.825345680000     0.880548220000     1.007825032230
 
@@ -1144,12 +1166,12 @@ Scratch directory: /tmp/
     Name: (DEF2-SVP AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.405 GiB; user supplied 11.176 GiB. 
+  DFHelper Memory: AOs need 0.403 GiB; user supplied 11.176 GiB. 
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -1158,7 +1180,7 @@ Scratch directory: /tmp/
     J tasked:                   Yes
     K tasked:                   Yes
     wK tasked:                   No
-    OpenMP threads:              16
+    OpenMP threads:              12
     Memory [MiB]:             11444
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
@@ -1193,23 +1215,21 @@ Scratch directory: /tmp/
 
   ==> Iterations <==
 
+  The orbital optimizer module is Internal, second-order off
+
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD:  -367.11436765281894   -3.67114e+02   0.00000e+00 
-   @DF-RHF iter   1:  -337.78564953094912    2.93287e+01   2.58665e-02 ADIIS/DIIS
-   @DF-RHF iter   2:  -234.41181447929105    1.03374e+02   4.86996e-02 ADIIS/DIIS
-   @DF-RHF iter   3:  -377.26119463464909   -1.42849e+02   1.91312e-02 ADIIS/DIIS
-   @DF-RHF iter   4:  -389.00626037595464   -1.17451e+01   8.03266e-03 ADIIS/DIIS
-   @DF-RHF iter   5:  -391.15188969160573   -2.14563e+00   1.28345e-03 ADIIS/DIIS
-   @DF-RHF iter   6:  -391.22348481862201   -7.15951e-02   3.94340e-04 ADIIS/DIIS
-   @DF-RHF iter   7:  -391.23060402229595   -7.11920e-03   1.39152e-04 ADIIS/DIIS
-   @DF-RHF iter   8:  -391.23160548096524   -1.00146e-03   3.80150e-05 DIIS
-   @DF-RHF iter   9:  -391.23168318269956   -7.77017e-05   1.14192e-05 DIIS
-   @DF-RHF iter  10:  -391.23169047430736   -7.29161e-06   2.91526e-06 DIIS
-   @DF-RHF iter  11:  -391.23169115050143   -6.76194e-07   5.61220e-07 DIIS
-   @DF-RHF iter  12:  -391.23169117457735   -2.40759e-08   8.06569e-08 DIIS
-   @DF-RHF iter  13:  -391.23169117504426   -4.66912e-10   1.85649e-08 DIIS
-   @DF-RHF iter  14:  -391.23169117506308   -1.88152e-11   6.05320e-09 DIIS
+   @DF-RHF iter SAD:  -390.52132696838868   -3.90521e+02   0.00000e+00 
+   @DF-RHF iter   1:  -390.91837536147284   -3.97048e-01   2.65655e-03 DIIS/ADIIS
+   @DF-RHF iter   2:  -391.18824551665011   -2.69870e-01   1.06855e-03 DIIS/ADIIS
+   @DF-RHF iter   3:  -391.22805298857651   -3.98075e-02   2.38277e-04 DIIS/ADIIS
+   @DF-RHF iter   4:  -391.23163604300595   -3.58305e-03   3.12413e-05 DIIS
+   @DF-RHF iter   5:  -391.23168536487941   -4.93219e-05   1.15215e-05 DIIS
+   @DF-RHF iter   6:  -391.23169103982303   -5.67494e-06   1.48967e-06 DIIS
+   @DF-RHF iter   7:  -391.23169116530539   -1.25482e-07   4.13663e-07 DIIS
+   @DF-RHF iter   8:  -391.23169117399709   -8.69170e-09   1.11092e-07 DIIS
+   @DF-RHF iter   9:  -391.23169117478847   -7.91374e-10   2.91795e-08 DIIS
+   @DF-RHF iter  10:  -391.23169117485475   -6.62794e-11   5.88687e-09 DIIS
   Energy and wave function converged.
 
 
@@ -1221,8 +1241,8 @@ Scratch directory: /tmp/
     Doubly Occupied:                                                      
 
        1A    -11.217845     2A    -11.217844     3A    -11.216056  
-       4A    -11.215932     5A    -11.215722     6A    -11.215490  
-       7A    -11.215356     8A    -11.215348     9A    -11.215264  
+       4A    -11.215932     5A    -11.215722     6A    -11.215491  
+       7A    -11.215355     8A    -11.215348     9A    -11.215264  
       10A    -11.215091    11A     -1.084887    12A     -1.064986  
       13A     -1.032124    14A     -0.987702    15A     -0.934027  
       16A     -0.874798    17A     -0.818239    18A     -0.783812  
@@ -1245,7 +1265,7 @@ Scratch directory: /tmp/
       57A      0.288358    58A      0.301438    59A      0.307988  
       60A      0.315125    61A      0.316915    62A      0.343738  
       63A      0.344909    64A      0.369556    65A      0.373036  
-      66A      0.379244    67A      0.407597    68A      0.408091  
+      66A      0.379243    67A      0.407597    68A      0.408091  
       69A      0.412229    70A      0.471987    71A      0.486773  
       72A      0.488446    73A      0.571434    74A      0.598203  
       75A      0.604372    76A      0.612009    77A      0.621524  
@@ -1258,7 +1278,7 @@ Scratch directory: /tmp/
       96A      0.903452    97A      0.906160    98A      0.910711  
       99A      0.912739   100A      0.920160   101A      0.925314  
      102A      0.925777   103A      0.928412   104A      0.934228  
-     105A      0.935872   106A      0.936567   107A      0.939996  
+     105A      0.935873   106A      0.936567   107A      0.939996  
      108A      0.946897   109A      0.953379   110A      0.955595  
      111A      0.955933   112A      0.959513   113A      0.963505  
      114A      0.970955   115A      0.979526   116A      0.980863  
@@ -1274,7 +1294,7 @@ Scratch directory: /tmp/
      144A      1.648270   145A      1.649127   146A      1.654687  
      147A      1.670720   148A      1.671674   149A      1.690503  
      150A      1.772664   151A      1.823731   152A      1.823748  
-     153A      1.882571   154A      1.967850   155A      1.974823  
+     153A      1.882571   154A      1.967850   155A      1.974822  
      156A      1.981808   157A      2.022269   158A      2.036199  
      159A      2.045326   160A      2.050233   161A      2.055945  
      162A      2.064490   163A      2.066392   164A      2.077602  
@@ -1285,7 +1305,7 @@ Scratch directory: /tmp/
      177A      2.158959   178A      2.160021   179A      2.166173  
      180A      2.172011   181A      2.195731   182A      2.198177  
      183A      2.198549   184A      2.224655   185A      2.225396  
-     186A      2.234647   187A      2.254129   188A      2.263785  
+     186A      2.234646   187A      2.254129   188A      2.263785  
      189A      2.270099   190A      2.275972   191A      2.277130  
      192A      2.292162   193A      2.329107   194A      2.371133  
      195A      2.380299   196A      2.395017   197A      2.402137  
@@ -1296,7 +1316,7 @@ Scratch directory: /tmp/
      210A      2.747299   211A      2.754524   212A      2.776460  
      213A      2.786998   214A      2.797130   215A      2.808400  
      216A      2.832397   217A      2.857898   218A      2.873556  
-     219A      2.909231   220A      2.921806   221A      2.922726  
+     219A      2.909232   220A      2.921806   221A      2.922726  
      222A      2.935607   223A      2.957327   224A      2.963736  
      225A      2.966148   226A      2.988753   227A      3.012234  
      228A      3.029878   229A      3.121383   230A      3.185035  
@@ -1314,14 +1334,14 @@ Scratch directory: /tmp/
     NA   [    41 ]
     NB   [    41 ]
 
-  @DF-RHF Final Energy:  -391.23169117506308
+  @DF-RHF Final Energy:  -391.23169117485475
 
    => Energetics <=
 
     Nuclear Repulsion Energy =            517.6542700304115669
-    One-Electron Energy =               -1553.0885525268024594
-    Two-Electron Energy =                 644.2025913213278727
-    Total Energy =                       -391.2316911750631334
+    One-Electron Energy =               -1553.0885515337588458
+    Two-Electron Energy =                 644.2025903284926471
+    Total Energy =                       -391.2316911748547454
 
 Computation Completed
 
@@ -1340,23 +1360,23 @@ Properties computed using the SCF density matrix
  L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
  Dipole X            :         -0.0000000           -0.0000000           -0.0000000
  Dipole Y            :         -0.0000000            0.0000000           -0.0000000
- Dipole Z            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.0000000            0.0000000           -0.0000000
  Magnitude           :                                                    0.0000000
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:40:49 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:36:32 2026
 Module time:
-	user time   =      28.53 seconds =       0.48 minutes
-	system time =       2.11 seconds =       0.04 minutes
+	user time   =      20.09 seconds =       0.33 minutes
+	system time =       3.02 seconds =       0.05 minutes
 	total time  =          2 seconds =       0.03 minutes
 Total time:
-	user time   =     185.13 seconds =       3.09 minutes
-	system time =       6.84 seconds =       0.11 minutes
-	total time  =         13 seconds =       0.22 minutes
+	user time   =     201.70 seconds =       3.36 minutes
+	system time =      11.86 seconds =       0.20 minutes
+	total time  =         18 seconds =       0.30 minutes
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:40:49 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:36:32 2026
 
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
@@ -1368,8 +1388,8 @@ Total time:
     Name: (DEF2-SVP AUX)
     Role: RIFIT
     Keyword: DF_BASIS_CC
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
 
    --------------------------------------------
                     DLPNO-CCSD                 
@@ -1394,10 +1414,10 @@ Total time:
     T_CUT_TRACE_MP2  = 9.9900e-01 
     T_CUT_ENERGY_MP2 = 9.9700e-01 
     T_CUT_DO         = 1.0000e-02 
-    T_CUT_DO_ij      = 1.0000e-05 
-    T_CUT_DO_uv      = 1.0000e-05 
-    T_CUT_CLMO       = 1.0000e-03 
-    T_CUT_CPAO       = 1.0000e-03 
+    T_CUT_DO_IJ      = 1.0000e-05 
+    T_CUT_DO_UV      = 1.0000e-05 
+    T_CUT_CLMO       = 1.0000e-04 
+    T_CUT_CPAO       = 1.0000e-04 
     S_CUT            = 1.0000e-08 
     F_CUT            = 1.0000e-05 
     INTS_TOL (AO)    = 1.0000e-10 
@@ -1418,16 +1438,16 @@ Total time:
     Maxiter     =        1000
 
     Iteration                   Metric       Residual
-    @Boys    0   2.8151660793022793E-14              -
-    @Boys    1   1.0920871435097215E+03   3.879299E+16
-    @Boys    2   1.5464586138606728E+03   4.160579E-01
-    @Boys    3   1.6736147168433242E+03   8.222406E-02
-    @Boys    4   1.6887803221139532E+03   9.061587E-03
-    @Boys    5   1.6890055768824197E+03   1.333831E-04
-    @Boys    6   1.6890062855600984E+03   4.195828E-07
-    @Boys    7   1.6890062891085436E+03   2.100907E-09
-    @Boys    8   1.6890062891361267E+03   1.633100E-11
-    @Boys    9   1.6890062891362879E+03   9.544543E-14
+    @Boys    0   3.9474422462652655E-15              -
+    @Boys    1   1.2675948625929816E+03   3.211180E+17
+    @Boys    2   1.5689005103397978E+03   2.376987E-01
+    @Boys    3   1.6728600834997274E+03   6.626269E-02
+    @Boys    4   1.6886628332024827E+03   9.446546E-03
+    @Boys    5   1.6890047786163757E+03   2.024948E-04
+    @Boys    6   1.6890062889145192E+03   8.941941E-07
+    @Boys    7   1.6890062966023982E+03   4.551717E-09
+    @Boys    8   1.6890062966411715E+03   2.295631E-11
+    @Boys    9   1.6890062966414800E+03   1.826791E-13
 
     Boys Localizer converged.
 
@@ -1457,7 +1477,7 @@ Total time:
              24 pairs met overlap criteria
              195 pairs met energy criteria
  
-    Screened LMO pair energy =  -0.000001464955 
+    Screened LMO pair energy =  -0.000000732478 
 
   ==> Merging LMO Domains into LMO Pair Domains <==
   
@@ -1485,7 +1505,7 @@ Total time:
     Eliminated Pairs (SC-LMP2)         = 236
     Surviving Pairs                    = 701
     Surviving Pairs / Non-dipole Pairs = (74.81 %)
-    Eliminated Pair dE                 = -0.000081991114
+    Eliminated Pair dE                 = -0.000081991119
 
   ==> Refined Prescreening (Determines Strong and Weak Pairs) <==
 
@@ -1553,10 +1573,10 @@ Total time:
       Max Trace Sum: 1.000000 
 
       Avg Energy Ratio: 0.998762 
-      Min Energy Ratio: 0.997247 
+      Min Energy Ratio: 0.997246 
       Max Energy Ratio: 1.000000 
 
-    PNO truncation energy = -0.000051763545
+    PNO truncation energy = -0.000051763305
 
   ==> PNO-LMP2 Memory Estimate <== 
 
@@ -1576,18 +1596,18 @@ Total time:
     R_CONVERGENCE = 1.00e-10
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @PNO-LMP2 iter   1:  -1.431807403759 -1.432e+00  3.550e-04        0
-  @PNO-LMP2 iter   2:  -1.443218137398 -1.141e-02  6.471e-05        0
-  @PNO-LMP2 iter   3:  -1.443908877587 -6.907e-04  9.507e-06        0
-  @PNO-LMP2 iter   4:  -1.443957450714 -4.857e-05  1.605e-06        0
-  @PNO-LMP2 iter   5:  -1.443960640815 -3.190e-06  1.350e-07        0
-  @PNO-LMP2 iter   6:  -1.443960971026 -3.302e-07  2.695e-08        1
-  @PNO-LMP2 iter   7:  -1.443960718668  2.524e-07  3.456e-09        0
-  @PNO-LMP2 iter   8:  -1.443960699267  1.940e-08  5.361e-10        0
-  @PNO-LMP2 iter   9:  -1.443960690018  9.249e-09  9.966e-11        0
-  @PNO-LMP2 iter  10:  -1.443960688989  1.029e-09  1.472e-11        0
-  @PNO-LMP2 iter  11:  -1.443960688759  2.296e-10  4.543e-12        0
-  @PNO-LMP2 iter  12:  -1.443960688745  1.445e-11  5.617e-13        0
+  @PNO-LMP2 iter   1:  -1.431807249449 -1.432e+00  3.550e-04        0
+  @PNO-LMP2 iter   2:  -1.443217981427 -1.141e-02  6.471e-05        1
+  @PNO-LMP2 iter   3:  -1.443908721368 -6.907e-04  9.507e-06        0
+  @PNO-LMP2 iter   4:  -1.443957294497 -4.857e-05  1.605e-06        0
+  @PNO-LMP2 iter   5:  -1.443960484600 -3.190e-06  1.350e-07        0
+  @PNO-LMP2 iter   6:  -1.443960814812 -3.302e-07  2.694e-08        0
+  @PNO-LMP2 iter   7:  -1.443960562454  2.524e-07  3.456e-09        0
+  @PNO-LMP2 iter   8:  -1.443960543052  1.940e-08  5.360e-10        0
+  @PNO-LMP2 iter   9:  -1.443960533803  9.249e-09  9.966e-11        0
+  @PNO-LMP2 iter  10:  -1.443960532774  1.029e-09  1.472e-11        0
+  @PNO-LMP2 iter  11:  -1.443960532544  2.296e-10  4.543e-12        0
+  @PNO-LMP2 iter  12:  -1.443960532530  1.445e-11  5.617e-13        0
 
   ==> Final Strong and Weak Pairs <==
 
@@ -1595,14 +1615,14 @@ Total time:
     Strong Pairs                    = 369
     Strong Pairs / Total Pairs      = (52.64 %)
   
-  Total DLPNO-MP2 Correlation Energy:  -1.444095908359 
-    MP2 Correlation Energy:            -1.443960688745 
-    Semicanonical MP2 Correction:      -0.000081991114 
-    Dipole Correction:                 -0.000001464955 
-    PNO Truncation Correction:         -0.000051763545 
+  Total DLPNO-MP2 Correlation Energy:  -1.444095019432 
+    MP2 Correlation Energy:            -1.443960532530 
+    Semicanonical MP2 Correction:      -0.000081991119 
+    Dipole Correction:                 -0.000000732478 
+    PNO Truncation Correction:         -0.000051763305 
 
 
-  @Total DLPNO-MP2 Energy: -392.675787083422 
+  @Total DLPNO-MP2 Energy: -392.675786194286 
 
    * WARNING: This answer will likely vary from one obtained by a energy('dlpno-mp2') call
                 due to lack of a semi-canonical MP2 prescreening step in DLPNO-MP2, as well
@@ -1660,8 +1680,8 @@ Total time:
       Min Energy Ratio: 0.990010 
       Max Energy Ratio: 0.999995 
 
-    LMP2 Weak Pair energy = -0.010408727729
-    PNO truncation energy = -0.001437911543
+    LMP2 Weak Pair energy = -0.010408720780
+    PNO truncation energy = -0.001437907827
 
   ==> Transforming 3-Index Integrals to LMO/LMO basis <==
 
@@ -1685,18 +1705,18 @@ Total time:
     (Q_{ij} | m_{ij} a_{ij})      :    0.290 [GiB]
     (Q_{ij} | a_{ij} b_{ij})      :    0.370 [GiB]
 
-    *** Maximum ERI buffer space of 0.063 [GiB] per pair, over 16 threads...
+    *** Maximum ERI buffer space of 0.063 [GiB] per pair, over 12 threads...
 
-    Buffer Space for ERIs         :    1.012 [GiB]
-    Total Memory Required (ERIs)  :    2.172 [GiB]
+    Buffer Space for ERIs         :    0.759 [GiB]
+    Total Memory Required (ERIs)  :    1.919 [GiB]
 
     *** Quantities for LCCSD Iterations ***
     PNO overlaps                  :    0.353 [GiB]
 
-    *** Maximum CCSD buffer space of 0.021 [GiB] per pair, over 16 threads...
+    *** Maximum CCSD buffer space of 0.021 [GiB] per pair, over 12 threads...
 
-    Buffer Space for Iterations   :    0.343 [GiB]
-    Total Memory Required (LCCSD) :    1.856 [GiB]
+    Buffer Space for Iterations   :    0.257 [GiB]
+    Total Memory Required (LCCSD) :    1.770 [GiB]
 
     Total Memory Given            :   14.901 [GiB]
 
@@ -1708,7 +1728,7 @@ Total time:
 
     Computing integrals in the PNO basis from PAO integrals...
 
-    Integral Computation Complete!!! Time Elapsed:    3 seconds
+    Integral Computation Complete!!! Time Elapsed:    7 seconds
 
 
   ==> Local CCSD <==
@@ -1717,31 +1737,31 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                       Corr. Energy    Delta E     Max R1     Max R2     Time (s)
-  @LCCSD iter   1:  -1.539022876851 -1.539e+00  2.528e-03  1.569e-03        0
-  @LCCSD iter   2:  -1.574895352177 -3.587e-02  5.134e-04  4.359e-04        1
-  @LCCSD iter   3:  -1.579845398960 -4.950e-03  1.099e-04  9.630e-05        0
-  @LCCSD iter   4:  -1.580836119981 -9.907e-04  2.183e-05  2.000e-05        0
-  @LCCSD iter   5:  -1.580900224182 -6.410e-05  5.359e-06  5.152e-06        1
-  @LCCSD iter   6:  -1.580900542055 -3.179e-07  1.532e-06  1.262e-06        0
-  @LCCSD iter   7:  -1.580904885324 -4.343e-06  4.107e-07  2.859e-07        0
-  @LCCSD iter   8:  -1.580903939208  9.461e-07  1.189e-07  7.106e-08        1
-  @LCCSD iter   9:  -1.580904156023 -2.168e-07  5.046e-08  1.573e-08        0
-  @LCCSD iter  10:  -1.580904168958 -1.293e-08  1.314e-08  4.128e-09        0
-  @LCCSD iter  11:  -1.580904209265 -4.031e-08  5.198e-09  1.717e-09        1
-  @LCCSD iter  12:  -1.580904227170 -1.791e-08  1.602e-09  6.023e-10        0
-  @LCCSD iter  13:  -1.580904234128 -6.958e-09  6.004e-10  1.694e-10        0
+  @LCCSD iter   1:  -1.539022734693 -1.539e+00  2.528e-03  1.569e-03        1
+  @LCCSD iter   2:  -1.574895208122 -3.587e-02  5.134e-04  4.359e-04        0
+  @LCCSD iter   3:  -1.579845252796 -4.950e-03  1.099e-04  9.630e-05        1
+  @LCCSD iter   4:  -1.580835974902 -9.907e-04  2.183e-05  2.000e-05        1
+  @LCCSD iter   5:  -1.580900078914 -6.410e-05  5.359e-06  5.152e-06        0
+  @LCCSD iter   6:  -1.580900396835 -3.179e-07  1.532e-06  1.262e-06        1
+  @LCCSD iter   7:  -1.580904740083 -4.343e-06  4.107e-07  2.859e-07        0
+  @LCCSD iter   8:  -1.580903793971  9.461e-07  1.189e-07  7.106e-08        1
+  @LCCSD iter   9:  -1.580904010788 -2.168e-07  5.047e-08  1.573e-08        1
+  @LCCSD iter  10:  -1.580904023723 -1.294e-08  1.314e-08  4.128e-09        0
+  @LCCSD iter  11:  -1.580904064031 -4.031e-08  5.198e-09  1.717e-09        1
+  @LCCSD iter  12:  -1.580904081937 -1.791e-08  1.602e-09  6.023e-10        0
+  @LCCSD iter  13:  -1.580904088895 -6.958e-09  6.004e-10  1.694e-10        1
 
-  T1 Diagnostic: 0.00637351 
+  T1 Diagnostic: 0.00637349 
   
-  Total DLPNO-CCSD Correlation Energy:  -1.582425601741 
-    CCSD Correlation Energy:            -1.570507385253 
-    Weak Pair Contribution:             -0.010396848876 
-    Semicanonical MP2 Correction:       -0.000081991114 
-    Dipole Pair Correction:             -0.000001464955 
-    PNO Truncation Correction:          -0.001437911543 
+  Total DLPNO-CCSD Correlation Energy:  -1.582424720319 
+    CCSD Correlation Energy:            -1.570507246649 
+    Weak Pair Contribution:             -0.010396842246 
+    Semicanonical MP2 Correction:       -0.000081991119 
+    Dipole Pair Correction:             -0.000000732478 
+    PNO Truncation Correction:          -0.001437907827 
 
 
-  @Total DLPNO-CCSD Energy: -392.814116776804 
+  @Total DLPNO-CCSD Energy: -392.814115895173 
     *** Wow, that was fast! A thousand hallelujahs!!! 
 
    --------------------------------------------
@@ -1783,7 +1803,7 @@ Total time:
       Min:  20 NOs 
       Max:  44 NOs 
   
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    2 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    6 seconds
 
 
    Continuing computation with surviving triplets...
@@ -1803,11 +1823,11 @@ Total time:
       Min:  38 NOs 
       Max:  70 NOs 
   
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    4 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   13 seconds
 
-    DLPNO-CCSD(T0) Correlation Energy:  -1.615286465477 
-    * DLPNO-CCSD Contribution:          -1.570507385253 
-    * DLPNO-(T0) Contribution:          -0.044779080224 
+    DLPNO-CCSD(T0) Correlation Energy:  -1.615286313370 
+    * DLPNO-CCSD Contribution:          -1.570507246649 
+    * DLPNO-(T0) Contribution:          -0.044779066720 
     * Screened Triplets Contribution:    0.000000000000 
 
 
@@ -1843,7 +1863,7 @@ Total time:
 
     Storing all X_{ijk}^{abc} quantities in RAM...
 
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    3 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    7 seconds
 
 
   ==> Local CCSD(T) <==
@@ -1852,37 +1872,38 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @LCCSD(T) iter   1:  -0.045655125626 -4.566e-02  7.338e-06        3
-  @LCCSD(T) iter   2:  -0.045752082329 -9.696e-05  3.345e-07        3
-  @LCCSD(T) iter   3:  -0.045753611827 -1.529e-06  2.496e-08        3
-  @LCCSD(T) iter   4:  -0.045753672849 -6.102e-08  1.645e-09        2
-  @LCCSD(T) iter   5:  -0.045753672848  5.545e-13  4.552e-12        0
+  @LCCSD(T) iter   1:  -0.045647194382 -4.565e-02  7.324e-06        6
+  @LCCSD(T) iter   2:  -0.045752111995 -1.049e-04  7.128e-07        6
+  @LCCSD(T) iter   3:  -0.045753614463 -1.502e-06  4.823e-08        6
+  @LCCSD(T) iter   4:  -0.045753659951 -4.549e-08  2.896e-09        5
+  @LCCSD(T) iter   5:  -0.045753660011 -6.010e-11  7.910e-11        0
 
-    DLPNO-CCSD(T0) energy at looser tolerance:  -0.044440449556
-    DLPNO-CCSD(T)  energy at looser tolerance:  -0.045753672848
-    * Net Iterative (T) contribution:           -0.001313223292
+    DLPNO-CCSD(T0) energy at looser tolerance:  -0.044440438036
+    DLPNO-CCSD(T)  energy at looser tolerance:  -0.045753660011
+    * Net Iterative (T) contribution:           -0.001313221975
 
   
-  Total DLPNO-CCSD(T) Correlation Energy:  -1.628517905257 
-    DLPNO-CCSD Contribution:               -1.582425601741 
-    DLPNO-(T) Contribution:                -0.046092303516 
+  Total DLPNO-CCSD(T) Correlation Energy:  -1.628517009014 
+    DLPNO-CCSD Contribution:               -1.582424720319 
+    DLPNO-(T) Contribution:                -0.046092288695 
     Screened Triplets Contribution:         0.000000000000 
 
 
-  @Total DLPNO-CCSD(T) Energy: -392.860209080320 
+  @Total DLPNO-CCSD(T) Energy: -392.860208183868 
     *** Andy Jiang... FOR THREEEEEEEEEEE!!!
 
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:41:22 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:37:44 2026
 Module time:
-	user time   =     525.15 seconds =       8.75 minutes
-	system time =       5.29 seconds =       0.09 minutes
-	total time  =         33 seconds =       0.55 minutes
+	user time   =     835.16 seconds =      13.92 minutes
+	system time =      10.41 seconds =       0.17 minutes
+	total time  =         72 seconds =       1.20 minutes
 Total time:
-	user time   =     710.29 seconds =      11.84 minutes
-	system time =      12.13 seconds =       0.20 minutes
-	total time  =         46 seconds =       0.77 minutes
+	user time   =    1036.86 seconds =      17.28 minutes
+	system time =      22.27 seconds =       0.37 minutes
+	total time  =         90 seconds =       1.50 minutes
     scf ref...............................................................................PASSED
+    dipole correction.....................................................................PASSED
     ccsd corl.............................................................................PASSED
     ccsd tot..............................................................................PASSED
     ccsd(t) corl..........................................................................PASSED
@@ -1895,21 +1916,23 @@ Total time:
 Scratch directory: /tmp/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
+    Version 2.13.1
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 3
     Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Onebody   basis highest AM E, G, H:  7, 6, 3
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:41:22 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:37:44 2026
 
    => Loading Basis Set <=
 
     Name: DEF2-SVP
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
 
 
          ---------------------------------------------------------
@@ -1917,7 +1940,7 @@ Scratch directory: /tmp/
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                       16 Threads,  15258 MiB Core
+                       12 Threads,  15258 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -1929,36 +1952,36 @@ Scratch directory: /tmp/
 
        Center              X                  Y                   Z               Mass       
     ------------   -----------------  -----------------  -----------------  -----------------
-         C            0.402672350000     0.649779040000    -0.000000000000    12.000000000000
+         C            0.402672350000     0.649779040000     0.000000000000    12.000000000000
          H            1.062102120000     0.665478320000     0.874412250000     1.007825032230
          H            1.062102120000     0.665478320000    -0.874412250000     1.007825032230
-         C           -0.464314710000     1.908984970000    -0.000000000000    12.000000000000
+         C           -0.464314710000     1.908984970000     0.000000000000    12.000000000000
          H           -1.123775200000     1.893234440000    -0.874429480000     1.007825032230
          H           -1.123775200000     1.893234440000     0.874429480000     1.007825032230
-         C            0.340279060000     3.208749360000    -0.000000000000    12.000000000000
+         C            0.340279060000     3.208749360000     0.000000000000    12.000000000000
          H            0.999881970000     3.226115040000    -0.874446820000     1.007825032230
          H            0.999881970000     3.226115040000     0.874446820000     1.007825032230
-         C           -0.526638040000     4.468013170000    -0.000000000000    12.000000000000
+         C           -0.526638040000     4.468013170000     0.000000000000    12.000000000000
          H           -1.185295560000     4.451819500000     0.873864450000     1.007825032230
          H           -1.185295560000     4.451819500000    -0.873864450000     1.007825032230
-         C            0.285017630000     5.762023280000    -0.000000000000    12.000000000000
-         H           -0.362425740000     6.640197370000    -0.000000000000     1.007825032230
+         C            0.285017630000     5.762023280000     0.000000000000    12.000000000000
+         H           -0.362425740000     6.640197370000     0.000000000000     1.007825032230
          H            0.927985720000     5.825345680000     0.880548220000     1.007825032230
          H            0.927985720000     5.825345680000    -0.880548220000     1.007825032230
-         C           -0.402672350000    -0.649779040000    -0.000000000000    12.000000000000
+         C           -0.402672350000    -0.649779040000     0.000000000000    12.000000000000
          H           -1.062102120000    -0.665478320000     0.874412250000     1.007825032230
          H           -1.062102120000    -0.665478320000    -0.874412250000     1.007825032230
-         C            0.464314710000    -1.908984970000    -0.000000000000    12.000000000000
+         C            0.464314710000    -1.908984970000     0.000000000000    12.000000000000
          H            1.123775200000    -1.893234440000     0.874429480000     1.007825032230
          H            1.123775200000    -1.893234440000    -0.874429480000     1.007825032230
-         C           -0.340279060000    -3.208749360000    -0.000000000000    12.000000000000
+         C           -0.340279060000    -3.208749360000     0.000000000000    12.000000000000
          H           -0.999881970000    -3.226115040000    -0.874446820000     1.007825032230
          H           -0.999881970000    -3.226115040000     0.874446820000     1.007825032230
-         C            0.526638040000    -4.468013170000    -0.000000000000    12.000000000000
+         C            0.526638040000    -4.468013170000     0.000000000000    12.000000000000
          H            1.185295560000    -4.451819500000    -0.873864450000     1.007825032230
          H            1.185295560000    -4.451819500000     0.873864450000     1.007825032230
-         C           -0.285017630000    -5.762023280000    -0.000000000000    12.000000000000
-         H            0.362425740000    -6.640197370000    -0.000000000000     1.007825032230
+         C           -0.285017630000    -5.762023280000     0.000000000000    12.000000000000
+         H            0.362425740000    -6.640197370000     0.000000000000     1.007825032230
          H           -0.927985720000    -5.825345680000    -0.880548220000     1.007825032230
          H           -0.927985720000    -5.825345680000     0.880548220000     1.007825032230
 
@@ -2000,12 +2023,12 @@ Scratch directory: /tmp/
     Name: (DEF2-SVP AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.405 GiB; user supplied 11.176 GiB. 
+  DFHelper Memory: AOs need 0.403 GiB; user supplied 11.176 GiB. 
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -2014,7 +2037,7 @@ Scratch directory: /tmp/
     J tasked:                   Yes
     K tasked:                   Yes
     wK tasked:                   No
-    OpenMP threads:              16
+    OpenMP threads:              12
     Memory [MiB]:             11444
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
@@ -2049,23 +2072,21 @@ Scratch directory: /tmp/
 
   ==> Iterations <==
 
+  The orbital optimizer module is Internal, second-order off
+
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD:  -367.11436765232503   -3.67114e+02   0.00000e+00 
-   @DF-RHF iter   1:  -337.78564953074147    2.93287e+01   2.58665e-02 ADIIS/DIIS
-   @DF-RHF iter   2:  -234.41181448106431    1.03374e+02   4.86996e-02 ADIIS/DIIS
-   @DF-RHF iter   3:  -377.26119463421122   -1.42849e+02   1.91312e-02 ADIIS/DIIS
-   @DF-RHF iter   4:  -389.00626037728654   -1.17451e+01   8.03266e-03 ADIIS/DIIS
-   @DF-RHF iter   5:  -391.15188969130992   -2.14563e+00   1.28345e-03 ADIIS/DIIS
-   @DF-RHF iter   6:  -391.22348481829829   -7.15951e-02   3.94340e-04 ADIIS/DIIS
-   @DF-RHF iter   7:  -391.23060402197223   -7.11920e-03   1.39152e-04 ADIIS/DIIS
-   @DF-RHF iter   8:  -391.23160548063936   -1.00146e-03   3.80150e-05 DIIS
-   @DF-RHF iter   9:  -391.23168318237470   -7.77017e-05   1.14192e-05 DIIS
-   @DF-RHF iter  10:  -391.23169047398108   -7.29161e-06   2.91526e-06 DIIS
-   @DF-RHF iter  11:  -391.23169115017686   -6.76196e-07   5.61220e-07 DIIS
-   @DF-RHF iter  12:  -391.23169117425209   -2.40752e-08   8.06569e-08 DIIS
-   @DF-RHF iter  13:  -391.23169117471792   -4.65832e-10   1.85649e-08 DIIS
-   @DF-RHF iter  14:  -391.23169117473770   -1.97815e-11   6.05320e-09 DIIS
+   @DF-RHF iter SAD:  -390.52132696857200   -3.90521e+02   0.00000e+00 
+   @DF-RHF iter   1:  -390.91837536166480   -3.97048e-01   2.65655e-03 DIIS/ADIIS
+   @DF-RHF iter   2:  -391.18824551684548   -2.69870e-01   1.06855e-03 DIIS/ADIIS
+   @DF-RHF iter   3:  -391.22805298877131   -3.98075e-02   2.38277e-04 DIIS/ADIIS
+   @DF-RHF iter   4:  -391.23163604320155   -3.58305e-03   3.12413e-05 DIIS
+   @DF-RHF iter   5:  -391.23168536507603   -4.93219e-05   1.15215e-05 DIIS
+   @DF-RHF iter   6:  -391.23169104001988   -5.67494e-06   1.48967e-06 DIIS
+   @DF-RHF iter   7:  -391.23169116550218   -1.25482e-07   4.13663e-07 DIIS
+   @DF-RHF iter   8:  -391.23169117419286   -8.69068e-09   1.11092e-07 DIIS
+   @DF-RHF iter   9:  -391.23169117498435   -7.91488e-10   2.91795e-08 DIIS
+   @DF-RHF iter  10:  -391.23169117505063   -6.62794e-11   5.88687e-09 DIIS
   Energy and wave function converged.
 
 
@@ -2077,8 +2098,8 @@ Scratch directory: /tmp/
     Doubly Occupied:                                                      
 
        1A    -11.217845     2A    -11.217844     3A    -11.216056  
-       4A    -11.215932     5A    -11.215722     6A    -11.215490  
-       7A    -11.215356     8A    -11.215348     9A    -11.215264  
+       4A    -11.215932     5A    -11.215722     6A    -11.215491  
+       7A    -11.215355     8A    -11.215348     9A    -11.215264  
       10A    -11.215091    11A     -1.084887    12A     -1.064986  
       13A     -1.032124    14A     -0.987702    15A     -0.934027  
       16A     -0.874798    17A     -0.818239    18A     -0.783812  
@@ -2101,7 +2122,7 @@ Scratch directory: /tmp/
       57A      0.288358    58A      0.301438    59A      0.307988  
       60A      0.315125    61A      0.316915    62A      0.343738  
       63A      0.344909    64A      0.369556    65A      0.373036  
-      66A      0.379244    67A      0.407597    68A      0.408091  
+      66A      0.379243    67A      0.407597    68A      0.408091  
       69A      0.412229    70A      0.471987    71A      0.486773  
       72A      0.488446    73A      0.571434    74A      0.598203  
       75A      0.604372    76A      0.612009    77A      0.621524  
@@ -2114,7 +2135,7 @@ Scratch directory: /tmp/
       96A      0.903452    97A      0.906160    98A      0.910711  
       99A      0.912739   100A      0.920160   101A      0.925314  
      102A      0.925777   103A      0.928412   104A      0.934228  
-     105A      0.935872   106A      0.936567   107A      0.939996  
+     105A      0.935873   106A      0.936567   107A      0.939996  
      108A      0.946897   109A      0.953379   110A      0.955595  
      111A      0.955933   112A      0.959513   113A      0.963505  
      114A      0.970955   115A      0.979526   116A      0.980863  
@@ -2130,7 +2151,7 @@ Scratch directory: /tmp/
      144A      1.648270   145A      1.649127   146A      1.654687  
      147A      1.670720   148A      1.671674   149A      1.690503  
      150A      1.772664   151A      1.823731   152A      1.823748  
-     153A      1.882571   154A      1.967850   155A      1.974823  
+     153A      1.882571   154A      1.967850   155A      1.974822  
      156A      1.981808   157A      2.022269   158A      2.036199  
      159A      2.045326   160A      2.050233   161A      2.055945  
      162A      2.064490   163A      2.066392   164A      2.077602  
@@ -2141,7 +2162,7 @@ Scratch directory: /tmp/
      177A      2.158959   178A      2.160021   179A      2.166173  
      180A      2.172011   181A      2.195731   182A      2.198177  
      183A      2.198549   184A      2.224655   185A      2.225396  
-     186A      2.234647   187A      2.254129   188A      2.263785  
+     186A      2.234646   187A      2.254129   188A      2.263785  
      189A      2.270099   190A      2.275972   191A      2.277130  
      192A      2.292162   193A      2.329107   194A      2.371133  
      195A      2.380299   196A      2.395017   197A      2.402137  
@@ -2152,7 +2173,7 @@ Scratch directory: /tmp/
      210A      2.747299   211A      2.754524   212A      2.776460  
      213A      2.786998   214A      2.797130   215A      2.808400  
      216A      2.832397   217A      2.857898   218A      2.873556  
-     219A      2.909231   220A      2.921806   221A      2.922726  
+     219A      2.909232   220A      2.921806   221A      2.922726  
      222A      2.935607   223A      2.957327   224A      2.963736  
      225A      2.966148   226A      2.988753   227A      3.012234  
      228A      3.029878   229A      3.121383   230A      3.185035  
@@ -2170,14 +2191,14 @@ Scratch directory: /tmp/
     NA   [    41 ]
     NB   [    41 ]
 
-  @DF-RHF Final Energy:  -391.23169117473770
+  @DF-RHF Final Energy:  -391.23169117505063
 
    => Energetics <=
 
     Nuclear Repulsion Energy =            517.6542700304115669
-    One-Electron Energy =               -1553.0885525266651257
-    Two-Electron Energy =                 644.2025913215159107
-    Total Energy =                       -391.2316911747377617
+    One-Electron Energy =               -1553.0885515337813558
+    Two-Electron Energy =                 644.2025903283190473
+    Total Energy =                       -391.2316911750506279
 
 Computation Completed
 
@@ -2194,25 +2215,25 @@ Properties computed using the SCF density matrix
  ------------------------------------------------------------------------------------
 
  L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
- Dipole X            :          0.0000000           -0.0000000            0.0000000
- Dipole Y            :         -0.0000000            0.0000000           -0.0000000
+ Dipole X            :         -0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
  Dipole Z            :         -0.0000000            0.0000000           -0.0000000
  Magnitude           :                                                    0.0000000
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:41:25 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:37:46 2026
 Module time:
-	user time   =      28.65 seconds =       0.48 minutes
-	system time =       2.20 seconds =       0.04 minutes
-	total time  =          3 seconds =       0.05 minutes
+	user time   =      20.51 seconds =       0.34 minutes
+	system time =       2.87 seconds =       0.05 minutes
+	total time  =          2 seconds =       0.03 minutes
 Total time:
-	user time   =     739.62 seconds =      12.33 minutes
-	system time =      14.39 seconds =       0.24 minutes
-	total time  =         49 seconds =       0.82 minutes
+	user time   =    1057.78 seconds =      17.63 minutes
+	system time =      25.35 seconds =       0.42 minutes
+	total time  =         92 seconds =       1.53 minutes
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:41:25 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:37:46 2026
 
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
@@ -2224,8 +2245,8 @@ Total time:
     Name: (DEF2-SVP AUX)
     Role: RIFIT
     Keyword: DF_BASIS_CC
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
 
    --------------------------------------------
                     DLPNO-CCSD                 
@@ -2250,10 +2271,10 @@ Total time:
     T_CUT_TRACE_MP2  = 9.9990e-01 
     T_CUT_ENERGY_MP2 = 9.9900e-01 
     T_CUT_DO         = 5.0000e-03 
-    T_CUT_DO_ij      = 1.0000e-05 
-    T_CUT_DO_uv      = 1.0000e-05 
-    T_CUT_CLMO       = 1.0000e-03 
-    T_CUT_CPAO       = 1.0000e-03 
+    T_CUT_DO_IJ      = 1.0000e-05 
+    T_CUT_DO_UV      = 1.0000e-05 
+    T_CUT_CLMO       = 1.0000e-04 
+    T_CUT_CPAO       = 1.0000e-04 
     S_CUT            = 1.0000e-08 
     F_CUT            = 1.0000e-05 
     INTS_TOL (AO)    = 1.0000e-10 
@@ -2274,16 +2295,16 @@ Total time:
     Maxiter     =        1000
 
     Iteration                   Metric       Residual
-    @Boys    0   5.1022767466120597E-15              -
-    @Boys    1   1.0920871405998482E+03   2.140392E+17
-    @Boys    2   1.5464585574522093E+03   4.160578E-01
-    @Boys    3   1.6736146955300369E+03   8.222408E-02
-    @Boys    4   1.6887803217221817E+03   9.061600E-03
-    @Boys    5   1.6890055768804127E+03   1.333833E-04
-    @Boys    6   1.6890062855594097E+03   4.195836E-07
-    @Boys    7   1.6890062891078658E+03   2.100913E-09
-    @Boys    8   1.6890062891354487E+03   1.633086E-11
-    @Boys    9   1.6890062891356099E+03   9.544543E-14
+    @Boys    0   1.5830229687749031E-14              -
+    @Boys    1   1.2675937851018734E+03   8.007425E+16
+    @Boys    2   1.5688995907154238E+03   2.376990E-01
+    @Boys    3   1.6728506693879892E+03   6.625732E-02
+    @Boys    4   1.6886615119797068E+03   9.451437E-03
+    @Boys    5   1.6890047696823026E+03   2.032721E-04
+    @Boys    6   1.6890062888834409E+03   8.994653E-07
+    @Boys    7   1.6890062966026323E+03   4.570256E-09
+    @Boys    8   1.6890062966415528E+03   2.304341E-11
+    @Boys    9   1.6890062966418625E+03   1.833522E-13
 
     Boys Localizer converged.
 
@@ -2313,7 +2334,7 @@ Total time:
              24 pairs met overlap criteria
              53 pairs met energy criteria
  
-    Screened LMO pair energy =  -0.000000270558 
+    Screened LMO pair energy =  -0.000000135279 
 
   ==> Merging LMO Domains into LMO Pair Domains <==
   
@@ -2341,7 +2362,7 @@ Total time:
     Eliminated Pairs (SC-LMP2)         = 252
     Surviving Pairs                    = 701
     Surviving Pairs / Non-dipole Pairs = (73.56 %)
-    Eliminated Pair dE                 = -0.000083031187
+    Eliminated Pair dE                 = -0.000083031235
 
   ==> Refined Prescreening (Determines Strong and Weak Pairs) <==
 
@@ -2412,7 +2433,7 @@ Total time:
       Min Energy Ratio: 0.999676 
       Max Energy Ratio: 1.000000 
 
-    PNO truncation energy = -0.000013087056
+    PNO truncation energy = -0.000013087072
 
   ==> PNO-LMP2 Memory Estimate <== 
 
@@ -2432,18 +2453,18 @@ Total time:
     R_CONVERGENCE = 1.00e-10
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @PNO-LMP2 iter   1:  -1.432035189062 -1.432e+00  3.078e-04        0
-  @PNO-LMP2 iter   2:  -1.443530003378 -1.149e-02  5.762e-05        0
-  @PNO-LMP2 iter   3:  -1.444235445275 -7.054e-04  8.761e-06        0
-  @PNO-LMP2 iter   4:  -1.444287584968 -5.214e-05  1.515e-06        1
-  @PNO-LMP2 iter   5:  -1.444291508119 -3.923e-06  1.453e-07        0
-  @PNO-LMP2 iter   6:  -1.444291976450 -4.683e-07  2.857e-08        0
-  @PNO-LMP2 iter   7:  -1.444291659593  3.169e-07  3.800e-09        0
-  @PNO-LMP2 iter   8:  -1.444291629459  3.013e-08  6.723e-10        0
-  @PNO-LMP2 iter   9:  -1.444291616469  1.299e-08  1.258e-10        1
-  @PNO-LMP2 iter  10:  -1.444291614827  1.643e-09  1.975e-11        0
-  @PNO-LMP2 iter  11:  -1.444291614476  3.510e-10  5.704e-12        0
-  @PNO-LMP2 iter  12:  -1.444291614448  2.727e-11  8.063e-13        0
+  @PNO-LMP2 iter   1:  -1.432035171903 -1.432e+00  3.078e-04        0
+  @PNO-LMP2 iter   2:  -1.443529985613 -1.149e-02  5.762e-05        0
+  @PNO-LMP2 iter   3:  -1.444235427402 -7.054e-04  8.761e-06        0
+  @PNO-LMP2 iter   4:  -1.444287567082 -5.214e-05  1.515e-06        0
+  @PNO-LMP2 iter   5:  -1.444291490233 -3.923e-06  1.453e-07        0
+  @PNO-LMP2 iter   6:  -1.444291958564 -4.683e-07  2.857e-08        1
+  @PNO-LMP2 iter   7:  -1.444291641706  3.169e-07  3.800e-09        0
+  @PNO-LMP2 iter   8:  -1.444291611573  3.013e-08  6.723e-10        0
+  @PNO-LMP2 iter   9:  -1.444291598583  1.299e-08  1.258e-10        0
+  @PNO-LMP2 iter  10:  -1.444291596940  1.643e-09  1.975e-11        0
+  @PNO-LMP2 iter  11:  -1.444291596589  3.510e-10  5.704e-12        0
+  @PNO-LMP2 iter  12:  -1.444291596562  2.727e-11  8.063e-13        1
 
   ==> Final Strong and Weak Pairs <==
 
@@ -2451,14 +2472,14 @@ Total time:
     Strong Pairs                    = 583
     Strong Pairs / Total Pairs      = (83.17 %)
   
-  Total DLPNO-MP2 Correlation Energy:  -1.444388003250 
-    MP2 Correlation Energy:            -1.444291614448 
-    Semicanonical MP2 Correction:      -0.000083031187 
-    Dipole Correction:                 -0.000000270558 
-    PNO Truncation Correction:         -0.000013087056 
+  Total DLPNO-MP2 Correlation Energy:  -1.444387850148 
+    MP2 Correlation Energy:            -1.444291596562 
+    Semicanonical MP2 Correction:      -0.000083031235 
+    Dipole Correction:                 -0.000000135279 
+    PNO Truncation Correction:         -0.000013087072 
 
 
-  @Total DLPNO-MP2 Energy: -392.676079177987 
+  @Total DLPNO-MP2 Energy: -392.676079025199 
 
    * WARNING: This answer will likely vary from one obtained by a energy('dlpno-mp2') call
                 due to lack of a semi-canonical MP2 prescreening step in DLPNO-MP2, as well
@@ -2516,8 +2537,8 @@ Total time:
       Min Energy Ratio: 0.997020 
       Max Energy Ratio: 0.999998 
 
-    LMP2 Weak Pair energy = -0.000386931065
-    PNO truncation energy = -0.000484887032
+    LMP2 Weak Pair energy = -0.000386931055
+    PNO truncation energy = -0.000484887140
 
   ==> Transforming 3-Index Integrals to LMO/LMO basis <==
 
@@ -2541,18 +2562,18 @@ Total time:
     (Q_{ij} | m_{ij} a_{ij})      :    0.640 [GiB]
     (Q_{ij} | a_{ij} b_{ij})      :    1.139 [GiB]
 
-    *** Maximum ERI buffer space of 0.095 [GiB] per pair, over 16 threads...
+    *** Maximum ERI buffer space of 0.095 [GiB] per pair, over 12 threads...
 
-    Buffer Space for ERIs         :    1.518 [GiB]
-    Total Memory Required (ERIs)  :    4.267 [GiB]
+    Buffer Space for ERIs         :    1.139 [GiB]
+    Total Memory Required (ERIs)  :    3.888 [GiB]
 
     *** Quantities for LCCSD Iterations ***
     PNO overlaps                  :    0.770 [GiB]
 
-    *** Maximum CCSD buffer space of 0.034 [GiB] per pair, over 16 threads...
+    *** Maximum CCSD buffer space of 0.034 [GiB] per pair, over 12 threads...
 
-    Buffer Space for Iterations   :    0.538 [GiB]
-    Total Memory Required (LCCSD) :    4.058 [GiB]
+    Buffer Space for Iterations   :    0.404 [GiB]
+    Total Memory Required (LCCSD) :    3.924 [GiB]
 
     Total Memory Given            :   14.901 [GiB]
 
@@ -2564,7 +2585,7 @@ Total time:
 
     Computing integrals in the PNO basis from PAO integrals...
 
-    Integral Computation Complete!!! Time Elapsed:    5 seconds
+    Integral Computation Complete!!! Time Elapsed:   12 seconds
 
 
   ==> Local CCSD <==
@@ -2573,32 +2594,32 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                       Corr. Energy    Delta E     Max R1     Max R2     Time (s)
-  @LCCSD iter   1:  -1.539591313721 -1.540e+00  2.371e-03  1.357e-03        1
-  @LCCSD iter   2:  -1.575905438183 -3.631e-02  4.824e-04  3.770e-04        1
-  @LCCSD iter   3:  -1.580913125566 -5.008e-03  1.092e-04  8.480e-05        0
-  @LCCSD iter   4:  -1.581976182952 -1.063e-03  2.261e-05  1.851e-05        1
-  @LCCSD iter   5:  -1.582056531907 -8.035e-05  5.321e-06  4.679e-06        1
-  @LCCSD iter   6:  -1.582053365357  3.167e-06  1.877e-06  1.189e-06        1
-  @LCCSD iter   7:  -1.582058957382 -5.592e-06  5.980e-07  2.943e-07        0
-  @LCCSD iter   8:  -1.582058414002  5.434e-07  1.383e-07  8.153e-08        1
-  @LCCSD iter   9:  -1.582059023877 -6.099e-07  6.995e-08  1.909e-08        1
-  @LCCSD iter  10:  -1.582059196094 -1.722e-07  1.715e-08  6.744e-09        1
-  @LCCSD iter  11:  -1.582059304756 -1.087e-07  7.643e-09  2.935e-09        0
-  @LCCSD iter  12:  -1.582059348180 -4.342e-08  2.074e-09  1.077e-09        1
-  @LCCSD iter  13:  -1.582059361077 -1.290e-08  8.165e-10  2.918e-10        1
-  @LCCSD iter  14:  -1.582059363987 -2.910e-09  2.789e-10  1.067e-10        1
+  @LCCSD iter   1:  -1.539591298357 -1.540e+00  2.371e-03  1.357e-03        2
+  @LCCSD iter   2:  -1.575905419111 -3.631e-02  4.824e-04  3.770e-04        2
+  @LCCSD iter   3:  -1.580913105954 -5.008e-03  1.092e-04  8.480e-05        1
+  @LCCSD iter   4:  -1.581976162960 -1.063e-03  2.261e-05  1.851e-05        2
+  @LCCSD iter   5:  -1.582056511942 -8.035e-05  5.321e-06  4.679e-06        2
+  @LCCSD iter   6:  -1.582053345408  3.167e-06  1.877e-06  1.189e-06        1
+  @LCCSD iter   7:  -1.582058937430 -5.592e-06  5.980e-07  2.943e-07        2
+  @LCCSD iter   8:  -1.582058394049  5.434e-07  1.383e-07  8.153e-08        1
+  @LCCSD iter   9:  -1.582059003923 -6.099e-07  6.995e-08  1.909e-08        2
+  @LCCSD iter  10:  -1.582059176139 -1.722e-07  1.715e-08  6.744e-09        2
+  @LCCSD iter  11:  -1.582059284801 -1.087e-07  7.643e-09  2.935e-09        1
+  @LCCSD iter  12:  -1.582059328225 -4.342e-08  2.074e-09  1.077e-09        2
+  @LCCSD iter  13:  -1.582059341122 -1.290e-08  8.165e-10  2.918e-10        1
+  @LCCSD iter  14:  -1.582059344032 -2.910e-09  2.789e-10  1.067e-10        2
 
-  T1 Diagnostic: 0.00645827 
+  T1 Diagnostic: 0.00645826 
   
-  Total DLPNO-CCSD Correlation Energy:  -1.582627552764 
-    CCSD Correlation Energy:            -1.581674332677 
-    Weak Pair Contribution:             -0.000385031309 
-    Semicanonical MP2 Correction:       -0.000083031187 
-    Dipole Pair Correction:             -0.000000270558 
-    PNO Truncation Correction:          -0.000484887032 
+  Total DLPNO-CCSD Correlation Energy:  -1.582627397686 
+    CCSD Correlation Energy:            -1.581674312789 
+    Weak Pair Contribution:             -0.000385031243 
+    Semicanonical MP2 Correction:       -0.000083031235 
+    Dipole Pair Correction:             -0.000000135279 
+    PNO Truncation Correction:          -0.000484887140 
 
 
-  @Total DLPNO-CCSD Energy: -392.814318727502 
+  @Total DLPNO-CCSD Energy: -392.814318572737 
     *** Wow, that was fast! A thousand hallelujahs!!! 
 
    --------------------------------------------
@@ -2640,7 +2661,7 @@ Total time:
       Min:  16 NOs 
       Max:  45 NOs 
   
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    5 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   13 seconds
 
 
    Continuing computation with surviving triplets...
@@ -2660,11 +2681,11 @@ Total time:
       Min:  40 NOs 
       Max:  80 NOs 
   
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   11 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   34 seconds
 
-    DLPNO-CCSD(T0) Correlation Energy:  -1.627621928936 
-    * DLPNO-CCSD Contribution:          -1.581674332677 
-    * DLPNO-(T0) Contribution:          -0.045947596258 
+    DLPNO-CCSD(T0) Correlation Energy:  -1.627621904114 
+    * DLPNO-CCSD Contribution:          -1.581674312789 
+    * DLPNO-(T0) Contribution:          -0.045947591325 
     * Screened Triplets Contribution:    0.000000000000 
 
 
@@ -2700,7 +2721,7 @@ Total time:
 
     Storing all X_{ijk}^{abc} quantities in RAM...
 
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    6 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   16 seconds
 
 
   ==> Local CCSD(T) <==
@@ -2709,37 +2730,38 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @LCCSD(T) iter   1:  -0.046851108700 -4.685e-02  6.968e-06        6
-  @LCCSD(T) iter   2:  -0.046955077269 -1.040e-04  4.117e-07        5
-  @LCCSD(T) iter   3:  -0.046957057250 -1.980e-06  3.585e-08        6
-  @LCCSD(T) iter   4:  -0.046957136837 -7.959e-08  3.184e-09        5
-  @LCCSD(T) iter   5:  -0.046957136877 -4.097e-11  4.707e-11        0
+  @LCCSD(T) iter   1:  -0.046841782871 -4.684e-02  6.968e-06       12
+  @LCCSD(T) iter   2:  -0.046955379740 -1.136e-04  6.795e-07       13
+  @LCCSD(T) iter   3:  -0.046957086618 -1.707e-06  2.891e-08       13
+  @LCCSD(T) iter   4:  -0.046957133752 -4.713e-08  2.367e-09       11
+  @LCCSD(T) iter   5:  -0.046957133775 -2.267e-11  2.964e-11        0
 
-    DLPNO-CCSD(T0) energy at looser tolerance:  -0.045545780369
-    DLPNO-CCSD(T)  energy at looser tolerance:  -0.046957136877
-    * Net Iterative (T) contribution:           -0.001411356509
+    DLPNO-CCSD(T0) energy at looser tolerance:  -0.045545776243
+    DLPNO-CCSD(T)  energy at looser tolerance:  -0.046957133775
+    * Net Iterative (T) contribution:           -0.001411357532
 
   
-  Total DLPNO-CCSD(T) Correlation Energy:  -1.629986505531 
-    DLPNO-CCSD Contribution:               -1.582627552764 
-    DLPNO-(T) Contribution:                -0.047358952767 
+  Total DLPNO-CCSD(T) Correlation Energy:  -1.629986346543 
+    DLPNO-CCSD Contribution:               -1.582627397686 
+    DLPNO-(T) Contribution:                -0.047358948857 
     Screened Triplets Contribution:         0.000000000000 
 
 
-  @Total DLPNO-CCSD(T) Energy: -392.861677680269 
+  @Total DLPNO-CCSD(T) Energy: -392.861677521594 
     *** Andy Jiang... FOR THREEEEEEEEEEE!!!
 
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:42:34 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:40:32 2026
 Module time:
-	user time   =    1100.38 seconds =      18.34 minutes
-	system time =       6.66 seconds =       0.11 minutes
-	total time  =         69 seconds =       1.15 minutes
+	user time   =    1892.18 seconds =      31.54 minutes
+	system time =      19.97 seconds =       0.33 minutes
+	total time  =        166 seconds =       2.77 minutes
 Total time:
-	user time   =    1840.00 seconds =      30.67 minutes
-	system time =      21.05 seconds =       0.35 minutes
-	total time  =        118 seconds =       1.97 minutes
+	user time   =    2949.96 seconds =      49.17 minutes
+	system time =      45.32 seconds =       0.76 minutes
+	total time  =        258 seconds =       4.30 minutes
     scf ref...............................................................................PASSED
+    dipole correction.....................................................................PASSED
     ccsd corl.............................................................................PASSED
     ccsd tot..............................................................................PASSED
     ccsd(t) corl..........................................................................PASSED
@@ -2752,21 +2774,23 @@ Total time:
 Scratch directory: /tmp/
    => Libint2 <=
 
-    Primary   basis highest AM E, G, H:  6, 6, 3
+    Version 2.13.1
+    Edward F. Valeev, http://libint.valeyev.net/ (10.5281/zenodo.10369117)
+    Primary   basis highest AM E, G, H:  7, 6, 3
     Auxiliary basis highest AM E, G, H:  7, 7, 4
-    Onebody   basis highest AM E, G, H:  -, -, -
+    Onebody   basis highest AM E, G, H:  7, 6, 3
     Solid Harmonics ordering:            Gaussian
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:42:34 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:40:32 2026
 
    => Loading Basis Set <=
 
     Name: DEF2-SVP
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line    90 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    15 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp.gbs 
 
 
          ---------------------------------------------------------
@@ -2774,7 +2798,7 @@ Scratch directory: /tmp/
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                       16 Threads,  15258 MiB Core
+                       12 Threads,  15258 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -2786,36 +2810,36 @@ Scratch directory: /tmp/
 
        Center              X                  Y                   Z               Mass       
     ------------   -----------------  -----------------  -----------------  -----------------
-         C            0.402672350000     0.649779040000    -0.000000000000    12.000000000000
+         C            0.402672350000     0.649779040000     0.000000000000    12.000000000000
          H            1.062102120000     0.665478320000     0.874412250000     1.007825032230
          H            1.062102120000     0.665478320000    -0.874412250000     1.007825032230
-         C           -0.464314710000     1.908984970000    -0.000000000000    12.000000000000
+         C           -0.464314710000     1.908984970000     0.000000000000    12.000000000000
          H           -1.123775200000     1.893234440000    -0.874429480000     1.007825032230
          H           -1.123775200000     1.893234440000     0.874429480000     1.007825032230
-         C            0.340279060000     3.208749360000    -0.000000000000    12.000000000000
+         C            0.340279060000     3.208749360000     0.000000000000    12.000000000000
          H            0.999881970000     3.226115040000    -0.874446820000     1.007825032230
          H            0.999881970000     3.226115040000     0.874446820000     1.007825032230
-         C           -0.526638040000     4.468013170000    -0.000000000000    12.000000000000
+         C           -0.526638040000     4.468013170000     0.000000000000    12.000000000000
          H           -1.185295560000     4.451819500000     0.873864450000     1.007825032230
          H           -1.185295560000     4.451819500000    -0.873864450000     1.007825032230
-         C            0.285017630000     5.762023280000    -0.000000000000    12.000000000000
-         H           -0.362425740000     6.640197370000    -0.000000000000     1.007825032230
+         C            0.285017630000     5.762023280000     0.000000000000    12.000000000000
+         H           -0.362425740000     6.640197370000     0.000000000000     1.007825032230
          H            0.927985720000     5.825345680000     0.880548220000     1.007825032230
          H            0.927985720000     5.825345680000    -0.880548220000     1.007825032230
-         C           -0.402672350000    -0.649779040000    -0.000000000000    12.000000000000
+         C           -0.402672350000    -0.649779040000     0.000000000000    12.000000000000
          H           -1.062102120000    -0.665478320000     0.874412250000     1.007825032230
          H           -1.062102120000    -0.665478320000    -0.874412250000     1.007825032230
-         C            0.464314710000    -1.908984970000    -0.000000000000    12.000000000000
+         C            0.464314710000    -1.908984970000     0.000000000000    12.000000000000
          H            1.123775200000    -1.893234440000     0.874429480000     1.007825032230
          H            1.123775200000    -1.893234440000    -0.874429480000     1.007825032230
-         C           -0.340279060000    -3.208749360000    -0.000000000000    12.000000000000
+         C           -0.340279060000    -3.208749360000     0.000000000000    12.000000000000
          H           -0.999881970000    -3.226115040000    -0.874446820000     1.007825032230
          H           -0.999881970000    -3.226115040000     0.874446820000     1.007825032230
-         C            0.526638040000    -4.468013170000    -0.000000000000    12.000000000000
+         C            0.526638040000    -4.468013170000     0.000000000000    12.000000000000
          H            1.185295560000    -4.451819500000    -0.873864450000     1.007825032230
          H            1.185295560000    -4.451819500000     0.873864450000     1.007825032230
-         C           -0.285017630000    -5.762023280000    -0.000000000000    12.000000000000
-         H            0.362425740000    -6.640197370000    -0.000000000000     1.007825032230
+         C           -0.285017630000    -5.762023280000     0.000000000000    12.000000000000
+         H            0.362425740000    -6.640197370000     0.000000000000     1.007825032230
          H           -0.927985720000    -5.825345680000    -0.880548220000     1.007825032230
          H           -0.927985720000    -5.825345680000     0.880548220000     1.007825032230
 
@@ -2857,12 +2881,12 @@ Scratch directory: /tmp/
     Name: (DEF2-SVP AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   198 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    18 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-universal-jkfit.gbs 
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.405 GiB; user supplied 11.176 GiB. 
+  DFHelper Memory: AOs need 0.403 GiB; user supplied 11.176 GiB. 
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -2871,7 +2895,7 @@ Scratch directory: /tmp/
     J tasked:                   Yes
     K tasked:                   Yes
     wK tasked:                   No
-    OpenMP threads:              16
+    OpenMP threads:              12
     Memory [MiB]:             11444
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
@@ -2906,23 +2930,21 @@ Scratch directory: /tmp/
 
   ==> Iterations <==
 
+  The orbital optimizer module is Internal, second-order off
+
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD:  -367.11436765255473   -3.67114e+02   0.00000e+00 
-   @DF-RHF iter   1:  -337.78564952982151    2.93287e+01   2.58665e-02 ADIIS/DIIS
-   @DF-RHF iter   2:  -234.41181447798232    1.03374e+02   4.86996e-02 ADIIS/DIIS
-   @DF-RHF iter   3:  -377.26119463380456   -1.42849e+02   1.91312e-02 ADIIS/DIIS
-   @DF-RHF iter   4:  -389.00626037525376   -1.17451e+01   8.03266e-03 ADIIS/DIIS
-   @DF-RHF iter   5:  -391.15188969141468   -2.14563e+00   1.28345e-03 ADIIS/DIIS
-   @DF-RHF iter   6:  -391.22348481844119   -7.15951e-02   3.94340e-04 ADIIS/DIIS
-   @DF-RHF iter   7:  -391.23060402211644   -7.11920e-03   1.39152e-04 ADIIS/DIIS
-   @DF-RHF iter   8:  -391.23160548078476   -1.00146e-03   3.80150e-05 DIIS
-   @DF-RHF iter   9:  -391.23168318252016   -7.77017e-05   1.14192e-05 DIIS
-   @DF-RHF iter  10:  -391.23169047412756   -7.29161e-06   2.91526e-06 DIIS
-   @DF-RHF iter  11:  -391.23169115032249   -6.76195e-07   5.61220e-07 DIIS
-   @DF-RHF iter  12:  -391.23169117439772   -2.40752e-08   8.06569e-08 DIIS
-   @DF-RHF iter  13:  -391.23169117486339   -4.65661e-10   1.85649e-08 DIIS
-   @DF-RHF iter  14:  -391.23169117488345   -2.00657e-11   6.05320e-09 DIIS
+   @DF-RHF iter SAD:  -390.52132696753381   -3.90521e+02   0.00000e+00 
+   @DF-RHF iter   1:  -390.91837536061132   -3.97048e-01   2.65655e-03 DIIS/ADIIS
+   @DF-RHF iter   2:  -391.18824551578734   -2.69870e-01   1.06855e-03 DIIS/ADIIS
+   @DF-RHF iter   3:  -391.22805298771311   -3.98075e-02   2.38277e-04 DIIS/ADIIS
+   @DF-RHF iter   4:  -391.23163604214278   -3.58305e-03   3.12413e-05 DIIS
+   @DF-RHF iter   5:  -391.23168536401766   -4.93219e-05   1.15215e-05 DIIS
+   @DF-RHF iter   6:  -391.23169103896015   -5.67494e-06   1.48967e-06 DIIS
+   @DF-RHF iter   7:  -391.23169116444330   -1.25483e-07   4.13663e-07 DIIS
+   @DF-RHF iter   8:  -391.23169117313455   -8.69125e-09   1.11092e-07 DIIS
+   @DF-RHF iter   9:  -391.23169117392632   -7.91772e-10   2.91795e-08 DIIS
+   @DF-RHF iter  10:  -391.23169117399152   -6.51994e-11   5.88687e-09 DIIS
   Energy and wave function converged.
 
 
@@ -2934,8 +2956,8 @@ Scratch directory: /tmp/
     Doubly Occupied:                                                      
 
        1A    -11.217845     2A    -11.217844     3A    -11.216056  
-       4A    -11.215932     5A    -11.215722     6A    -11.215490  
-       7A    -11.215356     8A    -11.215348     9A    -11.215264  
+       4A    -11.215932     5A    -11.215722     6A    -11.215491  
+       7A    -11.215355     8A    -11.215348     9A    -11.215264  
       10A    -11.215091    11A     -1.084887    12A     -1.064986  
       13A     -1.032124    14A     -0.987702    15A     -0.934027  
       16A     -0.874798    17A     -0.818239    18A     -0.783812  
@@ -2958,7 +2980,7 @@ Scratch directory: /tmp/
       57A      0.288358    58A      0.301438    59A      0.307988  
       60A      0.315125    61A      0.316915    62A      0.343738  
       63A      0.344909    64A      0.369556    65A      0.373036  
-      66A      0.379244    67A      0.407597    68A      0.408091  
+      66A      0.379243    67A      0.407597    68A      0.408091  
       69A      0.412229    70A      0.471987    71A      0.486773  
       72A      0.488446    73A      0.571434    74A      0.598203  
       75A      0.604372    76A      0.612009    77A      0.621524  
@@ -2971,7 +2993,7 @@ Scratch directory: /tmp/
       96A      0.903452    97A      0.906160    98A      0.910711  
       99A      0.912739   100A      0.920160   101A      0.925314  
      102A      0.925777   103A      0.928412   104A      0.934228  
-     105A      0.935872   106A      0.936567   107A      0.939996  
+     105A      0.935873   106A      0.936567   107A      0.939996  
      108A      0.946897   109A      0.953379   110A      0.955595  
      111A      0.955933   112A      0.959513   113A      0.963505  
      114A      0.970955   115A      0.979526   116A      0.980863  
@@ -2987,7 +3009,7 @@ Scratch directory: /tmp/
      144A      1.648270   145A      1.649127   146A      1.654687  
      147A      1.670720   148A      1.671674   149A      1.690503  
      150A      1.772664   151A      1.823731   152A      1.823748  
-     153A      1.882571   154A      1.967850   155A      1.974823  
+     153A      1.882571   154A      1.967850   155A      1.974822  
      156A      1.981808   157A      2.022269   158A      2.036199  
      159A      2.045326   160A      2.050233   161A      2.055945  
      162A      2.064490   163A      2.066392   164A      2.077602  
@@ -2998,7 +3020,7 @@ Scratch directory: /tmp/
      177A      2.158959   178A      2.160021   179A      2.166173  
      180A      2.172011   181A      2.195731   182A      2.198177  
      183A      2.198549   184A      2.224655   185A      2.225396  
-     186A      2.234647   187A      2.254129   188A      2.263785  
+     186A      2.234646   187A      2.254129   188A      2.263785  
      189A      2.270099   190A      2.275972   191A      2.277130  
      192A      2.292162   193A      2.329107   194A      2.371133  
      195A      2.380299   196A      2.395017   197A      2.402137  
@@ -3009,7 +3031,7 @@ Scratch directory: /tmp/
      210A      2.747299   211A      2.754524   212A      2.776460  
      213A      2.786998   214A      2.797130   215A      2.808400  
      216A      2.832397   217A      2.857898   218A      2.873556  
-     219A      2.909231   220A      2.921806   221A      2.922726  
+     219A      2.909232   220A      2.921806   221A      2.922726  
      222A      2.935607   223A      2.957327   224A      2.963736  
      225A      2.966148   226A      2.988753   227A      3.012234  
      228A      3.029878   229A      3.121383   230A      3.185035  
@@ -3027,14 +3049,14 @@ Scratch directory: /tmp/
     NA   [    41 ]
     NB   [    41 ]
 
-  @DF-RHF Final Energy:  -391.23169117488345
+  @DF-RHF Final Energy:  -391.23169117399152
 
    => Energetics <=
 
     Nuclear Repulsion Energy =            517.6542700304115669
-    One-Electron Energy =               -1553.0885525266216973
-    Two-Electron Energy =                 644.2025913213266222
-    Total Energy =                       -391.2316911748833945
+    One-Electron Energy =               -1553.0885515334598495
+    Two-Electron Energy =                 644.2025903290566475
+    Total Energy =                       -391.2316911739915213
 
 Computation Completed
 
@@ -3051,25 +3073,25 @@ Properties computed using the SCF density matrix
  ------------------------------------------------------------------------------------
 
  L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
- Dipole X            :          0.0000000           -0.0000000            0.0000000
- Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole X            :         -0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :         -0.0000000            0.0000000           -0.0000000
  Dipole Z            :         -0.0000000            0.0000000           -0.0000000
  Magnitude           :                                                    0.0000000
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:42:37 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:40:34 2026
 Module time:
-	user time   =      28.05 seconds =       0.47 minutes
-	system time =       1.98 seconds =       0.03 minutes
-	total time  =          3 seconds =       0.05 minutes
+	user time   =      21.25 seconds =       0.35 minutes
+	system time =       3.14 seconds =       0.05 minutes
+	total time  =          2 seconds =       0.03 minutes
 Total time:
-	user time   =    1869.91 seconds =      31.17 minutes
-	system time =      23.25 seconds =       0.39 minutes
-	total time  =        121 seconds =       2.02 minutes
+	user time   =    2972.04 seconds =      49.53 minutes
+	system time =      48.96 seconds =       0.82 minutes
+	total time  =        260 seconds =       4.33 minutes
 
-*** tstart() called on ra4-3
-*** at Wed Dec  3 01:42:37 2025
+*** tstart() called on Androlomews-MacBook-Pro.local
+*** at Sun Dec 13 17:40:34 2026
 
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
@@ -3081,8 +3103,8 @@ Total time:
     Name: (DEF2-SVP AUX)
     Role: RIFIT
     Keyword: DF_BASIS_CC
-    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
-    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /home/aj48384/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 1, 4, 7, 10, 13, 17, 20, 23, 26, 29                            entry C          line   153 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
+    atoms 2-3, 5-6, 8-9, 11-12, 14-16, 18-19, 21-22, 24-25, 27-28, 30-32 entry H          line    22 file /Users/andyjiang/github/psi4/objdir_p4dev/stage/share/psi4/basis/def2-svp-ri.gbs 
 
    --------------------------------------------
                     DLPNO-CCSD                 
@@ -3107,10 +3129,10 @@ Total time:
     T_CUT_TRACE_MP2  = 9.9990e-01 
     T_CUT_ENERGY_MP2 = 9.9900e-01 
     T_CUT_DO         = 5.0000e-03 
-    T_CUT_DO_ij      = 1.0000e-05 
-    T_CUT_DO_uv      = 1.0000e-05 
-    T_CUT_CLMO       = 1.0000e-03 
-    T_CUT_CPAO       = 1.0000e-03 
+    T_CUT_DO_IJ      = 1.0000e-05 
+    T_CUT_DO_UV      = 1.0000e-05 
+    T_CUT_CLMO       = 1.0000e-04 
+    T_CUT_CPAO       = 1.0000e-04 
     S_CUT            = 1.0000e-08 
     F_CUT            = 1.0000e-05 
     INTS_TOL (AO)    = 1.0000e-10 
@@ -3131,16 +3153,16 @@ Total time:
     Maxiter     =        1000
 
     Iteration                   Metric       Residual
-    @Boys    0   9.6489983939434564E-15              -
-    @Boys    1   1.0920871417930598E+03   1.131814E+17
-    @Boys    2   1.5464585645063476E+03   4.160578E-01
-    @Boys    3   1.6736146985769581E+03   8.222408E-02
-    @Boys    4   1.6887803217663700E+03   9.061598E-03
-    @Boys    5   1.6890055768812172E+03   1.333833E-04
-    @Boys    6   1.6890062855601054E+03   4.195835E-07
-    @Boys    7   1.6890062891085595E+03   2.100912E-09
-    @Boys    8   1.6890062891361426E+03   1.633100E-11
-    @Boys    9   1.6890062891363036E+03   9.531081E-14
+    @Boys    0   5.7084438126270655E-17              -
+    @Boys    1   1.2675959653952327E+03   2.220563E+19
+    @Boys    2   1.5689014517219014E+03   2.376984E-01
+    @Boys    3   1.6728696894618199E+03   6.626818E-02
+    @Boys    4   1.6886641753104025E+03   9.441552E-03
+    @Boys    5   1.6890047876678650E+03   2.017052E-04
+    @Boys    6   1.6890062889480362E+03   8.888549E-07
+    @Boys    7   1.6890062966041610E+03   4.532917E-09
+    @Boys    8   1.6890062966427854E+03   2.286813E-11
+    @Boys    9   1.6890062966430930E+03   1.821406E-13
 
     Boys Localizer converged.
 
@@ -3269,7 +3291,7 @@ Total time:
       Min Energy Ratio: 0.999678 
       Max Energy Ratio: 1.000000 
 
-    PNO truncation energy = -0.000002000923
+    PNO truncation energy = -0.000002000886
 
   ==> PNO-LMP2 Memory Estimate <== 
 
@@ -3289,18 +3311,18 @@ Total time:
     R_CONVERGENCE = 1.00e-10
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @PNO-LMP2 iter   1:  -1.432224495435 -1.432e+00  2.430e-04        1
-  @PNO-LMP2 iter   2:  -1.443769208868 -1.154e-02  4.827e-05        0
-  @PNO-LMP2 iter   3:  -1.444482876927 -7.137e-04  7.454e-06        0
-  @PNO-LMP2 iter   4:  -1.444537275781 -5.440e-05  1.308e-06        1
-  @PNO-LMP2 iter   5:  -1.444541704570 -4.429e-06  1.411e-07        0
-  @PNO-LMP2 iter   6:  -1.444542320385 -6.158e-07  2.742e-08        1
-  @PNO-LMP2 iter   7:  -1.444541945027  3.754e-07  4.182e-09        0
-  @PNO-LMP2 iter   8:  -1.444541900039  4.499e-08  7.863e-10        1
-  @PNO-LMP2 iter   9:  -1.444541882970  1.707e-08  1.412e-10        0
-  @PNO-LMP2 iter  10:  -1.444541880456  2.513e-09  2.649e-11        1
-  @PNO-LMP2 iter  11:  -1.444541879956  5.002e-10  6.486e-12        0
-  @PNO-LMP2 iter  12:  -1.444541879913  4.351e-11  9.891e-13        1
+  @PNO-LMP2 iter   1:  -1.432224472764 -1.432e+00  2.430e-04        0
+  @PNO-LMP2 iter   2:  -1.443769186183 -1.154e-02  4.827e-05        1
+  @PNO-LMP2 iter   3:  -1.444482854245 -7.137e-04  7.454e-06        0
+  @PNO-LMP2 iter   4:  -1.444537253103 -5.440e-05  1.308e-06        0
+  @PNO-LMP2 iter   5:  -1.444541681894 -4.429e-06  1.411e-07        1
+  @PNO-LMP2 iter   6:  -1.444542297711 -6.158e-07  2.742e-08        0
+  @PNO-LMP2 iter   7:  -1.444541922352  3.754e-07  4.182e-09        0
+  @PNO-LMP2 iter   8:  -1.444541877364  4.499e-08  7.863e-10        1
+  @PNO-LMP2 iter   9:  -1.444541860295  1.707e-08  1.412e-10        0
+  @PNO-LMP2 iter  10:  -1.444541857781  2.513e-09  2.649e-11        0
+  @PNO-LMP2 iter  11:  -1.444541857281  5.002e-10  6.486e-12        1
+  @PNO-LMP2 iter  12:  -1.444541857237  4.351e-11  9.891e-13        0
 
   ==> Final Strong and Weak Pairs <==
 
@@ -3308,14 +3330,14 @@ Total time:
     Strong Pairs                    = 709
     Strong Pairs / Total Pairs      = (81.78 %)
   
-  Total DLPNO-MP2 Correlation Energy:  -1.444549365448 
-    MP2 Correlation Energy:            -1.444541879913 
+  Total DLPNO-MP2 Correlation Energy:  -1.444549342737 
+    MP2 Correlation Energy:            -1.444541857237 
     Semicanonical MP2 Correction:      -0.000005484613 
     Dipole Correction:                  0.000000000000 
-    PNO Truncation Correction:         -0.000002000923 
+    PNO Truncation Correction:         -0.000002000886 
 
 
-  @Total DLPNO-MP2 Energy: -392.676240540332 
+  @Total DLPNO-MP2 Energy: -392.676240516729 
 
    * WARNING: This answer will likely vary from one obtained by a energy('dlpno-mp2') call
                 due to lack of a semi-canonical MP2 prescreening step in DLPNO-MP2, as well
@@ -3373,8 +3395,8 @@ Total time:
       Min Energy Ratio: 0.997019 
       Max Energy Ratio: 1.000000 
 
-    LMP2 Weak Pair energy = -0.000084385185
-    PNO truncation energy = -0.000115315144
+    LMP2 Weak Pair energy = -0.000084385197
+    PNO truncation energy = -0.000115314873
 
   ==> Transforming 3-Index Integrals to LMO/LMO basis <==
 
@@ -3398,18 +3420,18 @@ Total time:
     (Q_{ij} | m_{ij} a_{ij})      :    1.672 [GiB]
     (Q_{ij} | a_{ij} b_{ij})      :    2.728 [GiB]
 
-    *** Maximum ERI buffer space of 0.135 [GiB] per pair, over 16 threads...
+    *** Maximum ERI buffer space of 0.135 [GiB] per pair, over 12 threads...
 
-    Buffer Space for ERIs         :    2.168 [GiB]
-    Total Memory Required (ERIs)  :    8.283 [GiB]
+    Buffer Space for ERIs         :    1.626 [GiB]
+    Total Memory Required (ERIs)  :    7.741 [GiB]
 
     *** Quantities for LCCSD Iterations ***
     PNO overlaps                  :    2.083 [GiB]
 
-    *** Maximum CCSD buffer space of 0.062 [GiB] per pair, over 16 threads...
+    *** Maximum CCSD buffer space of 0.062 [GiB] per pair, over 12 threads...
 
-    Buffer Space for Iterations   :    1.006 [GiB]
-    Total Memory Required (LCCSD) :    9.204 [GiB]
+    Buffer Space for Iterations   :    0.754 [GiB]
+    Total Memory Required (LCCSD) :    8.953 [GiB]
 
     Total Memory Given            :   14.901 [GiB]
 
@@ -3421,7 +3443,7 @@ Total time:
 
     Computing integrals in the PNO basis from PAO integrals...
 
-    Integral Computation Complete!!! Time Elapsed:   12 seconds
+    Integral Computation Complete!!! Time Elapsed:   29 seconds
 
 
   ==> Local CCSD <==
@@ -3430,32 +3452,32 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                       Corr. Energy    Delta E     Max R1     Max R2     Time (s)
-  @LCCSD iter   1:  -1.540099940079 -1.540e+00  2.113e-03  1.069e-03        2
-  @LCCSD iter   2:  -1.576385065821 -3.629e-02  4.524e-04  2.968e-04        2
-  @LCCSD iter   3:  -1.581446391215 -5.061e-03  1.025e-04  6.747e-05        2
-  @LCCSD iter   4:  -1.582547959065 -1.102e-03  2.138e-05  1.537e-05        2
-  @LCCSD iter   5:  -1.582661545643 -1.136e-04  5.716e-06  4.152e-06        1
-  @LCCSD iter   6:  -1.582655808086  5.738e-06  1.572e-06  1.145e-06        2
-  @LCCSD iter   7:  -1.582662972685 -7.165e-06  7.103e-07  3.146e-07        2
-  @LCCSD iter   8:  -1.582663585838 -6.132e-07  1.605e-07  8.970e-08        2
-  @LCCSD iter   9:  -1.582664785150 -1.199e-06  8.505e-08  2.553e-08        2
-  @LCCSD iter  10:  -1.582665245858 -4.607e-07  2.656e-08  9.700e-09        2
-  @LCCSD iter  11:  -1.582665467020 -2.212e-07  1.094e-08  4.137e-09        2
-  @LCCSD iter  12:  -1.582665544986 -7.797e-08  3.273e-09  1.475e-09        2
-  @LCCSD iter  13:  -1.582665566056 -2.107e-08  1.456e-09  4.184e-10        2
-  @LCCSD iter  14:  -1.582665571712 -5.656e-09  4.315e-10  1.680e-10        1
+  @LCCSD iter   1:  -1.540099921535 -1.540e+00  2.113e-03  1.069e-03        5
+  @LCCSD iter   2:  -1.576385044408 -3.629e-02  4.524e-04  2.968e-04        4
+  @LCCSD iter   3:  -1.581446372570 -5.061e-03  1.025e-04  6.747e-05        4
+  @LCCSD iter   4:  -1.582547939907 -1.102e-03  2.138e-05  1.537e-05        5
+  @LCCSD iter   5:  -1.582661526368 -1.136e-04  5.716e-06  4.152e-06        4
+  @LCCSD iter   6:  -1.582655788820  5.738e-06  1.572e-06  1.145e-06        5
+  @LCCSD iter   7:  -1.582662953429 -7.165e-06  7.103e-07  3.146e-07        4
+  @LCCSD iter   8:  -1.582663566576 -6.131e-07  1.605e-07  8.970e-08        4
+  @LCCSD iter   9:  -1.582664765889 -1.199e-06  8.505e-08  2.553e-08        5
+  @LCCSD iter  10:  -1.582665226597 -4.607e-07  2.656e-08  9.700e-09        4
+  @LCCSD iter  11:  -1.582665447758 -2.212e-07  1.094e-08  4.137e-09        5
+  @LCCSD iter  12:  -1.582665525725 -7.797e-08  3.273e-09  1.475e-09        5
+  @LCCSD iter  13:  -1.582665546794 -2.107e-08  1.456e-09  4.184e-10        4
+  @LCCSD iter  14:  -1.582665552450 -5.656e-09  4.315e-10  1.680e-10        5
 
   T1 Diagnostic: 0.00656465 
   
-  Total DLPNO-CCSD Correlation Energy:  -1.582786371469 
-    CCSD Correlation Energy:            -1.582581673870 
-    Weak Pair Contribution:             -0.000083897841 
+  Total DLPNO-CCSD Correlation Energy:  -1.582786351937 
+    CCSD Correlation Energy:            -1.582581654645 
+    Weak Pair Contribution:             -0.000083897805 
     Semicanonical MP2 Correction:       -0.000005484613 
     Dipole Pair Correction:              0.000000000000 
-    PNO Truncation Correction:          -0.000115315144 
+    PNO Truncation Correction:          -0.000115314873 
 
 
-  @Total DLPNO-CCSD Energy: -392.814477546352 
+  @Total DLPNO-CCSD Energy: -392.814477525929 
     *** Wow, that was fast! A thousand hallelujahs!!! 
 
    --------------------------------------------
@@ -3497,13 +3519,13 @@ Total time:
       Min:   9 NOs 
       Max:  47 NOs 
   
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    9 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   22 seconds
 
 
    Continuing computation with surviving triplets...
      Eliminated all triples with energy less than 1.000e-08 Eh... 
 
-    * Energy Contribution From Screened Triplets: -0.000002171986 
+    * Energy Contribution From Screened Triplets: -0.000002171974 
 
      T_CUT_TNO (re)set to 1.000e-09 
      T_CUT_DO  (re)set to 1.000e-02 
@@ -3517,12 +3539,13 @@ Total time:
       Min:  39 NOs 
       Max:  90 NOs 
   
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   20 seconds
+  Time Elapsed from last checkpoint   61 (s), Progress 24 %, Amplitudes for (   769 /   3127) Triplets Computed
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   64 seconds
 
-    DLPNO-CCSD(T0) Correlation Energy:  -1.628702023884 
-    * DLPNO-CCSD Contribution:          -1.582581673870 
-    * DLPNO-(T0) Contribution:          -0.046118178028 
-    * Screened Triplets Contribution:   -0.000002171986 
+    DLPNO-CCSD(T0) Correlation Energy:  -1.628702003641 
+    * DLPNO-CCSD Contribution:          -1.582581654645 
+    * DLPNO-(T0) Contribution:          -0.046118177022 
+    * Screened Triplets Contribution:   -0.000002171974 
 
 
 
@@ -3557,7 +3580,7 @@ Total time:
 
     Storing all X_{ijk}^{abc} quantities in RAM...
 
-    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:    9 seconds
+    (Relavent) Semicanonical LCCSD(T0) Computation Complete!!! Time Elapsed:   25 seconds
 
 
   ==> Local CCSD(T) <==
@@ -3566,37 +3589,38 @@ Total time:
     R_CONVERGENCE = 1.00e-08
 
                          Corr. Energy    Delta E     Max R     Time (s)
-  @LCCSD(T) iter   1:  -0.047060235428 -4.706e-02  6.073e-06        8
-  @LCCSD(T) iter   2:  -0.047171968993 -1.117e-04  3.962e-07        8
-  @LCCSD(T) iter   3:  -0.047174138349 -2.169e-06  3.179e-08        8
-  @LCCSD(T) iter   4:  -0.047174245271 -1.069e-07  3.037e-09        6
-  @LCCSD(T) iter   5:  -0.047174245576 -3.050e-10  3.167e-10        0
+  @LCCSD(T) iter   1:  -0.047059271095 -4.706e-02  6.071e-06       19
+  @LCCSD(T) iter   2:  -0.047172292664 -1.130e-04  5.499e-07       18
+  @LCCSD(T) iter   3:  -0.047174148341 -1.856e-06  2.902e-08       19
+  @LCCSD(T) iter   4:  -0.047174237461 -8.912e-08  1.987e-09       16
+  @LCCSD(T) iter   5:  -0.047174237510 -4.828e-11  5.433e-11        1
 
-    DLPNO-CCSD(T0) energy at looser tolerance:  -0.045747893339
-    DLPNO-CCSD(T)  energy at looser tolerance:  -0.047174245576
-    * Net Iterative (T) contribution:           -0.001426352237
+    DLPNO-CCSD(T0) energy at looser tolerance:  -0.045747892238
+    DLPNO-CCSD(T)  energy at looser tolerance:  -0.047174237510
+    * Net Iterative (T) contribution:           -0.001426345272
 
   
-  Total DLPNO-CCSD(T) Correlation Energy:  -1.630333073719 
-    DLPNO-CCSD Contribution:               -1.582786371469 
-    DLPNO-(T) Contribution:                -0.047544530264 
-    Screened Triplets Contribution:        -0.000002171986 
+  Total DLPNO-CCSD(T) Correlation Energy:  -1.630333046204 
+    DLPNO-CCSD Contribution:               -1.582786351937 
+    DLPNO-(T) Contribution:                -0.047544522294 
+    Screened Triplets Contribution:        -0.000002171974 
 
 
-  @Total DLPNO-CCSD(T) Energy: -392.862024248603 
+  @Total DLPNO-CCSD(T) Energy: -392.862024220196 
     *** Andy Jiang... FOR THREEEEEEEEEEE!!!
 
 
-*** tstop() called on ra4-3 at Wed Dec  3 01:44:38 2025
+*** tstop() called on Androlomews-MacBook-Pro.local at Sun Dec 13 17:45:45 2026
 Module time:
-	user time   =    1922.84 seconds =      32.05 minutes
-	system time =      15.45 seconds =       0.26 minutes
-	total time  =        121 seconds =       2.02 minutes
+	user time   =    3486.70 seconds =      58.11 minutes
+	system time =      36.18 seconds =       0.60 minutes
+	total time  =        311 seconds =       5.18 minutes
 Total time:
-	user time   =    3792.76 seconds =      63.21 minutes
-	system time =      38.70 seconds =       0.65 minutes
-	total time  =        242 seconds =       4.03 minutes
+	user time   =    6458.75 seconds =     107.65 minutes
+	system time =      85.14 seconds =       1.42 minutes
+	total time  =        571 seconds =       9.52 minutes
     scf ref...............................................................................PASSED
+    dipole correction.....................................................................PASSED
     ccsd corl.............................................................................PASSED
     ccsd tot..............................................................................PASSED
     ccsd(t) corl..........................................................................PASSED
@@ -3606,7 +3630,7 @@ Total time:
     ccsd(t) tot...........................................................................PASSED
     ccsd(t) return........................................................................PASSED
 
-    Psi4 stopped on: Wednesday, 03 December 2025 01:44AM
-    Psi4 wall time for execution: 0:04:02.44
+    Psi4 stopped on: Sunday, 13 December 2026 05:45PM
+    Psi4 wall time for execution: 0:09:30.89
 
 *** Psi4 exiting successfully. Buy a developer a beer!
