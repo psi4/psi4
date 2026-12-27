@@ -2048,9 +2048,10 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
        >>> molden(wfn, 'mycalc.molden')
 
     2. Molden file for CI/MCSCF computation using NO roots.
-       Any method returning a ``CIWavefunction`` object will work: ``detci``,
-       ``fci``, ``casscf``, etc. The first two arguments of ``get_opdm`` can be
-       set to ``n, n`` where n >= 0 selects the root to write out, provided
+       CI and MCSCF methods that return a ``CIWavefunction`` object will work: ``detci``,
+       ``fci``, ``casscf``, etc. CAUTION: MPn and ZAPTn computed by DETCI also return one, but have
+       no density, so leave :term:`OPDM <OPDM (DETCI)>` off for them. The first two arguments
+       of ``get_opdm`` can be set to ``n, n`` where n >= 0 selects the root to write out, provided
        these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
        third argument controls the spin (``"A"``, ``"B"`` or ``"SUM"``) and the final
        boolean option determines whether inactive orbitals are included.

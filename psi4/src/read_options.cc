@@ -725,7 +725,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- SUBSECTION Density Matrices -*/
 
-        /*- Do compute one-particle density matrix if not otherwise required? -*/
+        /*- Do compute one-particle density matrix if not otherwise required? Leave this off for MPn and ZAPTn, which
+        have no density in DETCI. -*/
         options.add_bool("OPDM", false);
 
         /*- Do compute two-particle density matrix if not otherwise required?

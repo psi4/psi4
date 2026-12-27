@@ -267,7 +267,9 @@ def _write_molden(
     3. To write natural orbitals from your own density matrix, pass it in the MO basis to
        :py:func:`~psi4.driver.molden`, which converts it and calls this method with ``use_natural=True``.
        This is used, for example, to write natural orbitals coming from a root computed
-       by a ``CIWavefunction`` computation, e.g., ``detci``, ``fci``, ``casscf``.
+       by a CI or MCSCF method that returns a ``CIWavefunction``, e.g., ``detci``, ``fci``, ``casscf``.
+       CAUTION: MPn and ZAPTn computed by DETCI also return one, but have no density, so leave
+       :term:`OPDM <OPDM (DETCI)>` off for them.
        The first two arguments of :py:meth:`~psi4.core.CIWavefunction.get_opdm`
        can be set to ``n, n`` where n >= 0 selects the root to
        write out, provided these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
