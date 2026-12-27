@@ -197,6 +197,7 @@ class PSI_API PSIO {
 
     /// return 1 if activated
     int state() const { return state_; }
+    void set_pid(const std::string &pid) { pid_ = pid; }
     /**
        set keyword kwd describing some aspect of configuration of PSIO file unit
        to value kwdval. kwdgrp specifies the keyword group (useful values are: "DEFAULT", "PSI", and the name of
@@ -367,9 +368,6 @@ class PSI_API PSIO {
     psio_address prepare_write(const size_t unit, const char *key, const size_t size, const psio_address& start);
 
     friend class AIO_Handler;
-
-   public:
-    void set_pid(const std::string &pid) { pid_ = pid; }
 };
 
 }  // namespace psi
