@@ -273,8 +273,9 @@ def _write_molden(
        The first two arguments of :py:meth:`~psi4.core.CIWavefunction.get_opdm`
        can be set to ``n, n`` where n >= 0 selects the root to
        write out, provided these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
-       third argument controls the spin (``"A"``, ``"B"`` or ``"SUM"``) and the final
-       boolean option determines whether inactive orbitals are included.
+       third argument selects the spin: use ``"A"`` for ``density_a`` and ``"B"`` for ``density_b``.
+       Do not pass ``"SUM"``, which would count every electron twice. The final argument must be
+       ``True``, so that inactive orbitals are included.
        A single-root ``detci`` or ``fci`` energy computation does not form the density by default, so set
        :term:`OPDM <OPDM (DETCI)>` as below. With :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>` > 1 it is formed automatically.
 
