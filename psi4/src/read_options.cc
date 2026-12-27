@@ -3467,7 +3467,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         The global option |globals__molden_with_virtual| is ignored: the resulting file holds all orbitals. Its name ends in
         ``_dfocc.molden``, and the prefix is determined by global option |globals__writer_file_label| (if set), or else by the name
         of the output file plus the name of the current molecule. Energy computations of methods that are not
-        orbital-optimized (e.g., DF-MP2, DF-CCSD) store no correlated density by default. In these cases the file
+        orbital-optimized (e.g., DF-MP2, DF-CCSD) or use Cholesky decomposition (e.g. CD-OMP2, CD-OLCCD, CD-OREMP)
+        store no correlated density by default. In these cases the file
         holds natural orbitals of the SCF density, which span the SCF occupied and virtual spaces but are not the
         canonical SCF orbitals. -*/
         options.add_bool("MOLDEN_WRITE", false);
