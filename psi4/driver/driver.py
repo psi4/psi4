@@ -2058,6 +2058,8 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
        ``True``, so that inactive orbitals are included.
        A single-root ``detci`` or ``fci`` energy computation does not form the density by default, so set
        :term:`OPDM <OPDM (DETCI)>` as below. With :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>` > 1 it is formed automatically.
+       Leave :term:`NAT_ORBS <NAT_ORBS (DETCI)>` off for CI methods such as ``detci`` and ``fci``. It rotates the
+       orbitals after the density is formed, so the two no longer match and the file would hold wrong orbitals.
 
        >>> set_options({'opdm': True})
        >>> E, wfn = energy('detci', return_wfn=True)
