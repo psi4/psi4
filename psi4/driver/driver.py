@@ -2034,7 +2034,11 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
     :param density_b: density in the MO basis to build beta NO's from, assumes restricted if not supplied (optional)
 
     :type dovirtual: bool
-    :param dovirtual: do write all the MOs to the MOLDEN file (true) or discard the unoccupied MOs, not valid for NO's (false) (optional)
+    :param dovirtual:
+    
+        Write all orbitals (True), or only the first docc+socc orbitals of each irrep (False). With
+        use_natural, False also drops weakly occupied natural orbitals, so the file no longer holds all the electrons.
+        If unspecified (None), the value is taken from MOLDEN_WITH_VIRTUAL. (optional)
 
     :examples:
 

@@ -242,9 +242,9 @@ def _write_molden(
     :type do_virtual:
     :param do_virtual:
 
-        Do write all the MOs to the MOLDEN file (True) or discard the unoccupied
-        MOs (False). Not valid for NO's. If unspecified (None), value taken from
-        :term:`MOLDEN_WITH_VIRTUAL <MOLDEN_WITH_VIRTUAL (GLOBALS)>`.
+        Write all orbitals (True), or only the first docc+socc orbitals of each irrep (False). With use_natural, False
+        also drops weakly occupied natural orbitals, so the file no longer holds all the electrons. If unspecified
+        (None), the value is taken from MOLDEN_WITH_VIRTUAL.
 
     :type use_natural:
     :param use_natural:
