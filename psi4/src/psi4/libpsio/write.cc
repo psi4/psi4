@@ -40,7 +40,7 @@
 
 namespace psi {
 
-psio_address PSIO::prepare_write(size_t unit, const char *key, size_t size, psio_address start) {
+psio_address PSIO::prepare_write(const size_t unit, const char* key, const size_t size, const psio_address& start) {
     psio_ud *this_unit;
     psio_tocentry *this_entry, *last_entry;
     psio_address start_toc, start_data, end_data; /* global addresses */

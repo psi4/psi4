@@ -366,7 +366,7 @@ class PSI_API PSIO {
 
     /// Do everything that write() does short of writing the data: find or create the entry, extend it if it is too
     /// small, and update the TOC. Returns the global address at which the data goes.
-    psio_address prepare_write(size_t unit, const char *key, size_t size, psio_address start);
+    psio_address prepare_write(const size_t unit, const char *key, const size_t size, const psio_address& start);
 
     friend class AIO_Handler;
 
