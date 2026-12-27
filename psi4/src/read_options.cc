@@ -3471,7 +3471,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         orbital-optimized (e.g., DF-MP2, DF-CCSD), and multiple methods based on Cholesky decomposition (CD-OMP2,
         CD-OLCCD, and CD-OREMP), store no correlated density by default. In these cases the file holds natural orbitals
         of the SCF density, which span the SCF occupied and virtual spaces but are not the canonical SCF orbitals.
-        Futhermore, as of Psi4 v1.12 CD-OMP3 stores an incorrect density due to a bug. -*/
+        Furthermore, CD-OMP3 stores an incorrect density due to a bug that is still present in v1.12. -*/
         options.add_bool("MOLDEN_WRITE", false);
         /*- Do Cholesky decomposition of the ERI tensor -*/
         options.add_bool("CHOLESKY", false);
