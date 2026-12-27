@@ -139,26 +139,11 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
         psio_address next_Sij = PSIO_ZERO;
         psio_address next_Smi = PSIO_ZERO;
         psio_address next_Spi = PSIO_ZERO;
-        for (int A = 0; A < 3 * natom; A++) {
-            psio_->write(PSIF_HESS, "Smi^A", (char*)Smixp[0], static_cast<size_t>(nso) * nocc * sizeof(double),
-                         next_Smi, &next_Smi);
-        }
-        for (int A = 0; A < 3 * natom; A++) {
-            psio_->write(PSIF_HESS, "Sai^A", (char*)Saip[0], static_cast<size_t>(nvir) * nocc * sizeof(double),
-                         next_Sai, &next_Sai);
-        }
-        for (int A = 0; A < 3 * natom; A++) {
-            psio_->write(PSIF_HESS, "Sij^A", (char*)Sijp[0], static_cast<size_t>(nocc) * nocc * sizeof(double),
-                         next_Sij, &next_Sij);
-        }
-        for (int A = 0; A < 3 * natom; A++) {
-            psio_->write(PSIF_HESS, "Spi^A", (char*)Spip[0], static_cast<size_t>(nmo) * nocc * sizeof(double), next_Spi,
-                         &next_Spi);
-        }
-        next_Smi = PSIO_ZERO;
-        next_Sai = PSIO_ZERO;
-        next_Sij = PSIO_ZERO;
-        next_Spi = PSIO_ZERO;
+        // These entries are written in turns below, so set their sizes first
+        psio_->reserve(PSIF_HESS, "Smi^A", 3 * natom * static_cast<size_t>(nso) * nocc * sizeof(double));
+        psio_->reserve(PSIF_HESS, "Sai^A", 3 * natom * static_cast<size_t>(nvir) * nocc * sizeof(double));
+        psio_->reserve(PSIF_HESS, "Sij^A", 3 * natom * static_cast<size_t>(nocc) * nocc * sizeof(double));
+        psio_->reserve(PSIF_HESS, "Spi^A", 3 * natom * static_cast<size_t>(nmo) * nocc * sizeof(double));
 
 #ifdef USING_BrianQC
         brianInt maxSegmentSize;
@@ -813,12 +798,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
         auto Gpi = std::make_shared<Matrix>("MO G Deriv", nmo, nocc);
         double** pGpi = Gpi->pointer();
         psio_address next_Gpi = PSIO_ZERO;
-        // Write some junk for now, to set the sizing for PSIO
-        for (int pert = 0; pert < 3 * natom; ++pert) {
-            psio_->write(PSIF_HESS, "Gpi^A", (char*)pGpi[0], static_cast<size_t>(nmo) * nocc * sizeof(double), next_Gpi,
-                         &next_Gpi);
-        }
-        next_Gpi = PSIO_ZERO;
+        psio_->reserve(PSIF_HESS, "Gpi^A", 3 * natom * static_cast<size_t>(nmo) * nocc * sizeof(double));
 
         if (options_.get_str("SCF_TYPE").find("DF") != std::string::npos) {
             /*
@@ -2051,11 +2031,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
         auto U = std::make_shared<Matrix>("Tempai", nmo, nocc);
         double** Up = U->pointer();
 
-        // Write some placeholder data to PSIO, to get the sizing right
-        psio_address next_Gpi = PSIO_ZERO;
-        for (int A = 0; A < 3 * natom; A++)
-            psio_->write(PSIF_HESS, "G2pi^A", (char*)Up[0], static_cast<size_t>(nmo) * nocc * sizeof(double), next_Gpi,
-                         &next_Gpi);
+        psio_->reserve(PSIF_HESS, "G2pi^A", 3 * natom * static_cast<size_t>(nmo) * nocc * sizeof(double));
 
         std::vector<SharedMatrix> Dx, Vx;
         for (int A = 0; A < max_A; A++) {
@@ -2123,11 +2099,8 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
         auto U = std::make_shared<Matrix>("Tempai", nmo, nocc);
         double** Up = U->pointer();
         if (functional_->needs_xc()) {
-            // Write some placeholder data to PSIO, to get the sizing right
             psio_address next_VXCpi = PSIO_ZERO;
-            for (int A = 0; A < 3 * natom; A++)
-                psio_->write(PSIF_HESS, "VXCpi^A", (char*)Up[0], static_cast<size_t>(nmo) * nocc * sizeof(double),
-                             next_VXCpi, &next_VXCpi);
+            psio_->reserve(PSIF_HESS, "VXCpi^A", 3 * natom * static_cast<size_t>(nmo) * nocc * sizeof(double));
             // For now we just compute all 3N matrices in one go.  If this becomes to burdensome
             // in terms of memory we can reevaluate and implement a batching mechanism instead.
             auto Vxc_matrices = potential_->compute_fock_derivatives();
@@ -2628,6 +2601,9 @@ std::shared_ptr<Matrix> USCFDeriv::hessian_response()
         double** Tap = Ta->pointer();
         double** Tbp = Tb->pointer();
 
+        // Every batch adds to both Uai^A_a and Uai^A_b. Set the size of Uai^A_a, so it doesn't run into Uai^A_b.
+        psio_->reserve(PSIF_HESS, "Uai^A_a", 3 * natom * static_cast<size_t>(navir) * naocc * sizeof(double));
+
         for (int A = 0; A < 3 * natom; A+=max_A) {
             int nA = max_A;
             if (A + max_A >= 3 * natom) {
@@ -3049,23 +3025,11 @@ void USCFDeriv::overlap_deriv(std::shared_ptr<Matrix> C,
     auto Sij_str = (alpha) ? "Sij^A_a" : "Sij^A_b";
     auto Spi_str = (alpha) ? "Spi^A_a" : "Spi^A_b";
 
-    for (int A = 0; A < 3*natom; A++) {
-        psio_->write(PSIF_HESS,Smi_str,(char*)Smixp[0], static_cast<size_t> (nso) * nocc * sizeof(double),next_Smi,&next_Smi);
-    }
-    for (int A = 0; A < 3*natom; A++) {
-        psio_->write(PSIF_HESS,Sai_str,(char*)Saip[0], static_cast<size_t> (nvir) * nocc * sizeof(double),next_Sai,&next_Sai);
-    }
-    for (int A = 0; A < 3*natom; A++) {
-        psio_->write(PSIF_HESS,Sij_str,(char*)Sijp[0], static_cast<size_t> (nocc) * nocc * sizeof(double),next_Sij,&next_Sij);
-    }
-    for (int A = 0; A < 3*natom; A++) {
-        psio_->write(PSIF_HESS,Spi_str,(char*)Spip[0], static_cast<size_t> (nmo) * nocc * sizeof(double),next_Spi,&next_Spi);
-    }
-
-    next_Smi = PSIO_ZERO;
-    next_Sai = PSIO_ZERO;
-    next_Sij = PSIO_ZERO;
-    next_Spi = PSIO_ZERO;
+    // These entries are written in turns below, so set their sizes first
+    psio_->reserve(PSIF_HESS, Smi_str, 3 * natom * static_cast<size_t>(nso) * nocc * sizeof(double));
+    psio_->reserve(PSIF_HESS, Sai_str, 3 * natom * static_cast<size_t>(nvir) * nocc * sizeof(double));
+    psio_->reserve(PSIF_HESS, Sij_str, 3 * natom * static_cast<size_t>(nocc) * nocc * sizeof(double));
+    psio_->reserve(PSIF_HESS, Spi_str, 3 * natom * static_cast<size_t>(nmo) * nocc * sizeof(double));
 
     for (int A = 0; A < natom; A++) {
 #ifdef USING_BrianQC
@@ -3709,12 +3673,7 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
     psio_address next_Gpi = PSIO_ZERO;
     auto Gpi_str = (alpha) ? "Gpi^A_a" : "Gpi^A_b";
 
-    // Write some junk for now, to set the sizing for PSIO
-    for(int pert = 0; pert < 3*natom; ++pert){
-        psio_->write(PSIF_HESS,Gpi_str,(char*)pGpi[0], static_cast<size_t> (nmo) * nocc * sizeof(double),next_Gpi,&next_Gpi);
-    }
-
-    next_Gpi = PSIO_ZERO;
+    psio_->reserve(PSIF_HESS, Gpi_str, 3 * natom * static_cast<size_t>(nmo) * nocc * sizeof(double));
 
     if (options_.get_str("SCF_TYPE").find("DF") != std::string::npos){
         /*
@@ -4542,10 +4501,7 @@ void USCFDeriv::JK_deriv2(std::shared_ptr<JK> jk, int mem,
     R.clear();
 
     // Set the size of G2pi^A_a, so it doesn't run into G2pi^A_b.
-    psio_address next_GpiA = PSIO_ZERO;
-    for (int A = 0; A < 3 * natom; A++) {
-        psio_->write(PSIF_HESS,"G2pi^A_a",(char*)Uap[0], static_cast<size_t> (nmo)*naocc*sizeof(double),next_GpiA,&next_GpiA);
-    }
+    psio_->reserve(PSIF_HESS, "G2pi^A_a", 3 * natom * static_cast<size_t>(nmo) * naocc * sizeof(double));
 
     std::vector<SharedMatrix> Dx, Vx;
     for (int A = 0; A < max_A; A++) {
@@ -4658,11 +4614,8 @@ void USCFDeriv::VXC_deriv(std::shared_ptr<Matrix> Ca,
     auto Ubp = Ub->pointer();
 
     if (functional_->needs_xc()) {
-        // Write some placeholder data to PSIO, to get the sizing right
         psio_address next_VXCpi = PSIO_ZERO;
-
-        for (int A = 0; A < 3 * natom; A++)
-            psio_->write(PSIF_HESS,"VXCpi^A_a",(char*)Uap[0], static_cast<size_t> (nmo)*naocc*sizeof(double),next_VXCpi,&next_VXCpi);
+        psio_->reserve(PSIF_HESS, "VXCpi^A_a", 3 * natom * static_cast<size_t>(nmo) * naocc * sizeof(double));
 
         // For now we just compute all 3N matrices in one go.  If this becomes to burdensome
         // in terms of memory we can reevaluate and implement a batching mechanism instead.
@@ -4852,10 +4805,7 @@ void USCFDeriv::assemble_Q(std::shared_ptr<JK> jk,
     auto Ubp = Ub->pointer();
 
     // Set the size of Qpi^A_a, so it doesn't run into Qpi^A_b.
-    psio_address next_QpiA = PSIO_ZERO;
-    for (int A = 0; A < 3 * natom; A++) {
-        psio_->write(PSIF_HESS,"Qpi^A_a",(char*)Uap[0], static_cast<size_t> (nmo)*naocc*sizeof(double),next_QpiA,&next_QpiA);
-    }
+    psio_->reserve(PSIF_HESS, "Qpi^A_a", 3 * natom * static_cast<size_t>(nmo) * naocc * sizeof(double));
 
     for (int A = 0; A < 3 * natom; A+=max_A) {
         int nA = max_A;
