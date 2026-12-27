@@ -2032,16 +2032,16 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
 
     :type density_b: :py:class:`~psi4.core.Matrix`
     :param density_b:
-    
+
         density in the MO basis to build beta NO's from, assumes restricted if not supplied, ignored if the
         wavefunction has an RHF or RKS reference (optional)
 
     :type dovirtual: bool
     :param dovirtual:
-    
-        Write all orbitals (True), or only the first docc+socc orbitals of each irrep (False). With
-        use_natural, False also drops weakly occupied natural orbitals, so the file no longer holds all the electrons.
-        If unspecified (None), the value is taken from MOLDEN_WITH_VIRTUAL. (optional)
+
+        Write all orbitals (True), or only the first docc+socc orbitals of each irrep (False). When a density is
+        supplied, False also drops weakly occupied natural orbitals, so the file no longer holds all the electrons.
+        If unspecified (None), the value is taken from :term:`MOLDEN_WITH_VIRTUAL <MOLDEN_WITH_VIRTUAL (GLOBALS)>`. (optional)
 
     :examples:
 

@@ -227,7 +227,7 @@ def _write_molden(
     basis, but this method performs the necessary transform to the MO basis. To write natural orbitals
     from a density matrix in the MO basis, pass it to :py:func:`~psi4.driver.molden` instead.
     Warning! Most post-SCF wavefunctions by default do not build the density, as it is often
-    much more costly than the energy. 
+    much more costly than the energy.
 
     .. versionadded:: 1.4
 
@@ -244,7 +244,7 @@ def _write_molden(
 
         Write all orbitals (True), or only the first docc+socc orbitals of each irrep (False). With use_natural, False
         also drops weakly occupied natural orbitals, so the file no longer holds all the electrons. If unspecified
-        (None), the value is taken from MOLDEN_WITH_VIRTUAL.
+        (None), the value is taken from :term:`MOLDEN_WITH_VIRTUAL <MOLDEN_WITH_VIRTUAL (GLOBALS)>`.
 
     :type use_natural:
     :param use_natural:
