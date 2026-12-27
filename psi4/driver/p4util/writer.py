@@ -286,7 +286,8 @@ def _write_molden(
        >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True))
 
        If only ``density_a`` is given, it is also used as the beta density. This is wrong when the two
-       differ, as in open-shell systems, so pass both in that case:
+       differ, as in open-shell systems, so pass both in that case. The wavefunction must then have an
+       open-shell reference such as ROHF, because ``density_b`` is ignored with an RHF or RKS reference:
 
        >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True), density_b=wfn.get_opdm(0, 0, "B", True))
 

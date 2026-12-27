@@ -2031,7 +2031,10 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
     :param density_a: density in the MO basis to build alpha NO's from (optional)
 
     :type density_b: :py:class:`~psi4.core.Matrix`
-    :param density_b: density in the MO basis to build beta NO's from, assumes restricted if not supplied (optional)
+    :param density_b:
+    
+        density in the MO basis to build beta NO's from, assumes restricted if not supplied, ignored if the
+        wavefunction has an RHF or RKS reference (optional)
 
     :type dovirtual: bool
     :param dovirtual:
@@ -2066,7 +2069,8 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
        >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True))
 
        If only ``density_a`` is given, it is also used as the beta density. This is wrong when the two
-       differ, as in open-shell systems, so pass both in that case:
+       differ, as in open-shell systems, so pass both in that case. The wavefunction must then have an
+       open-shell reference such as ROHF, because ``density_b`` is ignored with an RHF or RKS reference:
 
        >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True), density_b=wfn.get_opdm(0, 0, "B", True))
 
