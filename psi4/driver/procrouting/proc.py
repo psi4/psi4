@@ -4672,6 +4672,14 @@ def run_mp2f12(name, **kwargs):
     for a MP2-F12/3C(FIX) calculation.
 
     """
+    # Block external potentials, as they are missing from the Fock matrix built by the F12 module.
+    # * can enter through the kwarg or through a reference wavefunction passed in
+    # * remove once https://github.com/psi4/psi4/issues/3718 is fixed
+    ref_wfn = kwargs.get('ref_wfn', None)
+    if kwargs.get('external_potentials', None) is not None or (ref_wfn is not None and ref_wfn.external_pot() is not None):
+        raise ValidationError("MP2-F12 is not available with external potentials, as the results would be incorrect. "
+                              "See https://github.com/psi4/psi4/issues/3718")
+
     optstash = p4util.OptionsState(
         ['SCF_TYPE'],
         ['MP2_TYPE'],
@@ -4707,7 +4715,6 @@ def run_mp2f12(name, **kwargs):
 
     # Bypass the scf call if a reference wavefunction is given
     # * note that consistency of f12dfbs not checked if ref passed in
-    ref_wfn = kwargs.get('ref_wfn', None)
     if ref_wfn is None:
         ref_wfn = scf_helper(name, use_c1=True, **kwargs)  # C1 certified
     if ref_wfn.molecule().schoenflies_symbol() != 'c1':
