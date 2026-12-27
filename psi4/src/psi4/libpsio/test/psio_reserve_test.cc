@@ -41,7 +41,10 @@
 #include <string>
 #include <vector>
 
+// _WIN32 rather than _MSC_VER, because MinGW does not have this header either
+#ifndef _WIN32
 #include <sys/resource.h>
+#endif
 
 #include "psi4/libpsio/psio.h"
 #include "psi4/libpsio/psio.hpp"
@@ -259,6 +262,7 @@ void test_too_large() {
             check(error_in([&] { psio->reserve(unit, key, huge); }) == PSIO_ERROR_BLKSIZ,
                   key + " cannot have " + std::to_string(huge) + " bytes");
 
+#ifndef _WIN32
     // Here a limit on the file size stands in for a file system that cannot make the file long enough
     const size_t max_size = 1000000000;
     rlimit old_limit;
@@ -270,6 +274,7 @@ void test_too_large() {
         check(error_in([&] { psio->reserve(unit, key, 2 * max_size); }) == PSIO_ERROR_WRITE,
               key + " cannot go beyond the limit");
     setrlimit(RLIMIT_FSIZE, &old_limit);
+#endif
     check(!psio->tocentry_exists(unit, "B"), "a refused reservation does not add an entry");
 
     // The file can still be used
