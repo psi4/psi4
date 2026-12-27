@@ -141,9 +141,8 @@ void PSIO::write(size_t unit, const char *key, char *buffer, size_t size, psio_a
 #endif
 }
 
-void PSIO::reserve(size_t unit, const char *key, size_t size) {
+void PSIO::reserve(const size_t unit, const char* const key, const size_t size) {
     if (!open_check(unit)) psio_error(unit, PSIO_ERROR_UNOPENED);
-
     prepare_write(unit, key, size, PSIO_ZERO);
 }
 
