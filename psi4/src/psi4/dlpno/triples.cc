@@ -879,7 +879,7 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
         if (thread == 0) timer_on("LCCSD(T0): Form W");
 
-        // t_{il}^{ab} in the TNO space of ijk, stored as: (l, a * b)
+        // t_{il}^{ab} for all l in the TNO space of ijk (Jiang Eq. 109b), stored as: (l, a * b)
         auto T_il_list = std::make_shared<Matrix>(nlmo_ijk, ntno_ijk * ntno_ijk);
 
         for (int idx = 0; idx < perms.size(); ++idx) {
@@ -900,6 +900,8 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
             // Jiang Eq. 109a
             // W_{ijk}^{abc} += (ia|bd)t_{kj}^{cd}
+            // (ia|bd) is stored as (a, b * d), which has the same memory layout as (a * b, d). The GEMM reads it as the
+            // latter and directly accumulates in W_{ijk}^{abc}, so no copies or reshapes are needed
             Wperms[idx]->gemm('N', 'T', ntno_ijk * ntno_ijk, ntno_ijk, ntno_ijk, 1.0, K_ovvv_list[idx], ntno_ijk,
                               T_kj, ntno_ijk, 1.0, ntno_ijk); // (a * b, d) (c, d) -> (a * b, c)
 
@@ -919,6 +921,8 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
             // Jiang Eq. 109b
             // W_{ijk}^{abc} -= t_{il}^{ab}(jl|kc)
+            // The sum over l is not a loop, but part of the contraction: t_{il}^{ab} is collected for all l above
+            // (T_il_list), so that a single GEMM over l replaces one outer product (a * b) x (c) for every l
             Wperms[idx]->gemm('T', 'N', ntno_ijk * ntno_ijk, ntno_ijk, nlmo_ijk, -1.0, T_il_list, ntno_ijk * ntno_ijk,
                               K_ooov_list[idx], ntno_ijk, 1.0, ntno_ijk); // (l, a * b) (l, c) -> (a * b, c)
         }
@@ -1340,6 +1344,9 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
                 // R_{ijk}^{abc} = W_{ijk}^{abc} + (typo in original work, plus, not minus)
                 // T_{ijk}^{abc} (e_{a} + e_{b} + e_{c} - f_{ii} - f_{jj} - f_{kk})
                 // - f_{il} t_{ljk}^{abc} - f_{jl} t_{ilk}^{abc} - f_{kl} t_{ijl}^{abc}
+                // The amplitudes t_{ljk}, t_{ilk} and t_{ijl} are updated in place (Jiang Eq. 112) by other tasks. The
+                // task dependencies ensure that none of them is updated while it is read here, and that the ones
+                // already updated in this iteration are always the same, for any number of threads
                 R_ijk->copy(W_ijk);
 
                 for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {

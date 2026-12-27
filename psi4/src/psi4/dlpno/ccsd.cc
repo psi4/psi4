@@ -1832,6 +1832,10 @@ void DLPNOCCSD::t1_fock() {
 
         auto qma_ij = QIA_PNO(ij);
         auto qab_ij = QAB_PNO(ij);
+
+        // The K like contributions to Jiang Eq. 99 and 101 are products of three matrices for every Q. They are
+        // evaluated as two matrix products, where the first one is stored in a buffer that is reused for every Q, and
+        // the second one is directly accumulated in \overline{F}. This avoids allocating new matrices for every Q
         auto Qma_T1 = std::make_shared<Matrix>(nlmo_ij, nlmo_ij); // (k, m)
         auto Qab_T1 = std::make_shared<Matrix>(npno_ij, nlmo_ij); // (a, m)
         for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
@@ -1894,7 +1898,8 @@ void DLPNOCCSD::t1_fock() {
     Fai_.resize(naocc);
     Fab_.resize(n_lmo_pairs);
 
-    // L_{ik}^{ac} T_{k}^{c}, formed only once as it is used by every pair ij with k in its LMO domain
+    // L_{ik}^{ac} T_{k}^{c}, the contraction in Jiang Eq. 95, in the PNO space of ik
+    // This does not depend on j, so it is formed once per pair ik here, instead of once for every pair ij and k below
     std::vector<SharedMatrix> L_T1(n_lmo_pairs); // (a_{ik}, 1)
 #pragma omp parallel for schedule(dynamic, 1)
     for (int ik = 0; ik < n_lmo_pairs; ++ik) {
@@ -1924,6 +1929,8 @@ void DLPNOCCSD::t1_fock() {
         // (built separately since \overline{F}_{kc} intermediate is NOT built over weak pairs)
         // \widetilde{F}_{ia} = \overline{F}_{ia} = f_{ia} + [2(ia|kc) - (ic|ka)] T_{k}^{c}
         // => L_{ik}^{ac} T_{k}^{c}
+        // The product L_{ik}^{ac} T_{k}^{c} is already formed above (L_T1), so that only its projection to the PNO
+        // space of ij and the sum over k are left to do here
         Fkc_[ij] = std::make_shared<Matrix>(npno_ij, 1);
 
         for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
@@ -1979,7 +1986,9 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_beta() {
         auto &[i, j] = ij_to_i_j_[ij];
         int ji = ij_to_ji_[ij];
 
-        // This only needs to be computed over strong pairs, and only i <= j is used (Jiang Eq. 77)
+        // This only needs to be computed over strong pairs
+        // Jiang Eq. 82 holds for all i and j, but only i <= j is computed, since \beta_{ij}^{kl} is only used in
+        // B_{ij}^{ab} (Jiang Eq. 77), which is formed for i <= j and transposed to get B_{ji}^{ab}
         if (i_j_to_ij_strong_[i][j] == -1 || i > j) continue;
 
         int naux_ij = lmopair_to_ribfs_[ij].size();
@@ -1990,6 +1999,9 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_beta() {
         beta[ij] = linalg::doublet(i_Qk_t1_[ij], i_Qk_t1_[ji], true, false); // (Q, k) (Q, l) -> (k, l)
 
         // Jiang Eq. 82b
+        // \beta_{ij}^{kl} += B^{Q}_{kc} t_{ij}^{cd} B^{Q}_{ld} is evaluated as two matrix products for every Q: the
+        // first one is stored in a reused buffer (Qma_T2), and the second one is directly accumulated in
+        // \beta_{ij}^{kl}
         auto qma_ij = QIA_PNO(ij);
         auto Qma_T2 = std::make_shared<Matrix>(nlmo_ij, n_pno_[ij]); // (k, d)
         for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
@@ -2394,8 +2406,11 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
         ij_sorted_by_cost[ij_idx] = ij_cost_tuple[ij_idx].first;
     }
 
-    // E_{kl}^{bc} = u_{kl}^{bd} K_{kl}^{cd} + u_{lk}^{bd} K_{lk}^{cd} (Jiang Eq. 85), for k <= l
-    // This is formed only once, as it is used by every pair ij with k and l in its LMO domain
+    // E_{kl}^{bc} = u_{kl}^{bd} K_{kl}^{cd} + u_{lk}^{bd} K_{lk}^{cd}, for k <= l (second term of Jiang Eq. 85)
+    // Jiang Eq. 85 sums u_{kl}^{bd} K_{kl}^{cd} over all k and l. Since the pairs kl and lk share the same PNOs, both
+    // of their contributions are added together here, and are later projected to the PNO space of ij at once
+    // This does not depend on ij, so it is formed once per pair kl here, instead of once for every pair ij that has k
+    // and l in its LMO domain
     std::vector<SharedMatrix> E_kl(n_lmo_pairs);
 #pragma omp parallel for schedule(dynamic, 1)
     for (int kl = 0; kl < n_lmo_pairs; ++kl) {
@@ -2436,6 +2451,9 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
 
             auto qma_ij = QIA_PNO(ij); // naux_ij * (nlmo_ij, npno_ij)
             auto qab_ij = QAB_PNO(ij); // naux_ij * (npno_ij, npno_ij)
+
+            // Jiang Eq. 93 and 76 are evaluated together for every Q, one matrix product at a time, in buffers that are
+            // reused for every Q. The last product is directly accumulated in A_{ij}^{ab}
             auto Qab_t1 = std::make_shared<Matrix>(npno_ij, npno_ij); // (a, b)
             auto Qab_T2 = std::make_shared<Matrix>(npno_ij, npno_ij); // (a, d)
             for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
@@ -2479,7 +2497,12 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
             // F_{bc}'' = F_{bc}' - u_{kl}^{bd} K_{kl}^{cd} (Jiang Eq. 85)
             auto F_bc_double_tilde = Fab_[ij]->clone();
 
-            // Only k <= l is looped over, since t_{lk}^{ab} = t_{kl}^{ba} and pairs kl and lk share the same PNOs
+            // Jiang Eq. 77 and 85 sum over all k and l, but only k <= l is looped over here. Since t_{lk}^{ab} =
+            // t_{kl}^{ba} and the pairs kl and lk share the same PNOs, the (expensive) projections to the PNO space of
+            // ij are done once for both kl and lk:
+            // Jiang Eq. 77: the projected t_{kl}^{ab} is added with \beta_{ij}^{kl}, and its transpose with
+            // \beta_{ij}^{lk}
+            // Jiang Eq. 85: E_{kl}^{bc} (formed above) already contains the contributions of both kl and lk
             for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
                 int k = lmopair_to_lmos_[ij][k_ij];
                 for (int l_ij = k_ij; l_ij < nlmo_ij; ++l_ij) {
