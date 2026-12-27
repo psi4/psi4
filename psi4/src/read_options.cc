@@ -3462,9 +3462,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("QCHF", false);
         /*- Do solve lambda amplitude equations?  -*/
         options.add_bool("CC_LAMBDA", false);
-        /*- Do write a MOLDEN file of natural orbitals? Deprecated: call ``wfn.write_molden(do_virtual=True,
-        use_natural=True)`` on the returned wavefunction instead; setting this keyword may start raising an error as
-        soon as v1.12.
+        /*- Do write a MOLDEN file of natural orbitals? Deprecated: call ``wfn.write_molden('mycalc_dfocc.molden',
+        do_virtual=True, use_natural=True)`` on the returned wavefunction instead; setting this keyword may start
+        raising an error as soon as v1.12.
         The global option |globals__molden_with_virtual| is ignored: the resulting file holds all orbitals. Its name ends in
         ``_dfocc.molden``, and the prefix is determined by global option |globals__writer_file_label| (if set), or else by the name
         of the output file plus the name of the current molecule. Energy computations of methods that are not
