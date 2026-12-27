@@ -60,6 +60,7 @@ OCC: Orbital-Optimized Coupled-Cluster and |MollerPlesset| Perturbation Theories
    example, the dipole moment of water in 6-31G comes out as 2.61 D instead of 2.53 D.
    If you need the density, set |globals__mp_type| to ``DF``, which is not affected.
    This bug was introduced in v1.4 and is still present in v1.12.
+   A fix is expected in Psi4 1.13 and the 1.12.1 release.
    See `issue #3771 on GitHub <https://github.com/psi4/psi4/issues/3771>`_.
 
 Introduction
