@@ -32,6 +32,7 @@
 // reserving never harms the data that is already in the file.
 
 #include <algorithm>
+#include <csignal>
 #include <cstddef>
 #include <exception>
 #include <iostream>
@@ -39,6 +40,8 @@
 #include <random>
 #include <string>
 #include <vector>
+
+#include <sys/resource.h>
 
 #include "psi4/libpsio/psio.h"
 #include "psi4/libpsio/psio.hpp"
@@ -211,6 +214,37 @@ void test_reopen_before_writing() {
     check_rows("B", b, "after reopening");
 }
 
+void test_read_before_writing() {
+    auto psio = PSIO::shared_object();
+    const size_t nbytes = 30000;
+    auto a = make_rows(1, nbytes, 1);
+    auto b = make_rows(1, nbytes, 2);
+
+    // Reads the first nrow rows of an entry. Only row 0 ever gets written, so the contents of the others are undefined.
+    const auto read_error = [&](const std::string &key, size_t nrow) {
+        std::vector<char> got(nrow * nbytes);
+        return error_in([&] { psio->read_entry(unit, key, got.data(), got.size()); });
+    };
+
+    psio->open(unit, PSIO_OPEN_NEW);
+    psio->reserve(unit, "A", 2 * nbytes);
+    check(read_error("A", 2) == 0, "A can be read before it is written");
+    write_row("A", a, 0);
+    psio->reserve(unit, "A", 3 * nbytes);
+    check(read_error("A", 3) == 0, "A can be read after extending it");
+    psio->rehash(unit);
+    check(read_error("A", 3) == 0, "A can be read after reopening the file");
+
+    // An entry can also be empty
+    psio->reserve(unit, "Empty", 0);
+    psio->reserve(unit, "B", nbytes);
+    check(read_error("B", 1) == 0, "B can be read before it is written");
+    write_row("B", b, 0);
+    check(read_error("A", 3) == 0, "A can be read with other entries behind it");
+    check_rows("A", a, "with other entries behind it");
+    check_rows("B", b, "behind other entries");
+}
+
 void test_too_large() {
     auto psio = PSIO::shared_object();
     const size_t nbytes = 30000;
@@ -224,6 +258,18 @@ void test_too_large() {
         for (const std::string key : {"A", "B"})
             check(error_in([&] { psio->reserve(unit, key, huge); }) == PSIO_ERROR_BLKSIZ,
                   key + " cannot have " + std::to_string(huge) + " bytes");
+
+    // Here a limit on the file size stands in for a file system that cannot make the file long enough
+    const size_t max_size = 1000000000;
+    rlimit old_limit;
+    getrlimit(RLIMIT_FSIZE, &old_limit);
+    const rlimit limit = {max_size, old_limit.rlim_max};
+    std::signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &limit);
+    for (const std::string key : {"A", "B"})
+        check(error_in([&] { psio->reserve(unit, key, 2 * max_size); }) == PSIO_ERROR_WRITE,
+              key + " cannot go beyond the limit");
+    setrlimit(RLIMIT_FSIZE, &old_limit);
     check(!psio->tocentry_exists(unit, "B"), "a refused reservation does not add an entry");
 
     // The file can still be used
@@ -268,6 +314,7 @@ int main() {
     run("test_any_order", test_any_order);
     run("test_existing_data", test_existing_data);
     run("test_reopen_before_writing", test_reopen_before_writing);
+    run("test_read_before_writing", test_read_before_writing);
     run("test_too_large", test_too_large);
     run("test_failed_seek", test_failed_seek);
     run("test_closed_unit", test_closed_unit);

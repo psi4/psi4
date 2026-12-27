@@ -31,6 +31,7 @@
  \ingroup PSIO
  */
 
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -169,6 +170,20 @@ void PSIO::reserve(const size_t unit, const char* const key, const size_t size) 
                                        ", unit " + std::to_string(unit) +
                                        ". The file would be too large for the file system.";
             psio_error(unit, PSIO_ERROR_BLKSIZ, errmsg);
+        }
+
+        // Make the file long enough for the whole entry. Otherwise, reading space that is not written yet would fail as
+        // long as the entry is the last one, because the file would end before the entry does.
+        const auto file_size = SYSTEM_LSEEK(stream, 0, SEEK_END);
+        const int saved_errno = errno;
+        if (file_size == -1) {
+            const std::string errmsg =
+                psio_compose_err_msg("LSEEK failed.", "Cannot seek to the end of the file", unit, saved_errno);
+            psio_error(unit, PSIO_ERROR_LSEEK, errmsg);
+        }
+        if (size > 0 && static_cast<size_t>(file_size) < end_offset) {
+            char last_byte = 0;
+            rw(unit, &last_byte, psio_get_address(start_data, size - 1), 1, 1);
         }
     }
 
