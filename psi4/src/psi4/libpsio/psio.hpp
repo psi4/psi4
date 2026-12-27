@@ -252,20 +252,13 @@ class PSI_API PSIO {
      */
     void write(size_t unit, const char *key, char *buffer, size_t size, psio_address start, psio_address *end);
 
-    /** Reserves space for a TOC entry in a PSI file without writing any data to it.
-     **
-     **  The next entry in a file starts right where this one ends, so an entry can only grow while it is the last one.
-     **  Reserve its full size first if its data will be written in pieces with other entries added in between, or out
-     **  of order. An entry that is already large enough is left as it is, and existing data is never changed.
-     **
-     **  The contents of the reserved space are undefined until they are written. On most file systems the space is also
-     **  not taken up on the disk before then, so a full disk is only noticed when the data is written.
-     **
-     **  \param unit    = The PSI unit number used to identify the file to all read
-     **                   and write functions.
-     **  \param key     = The TOC keyword identifying the desired entry.
-     **  \param size    = The full size of the entry in bytes.
-     */
+    /// @brief Reserves space for a TOC entry in a PSI file without writing any data to it. Useful because an entry can
+    /// only grow while it is the last one. The contents of the reserved space are undefined until they are written. On
+    /// most file systems the space is also not taken up on the disk before then, so a full disk is only noticed when
+    /// the data is written.
+    /// @param unit The PSI unit number used to identify the file to all read and write functions.
+    /// @param key The TOC keyword identifying the desired entry.
+    /// @param size The size of the entry in bytes.
     void reserve(const size_t unit, const char* const key, const size_t size);
     void reserve(const size_t unit, const std::string& key, const size_t size) { reserve(unit, key.c_str(), size); };
 
