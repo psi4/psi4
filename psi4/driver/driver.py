@@ -2084,13 +2084,16 @@ def molden(wfn, filename=None, density_a=None, density_b=None, dovirtual=None):
        >>> molden(wfn, 'ccsd_no.molden', density_a=wfn.Da())
 
     4. Molden file with the natural orbitals of the ground-state 1RDM of a
-       Post-HF calculation. Note the required transformation of Da (SO->MO).
+       Post-HF calculation. ``Da_subset("MO")`` and ``Db_subset("MO")`` return the densities already
+       transformed from the SO to the MO basis. Passing both also covers open-shell systems.
 
        >>> E, wfn = properties('ccsd', return_wfn=True)
-       >>> Da_so = wfn.Da()
-       >>> SCa = core.doublet(wfn.S(), wfn.Ca(), False, False)
-       >>> Da_mo = core.triplet(SCa, Da_so, SCa, True, False, False)
-       >>> molden(wfn, 'ccsd_no.molden', density_a=Da_mo)
+       >>> molden(wfn, 'ccsd_no.molden', density_a=wfn.Da_subset("MO"), density_b=wfn.Db_subset("MO"))
+
+       Here the density is already stored on the wavefunction, so
+       :py:meth:`~psi4.core.Wavefunction.write_molden` gives the same result:
+
+       >>> wfn.write_molden('ccsd_no.molden', use_natural=True)
 
     """
 
