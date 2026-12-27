@@ -358,8 +358,12 @@ class PSI_API PSIO {
     /// Read the table of contents for file number 'unit'.
     void tocread(size_t unit);
 
-    /// Do everything that write() does short of writing the data: find or create the entry, extend it if it is too
-    /// small, and update the TOC. Returns the global address at which the data goes.
+    /// @brief Do everything that write() does short of writing the data: find or create the entry, extend it if it is too small, and update the TOC. Returns the global address at which the data goes.
+    /// @param unit PSIO unit number where the write will go into
+    /// @param key TOC keyword to prepare for writing
+    /// @param size Size of the data that will be written in bytes
+    /// @param start ??
+    /// @return global addresseses of the start and end of the planned write
     psio_address prepare_write(const size_t unit, const char *key, const size_t size, const psio_address& start);
 
     friend class AIO_Handler;
