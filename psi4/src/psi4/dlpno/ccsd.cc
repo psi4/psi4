@@ -106,7 +106,7 @@ inline SharedMatrix DLPNOCCSD::S_PNO(const int ij, const int mn) {
     }
 }
 
-inline std::vector<SharedMatrix> DLPNOCCSD::QIA_PNO(const int ij) {
+std::vector<SharedMatrix> DLPNOCCSD::QIA_PNO(const int ij) {
     auto &[i, j] = ij_to_i_j_[ij];
     int pair_idx = (i > j) ? ij_to_ji_[ij] : ij;
 
@@ -120,7 +120,7 @@ inline std::vector<SharedMatrix> DLPNOCCSD::QIA_PNO(const int ij) {
 
         auto q_ov = std::make_shared<Matrix>(toc_entry.str(), naux_ij, nlmo_ij * npno_ij);
 #pragma omp critical
-        q_ov->load(psio_, PSIF_DLPNO_QIA_PNO, psi::Matrix::SubBlocks);
+        q_ov->load(psio_, PSIF_DLPNO_QIA_PNO, ::psi::Matrix::SubBlocks);
 
         std::vector<SharedMatrix> Qma_pno(naux_ij);
         for (int q_ij = 0; q_ij < naux_ij; q_ij++) {
@@ -146,7 +146,7 @@ inline std::vector<SharedMatrix> DLPNOCCSD::QAB_PNO(const int ij) {
 
         auto q_vv = std::make_shared<Matrix>(toc_entry.str(), naux_ij, npno_ij * npno_ij);
 #pragma omp critical
-        q_vv->load(psio_, PSIF_DLPNO_QAB_PNO, psi::Matrix::ThreeIndexLowerTriangle);
+        q_vv->load(psio_, PSIF_DLPNO_QAB_PNO, ::psi::Matrix::ThreeIndexLowerTriangle);
 
         std::vector<SharedMatrix> Qab_pno(naux_ij);
         for (int q_ij = 0; q_ij < naux_ij; q_ij++) {
@@ -229,27 +229,28 @@ void DLPNOCCSD::estimate_memory() {
     for (int ij = 0; ij < n_lmo_pairs; ++ij) {
         auto &[i, j] = ij_to_i_j_[ij];
 
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npno_ij = n_pno_[ij];
 
         // These account for the memory costs of cheaper overlap integrals S(ij, kj) and S(ij, kk)
         for (int k = 0; k < naocc; ++k) {
             int kj = i_j_to_ij_[k][j];
 
             if (kj != -1) {
-                pno_overlap_memory += n_pno_[ij] * n_pno_[kj];
-                low_overlap_memory += n_pno_[ij] * n_pno_[kj];
+                pno_overlap_memory += npno_ij * n_pno_[kj];
+                low_overlap_memory += npno_ij * n_pno_[kj];
             }
 
             if (i <= j && lmopair_to_lmos_dense_[ij][k] != -1) {
                 int kk = i_j_to_ij_[k][k];
-                pno_overlap_memory += n_pno_[ij] * n_pno_[kk];
-                low_overlap_memory += n_pno_[ij] * n_pno_[kk];
+                pno_overlap_memory += npno_ij * n_pno_[kk];
+                low_overlap_memory += npno_ij * n_pno_[kk];
             }
         }
 
         // These account for the memory costs of the expensive S(ij, kl) PNO overlaps
         if (i <= j) {
-            for (int mn_ij = 0; mn_ij < nlmo_ij * nlmo_ij; mn_ij++) {
+            for (size_t mn_ij = 0; mn_ij < nlmo_ij * nlmo_ij; mn_ij++) {
                 const int m_ij = mn_ij / nlmo_ij, n_ij = mn_ij % nlmo_ij;
                 const int m = lmopair_to_lmos_[ij][m_ij], n = lmopair_to_lmos_[ij][n_ij];
                 const int mn = i_j_to_ij_[m][n];
@@ -257,7 +258,7 @@ void DLPNOCCSD::estimate_memory() {
                 if (i == m || i == n || j == m || j == n || m == n) continue;
                 if (mn == -1 || m_ij > n_ij) continue;
 
-                pno_overlap_memory += n_pno_[ij] * n_pno_[mn];
+                pno_overlap_memory += npno_ij * n_pno_[mn];
             } // end mn_ij
         } // end if
     } // end ij
@@ -286,9 +287,9 @@ void DLPNOCCSD::estimate_memory() {
     for (int ij = 0; ij < n_lmo_pairs; ij++) {
         auto &[i, j] = ij_to_i_j_[ij];
 
-        const int naux_ij = lmopair_to_ribfs_[ij].size();
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
-        const int npno_ij = n_pno_[ij];
+        const size_t naux_ij = lmopair_to_ribfs_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npno_ij = n_pno_[ij];
         const bool is_strong_pair = i_j_to_ij_strong_[i][j] != -1;
         
         ov += 3 * nlmo_ij * npno_ij; // 3 cases over all pairs
@@ -298,10 +299,10 @@ void DLPNOCCSD::estimate_memory() {
         // Tensors of the other types are only computed over strong pairs
         if (is_strong_pair) {
             // Memory cost of the special non-projected J_{ik}^{ac} and K_{ik}^{ac} integrals
-            for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
+            for (size_t k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
                 int k = lmopair_to_lmos_[ij][k_ij];
                 int ik = i_j_to_ij_[i][k], jk = i_j_to_ij_[j][k];
-                vv_non_proj += 2 * n_pno_[ij] * n_pno_[jk]; // 2 cases
+                vv_non_proj += 2 * npno_ij * n_pno_[jk]; // 2 cases
             } // end k_ij
 
             qo += 2 * naux_ij * nlmo_ij; // 2 cases over all strong pairs
@@ -323,20 +324,19 @@ void DLPNOCCSD::estimate_memory() {
     size_t thread_buffer_a = 0, thread_buffer_b = 0;
 
     for (int ij = 0; ij < n_lmo_pairs; ij++) {
-        const int naux_ij = lmopair_to_ribfs_[ij].size();
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
-        const int npao_ij = lmopair_to_paos_[ij].size();
-        const int npno_ij = n_pno_[ij];
+        const size_t naux_ij = lmopair_to_ribfs_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npno_ij = n_pno_[ij];
 
         // Determine size of extended_pao_domain
         std::vector<int> extended_pao_domain;
         
         extended_pao_domain = lmopair_to_paos_[ij];
-        for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
+        for (size_t k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
             int k = lmopair_to_lmos_[ij][k_ij];
             extended_pao_domain = merge_lists(extended_pao_domain, lmo_to_paos_[k]);
         }
-        const int npao_ext_ij = extended_pao_domain.size();
+        const size_t npao_ext_ij = extended_pao_domain.size();
 
         size_t buff_a_est = naux_ij * npao_ext_ij * (nlmo_ij + npno_ij); // Buffer size used in computed projected integrals
         buff_a_est += naux_ij * npno_ij * (nlmo_ij + npno_ij); // Buffer size for storing computing qov and qvv
@@ -367,38 +367,34 @@ void DLPNOCCSD::estimate_memory() {
     size_t memory_integrals = total_df_memory + total_pno_int_memory + thread_buffer_a * nthreads;
     size_t memory_ccsd = total_df_memory + total_pno_int_memory + pno_overlap_memory + thread_buffer_b * nthreads;
 
-    // 1 GB = 1000^3 = 10^9 Bytes
-    const double DOUBLES_TO_GB = pow(10.0, -9) * sizeof(double);
-    const double WORDS_TO_GB = pow(10.0, -9);
-
     outfile->Printf("    *** Common Quantities ***\n");
-    outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GB]\n", qij_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GB]\n", qab_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GB]\n", oo * DOUBLES_TO_GB);
-    outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GB]\n", ov * DOUBLES_TO_GB);
-    outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GB]\n", vv * DOUBLES_TO_GB);
-    outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GB]\n", vv_non_proj * DOUBLES_TO_GB);
-    outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GB]\n", vvv * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GB]\n", qo * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GB]\n", qv * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GB]\n", qov * DOUBLES_TO_GB);
-    outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GB]\n\n", qvv * DOUBLES_TO_GB);
+    outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GiB]\n", oo * DOUBLES_TO_GIB);
+    outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GiB]\n", ov * DOUBLES_TO_GIB);
+    outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GiB]\n", vv * DOUBLES_TO_GIB);
+    outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GiB]\n", vv_non_proj * DOUBLES_TO_GIB);
+    outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GiB]\n", vvv * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GiB]\n", qo * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GiB]\n", qv * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GiB]\n", qov * DOUBLES_TO_GIB);
+    outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GiB]\n\n", qvv * DOUBLES_TO_GIB);
 
-    outfile->Printf("    *** Maximum ERI buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GB, nthreads);
+    outfile->Printf("    *** Maximum ERI buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GIB, nthreads);
 
-    outfile->Printf("    Buffer Space for ERIs         : %8.3f [GB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GB]\n\n", memory_integrals * DOUBLES_TO_GB);
+    outfile->Printf("    Buffer Space for ERIs         : %8.3f [GiB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GiB]\n\n", memory_integrals * DOUBLES_TO_GIB);
 
     outfile->Printf("    *** Quantities for LCCSD Iterations ***\n");
-    outfile->Printf("    PNO overlaps                  : %8.3f [GB]\n\n", pno_overlap_memory * DOUBLES_TO_GB);
+    outfile->Printf("    PNO overlaps                  : %8.3f [GiB]\n\n", pno_overlap_memory * DOUBLES_TO_GIB);
 
-    outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GB, nthreads);
+    outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GIB, nthreads);
 
-    outfile->Printf("    Buffer Space for Iterations   : %8.3f [GB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GB]\n\n", memory_ccsd * DOUBLES_TO_GB);
+    outfile->Printf("    Buffer Space for Iterations   : %8.3f [GiB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GiB]\n\n", memory_ccsd * DOUBLES_TO_GIB);
     
-    outfile->Printf("    Total Memory Given            : %8.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+    outfile->Printf("    Total Memory Given            : %8.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
 
     // Memory checks!!!
     bool memory_changed = false;
@@ -411,7 +407,7 @@ void DLPNOCCSD::estimate_memory() {
         low_memory_overlap_ = true;
         memory_changed = true;
         pno_overlap_memory = low_overlap_memory;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GIB);
     }
 
     if (toggle_memory_ && !write_qia_pno_ && std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
@@ -423,7 +419,7 @@ void DLPNOCCSD::estimate_memory() {
         write_qia_pno_ = true;
         memory_changed = true;
         qov = 0L;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GIB);
     }
 
     if (toggle_memory_ && !write_qab_pno_ && std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
@@ -435,47 +431,49 @@ void DLPNOCCSD::estimate_memory() {
         write_qab_pno_ = true;
         memory_changed = true;
         qvv = 0L;
-        outfile->Printf("    Required Memory Reduced to %.3f [GB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GB);
+        outfile->Printf("    Required Memory Reduced to %.3f [GiB]\n\n", std::max(memory_ccsd, memory_integrals) * DOUBLES_TO_GIB);
     }
 
-    if (toggle_memory_ && std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
+    // Post-CCSD(T) methods enforce their memory checks even when DLPNO_TOGGLE_MEMORY is disabled
+    if ((toggle_memory_ || is_post_ccsd_t()) &&
+        std::max(memory_ccsd, memory_integrals) * sizeof(double) > 0.9 * memory_) {
         outfile->Printf("  Total Required Memory is (still) more than 90%% of Available Memory!\n");
         outfile->Printf("    We exhausted all of our options!!! This computation cannot continue...\n");
 
-        throw PSIEXCEPTION("   Too little memory given for DLPNO-CCSD Algorithm!");
+        throw PSIEXCEPTION("   Too little memory given for DLPNO-CCSD Algorithm!" + memory_hint());
     }
 
     if (memory_changed) {
         outfile->Printf("  ==> (Updated) DLPNO-CCSD Memory Requirements <== \n\n");
 
         outfile->Printf("    *** Common Quantities ***\n");
-        outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GB]\n", qij_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GB]\n", qab_memory_ * DOUBLES_TO_GB);
-        outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GB]\n", oo * DOUBLES_TO_GB);
-        outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GB]\n", ov * DOUBLES_TO_GB);
-        outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GB]\n", vv * DOUBLES_TO_GB);
-        outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GB]\n", vv_non_proj * DOUBLES_TO_GB);
-        outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GB]\n", vvv * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GB]\n", qo * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GB]\n", qv * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GB]\n", qov * DOUBLES_TO_GB);
-        outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GB]\n\n", qvv * DOUBLES_TO_GB);
+        outfile->Printf("    (q | i j) [AUX, LMO]          : %8.3f [GiB]\n", qij_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (q | i a) [AUX, LMO, PAO]     : %8.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (q | a b) [AUX, PAO]          : %8.3f [GiB]\n", qab_memory_ * DOUBLES_TO_GIB);
+        outfile->Printf("    (k_{ij}, l_{ij})-like         : %8.3f [GiB]\n", oo * DOUBLES_TO_GIB);
+        outfile->Printf("    (k_{ij}, c_{ij})-like         : %8.3f [GiB]\n", ov * DOUBLES_TO_GIB);
+        outfile->Printf("    (a_{ij}, b_{ij})-like         : %8.3f [GiB]\n", vv * DOUBLES_TO_GIB);
+        outfile->Printf("    (a_{ij}, c_{kj})-like         : %8.3f [GiB]\n", vv_non_proj * DOUBLES_TO_GIB);
+        outfile->Printf("    (i a_{ij} | b_{ij}, c_{ij})   : %8.3f [GiB]\n", vvv * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | k_{ij} i)           : %8.3f [GiB]\n", qo * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | a_{ij} i)           : %8.3f [GiB]\n", qv * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | m_{ij} a_{ij})      : %8.3f [GiB]\n", qov * DOUBLES_TO_GIB);
+        outfile->Printf("    (Q_{ij} | a_{ij} b_{ij})      : %8.3f [GiB]\n\n", qvv * DOUBLES_TO_GIB);
 
-        outfile->Printf("    *** Maximum ERI buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GB, nthreads);
+        outfile->Printf("    *** Maximum ERI buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_a * DOUBLES_TO_GIB, nthreads);
 
-        outfile->Printf("    Buffer Space for ERIs         : %8.3f [GB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GB);
-        outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GB]\n\n", memory_integrals * DOUBLES_TO_GB);
+        outfile->Printf("    Buffer Space for ERIs         : %8.3f [GiB]\n", thread_buffer_a * nthreads * DOUBLES_TO_GIB);
+        outfile->Printf("    Total Memory Required (ERIs)  : %8.3f [GiB]\n\n", memory_integrals * DOUBLES_TO_GIB);
 
         outfile->Printf("    *** Quantities for LCCSD Iterations ***\n");
-        outfile->Printf("    PNO overlaps                  : %8.3f [GB]\n\n", pno_overlap_memory * DOUBLES_TO_GB);
+        outfile->Printf("    PNO overlaps                  : %8.3f [GiB]\n\n", pno_overlap_memory * DOUBLES_TO_GIB);
 
-        outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GB, nthreads);
+        outfile->Printf("    *** Maximum CCSD buffer space of %.3f [GiB] per pair, over %d threads...\n\n", thread_buffer_b * DOUBLES_TO_GIB, nthreads);
 
-        outfile->Printf("    Buffer Space for Iterations   : %8.3f [GB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GB);
-        outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GB]\n\n", memory_ccsd * DOUBLES_TO_GB);
+        outfile->Printf("    Buffer Space for Iterations   : %8.3f [GiB]\n", thread_buffer_b * nthreads * DOUBLES_TO_GIB);
+        outfile->Printf("    Total Memory Required (LCCSD) : %8.3f [GiB]\n\n", memory_ccsd * DOUBLES_TO_GIB);
         
-        outfile->Printf("    Total Memory Given            : %8.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+        outfile->Printf("    Total Memory Given            : %8.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
     }
 
     if (low_memory_overlap_) {
@@ -495,6 +493,12 @@ void DLPNOCCSD::estimate_memory() {
     } else {
         outfile->Printf("    Storing (Q_{ij}|a_{ij} b_{ij}) integrals in RAM... \n\n");
     }
+
+    // Retain the final, post-toggle CCSD estimates so higher-order methods can distinguish
+    // the baseline in the CCSD estimator from its thread workspace.
+    ccsd_baseline_memory_doubles_ = memory_ccsd - thread_buffer_b * nthreads;
+    ccsd_iteration_workspace_doubles_ = thread_buffer_b * nthreads;
+    ccsd_peak_memory_doubles_ = std::max(memory_ccsd, memory_integrals);
 }
 
 template<bool crude> std::vector<double> DLPNOCCSD::compute_pair_energies() {
@@ -803,25 +807,22 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
 
     size_t total_memory = qia_memory_ + pno_transform_memory + 3 * amplitude_memory + pno_overlap_memory;
 
-    // 1 GB = 1000^3 = 10^9 Bytes
-    const double DOUBLES_TO_GB = pow(10.0, -9) * sizeof(double);
-    const double WORDS_TO_GB = pow(10.0, -9);
-
-    outfile->Printf("    (q | i a) [AUX, LMO, PAO]  : %8.3f [GB]\n", qia_memory_ * DOUBLES_TO_GB);
-    outfile->Printf("    X^{PNO}_{u_{ij} a_{ij}}    : %8.3f [GB]\n", pno_transform_memory * DOUBLES_TO_GB);
-    outfile->Printf("    (i a_{ij} | j b_{ij})      : %8.3f [GB]\n", amplitude_memory * DOUBLES_TO_GB);
-    outfile->Printf("    T_{ij}^{a_{ij} b_{ij}}     : %8.3f [GB]\n", amplitude_memory * DOUBLES_TO_GB);
-    outfile->Printf("    U_{ij}^{a_{ij} b_{ij}}     : %8.3f [GB]\n", amplitude_memory * DOUBLES_TO_GB);
-    outfile->Printf("    PNO overlaps               : %8.3f [GB]\n", pno_overlap_memory * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Required      : %8.3f [GB]\n", total_memory * DOUBLES_TO_GB);
-    outfile->Printf("    Total Memory Given         : %8.3f [GB]\n\n", memory_ * WORDS_TO_GB);
+    outfile->Printf("    (q | i a) [AUX, LMO, PAO]  : %8.3f [GiB]\n", qia_memory_ * DOUBLES_TO_GIB);
+    outfile->Printf("    X^{PNO}_{u_{ij} a_{ij}}    : %8.3f [GiB]\n", pno_transform_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    (i a_{ij} | j b_{ij})      : %8.3f [GiB]\n", amplitude_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    T_{ij}^{a_{ij} b_{ij}}     : %8.3f [GiB]\n", amplitude_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    U_{ij}^{a_{ij} b_{ij}}     : %8.3f [GiB]\n", amplitude_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    PNO overlaps               : %8.3f [GiB]\n", pno_overlap_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Required      : %8.3f [GiB]\n", total_memory * DOUBLES_TO_GIB);
+    outfile->Printf("    Total Memory Given         : %8.3f [GiB]\n\n", memory_ * BYTES_TO_GIB);
     
-    if (toggle_memory_ && total_memory * sizeof(double) > 0.9 * memory_) {
+    // Post-CCSD(T) methods enforce their memory checks even when DLPNO_TOGGLE_MEMORY is disabled
+    if ((toggle_memory_ || is_post_ccsd_t()) && total_memory * sizeof(double) > 0.9 * memory_) {
         outfile->Printf("  Total Required Memory is more than 90%% of Available Memory!\n");
         outfile->Printf("    We exhausted all of our options!!! This computation cannot continue...\n");
         outfile->Printf("    Pro Tip: Try adjusting the T_CUT_PNO_MP2, T_CUT_TRACE_MP2, and/or T_CUT_ENERGY_MP2 parameters\n");
 
-        throw PSIEXCEPTION("  Too little memory given for PNO-LMP2 Algorithm!");
+        throw PSIEXCEPTION("  Too little memory given for PNO-LMP2 Algorithm!" + memory_hint());
     }
 
     // => Form PNO overlap integrals for preceeding DLPNO-MP2 iterations
@@ -981,8 +982,10 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
 
         iteration++;
 
-        if (iteration > max_iteration + 1) {
-            throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
+        if (!(e_converged && r_converged) && iteration > max_iteration) {
+            throw ConvergenceError<int>("PNO-LMP2", max_iteration,
+                                        0.01 * options_.get_double(r_converged ? "E_CONVERGENCE" : "R_CONVERGENCE"),
+                                        r_converged ? std::abs(e_curr - e_prev) : r_curr, __FILE__, __LINE__);
         }
     }
 
@@ -1224,20 +1227,19 @@ template<bool crude> double DLPNOCCSD::filter_pairs(const std::vector<double>& e
         return delta_e_crude;
 
     } else {
-        i_j_to_ij_strong_.resize(naocc);
-        i_j_to_ij_weak_.resize(naocc);
-
-        for (size_t i = 0; i < naocc; i++) {
-            i_j_to_ij_strong_[i].resize(naocc, -1);
-            i_j_to_ij_weak_[i].resize(naocc, -1);
-        }
+        ij_to_i_j_strong_.clear();
+        ij_to_i_j_weak_.clear();
+        i_j_to_ij_strong_.assign(naocc, std::vector<int>(naocc, -1));
+        i_j_to_ij_weak_.assign(naocc, std::vector<int>(naocc, -1));
 
         double delta_e_weak = 0.0;
 
         int ij_strong = 0, ij_weak = 0;
         for (int ij = 0; ij < n_lmo_pairs; ++ij) {
             auto &[i, j] = ij_to_i_j_[ij];
-            if (std::fabs(e_ijs[ij]) >= T_CUT_PAIRS_ || i == j) { // Pair is strong pair, diagonal pairs are ALWAYS strong pairs
+            // Diagonal pairs are ALWAYS strong pairs. Post-CCSD(T) methods have no weak pairs: every pair that survived the
+            // crude prescreening is strong, even if its iterated LMP2 energy has dropped below the cutoff.
+            if (is_post_ccsd_t() || std::fabs(e_ijs[ij]) >= T_CUT_PAIRS_ || i == j) { // Pair is strong pair
                 i_j_to_ij_strong_[i][j] = ij_strong;
                 ij_to_i_j_strong_.push_back(std::make_pair(i, j));
                 ++ij_strong;
@@ -1340,8 +1342,8 @@ void DLPNOCCSD::compute_pno_integrals() {
     i_Qa_ij_.resize(n_lmo_pairs);
     i_Qk_ij_.resize(n_lmo_pairs);
 
-    psio_->open(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_NEW);
-    psio_->open(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_NEW);
+    open_scratch(PSIF_DLPNO_QIA_PNO, PSIO_OPEN_NEW);
+    open_scratch(PSIF_DLPNO_QAB_PNO, PSIO_OPEN_NEW);
 
     std::time_t time_start = std::time(nullptr);
     std::time_t time_lap = std::time(nullptr);
@@ -1353,9 +1355,9 @@ void DLPNOCCSD::compute_pno_integrals() {
     for (int ij = 0; ij < n_lmo_pairs; ++ij) {
         auto &[i, j] = ij_to_i_j_[ij];
 
-        const int npao_ij = lmopair_to_paos_[ij].size();
-        const int naux_ij = lmopair_to_ribfs_[ij].size();
-        const int nlmo_ij = lmopair_to_lmos_[ij].size();
+        const size_t npao_ij = lmopair_to_paos_[ij].size();
+        const size_t naux_ij = lmopair_to_ribfs_[ij].size();
+        const size_t nlmo_ij = lmopair_to_lmos_[ij].size();
         
         size_t cost = 0;
 
@@ -1371,12 +1373,12 @@ void DLPNOCCSD::compute_pno_integrals() {
 
                 std::vector<int> extended_pao_domain = lmopair_to_paos_[ij];
 
-                for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
+                for (size_t k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
                     int k = lmopair_to_lmos_[ij][k_ij];
                     extended_pao_domain = merge_lists(extended_pao_domain, lmo_to_paos_[k]);
                 }
 
-                const int npao_ext_ij = extended_pao_domain.size();
+                const size_t npao_ext_ij = extended_pao_domain.size();
                 cost += naux_ij * npao_ext_ij * npao_ij * n_pno_[ij]; // Most expensive step in forming non-projected integrals
             } // end if
         }
@@ -1684,7 +1686,7 @@ void DLPNOCCSD::compute_pno_integrals() {
                 toc_entry << "QIA (PNO) " << ij;
                 q_ov->set_name(toc_entry.str());
     #pragma omp critical
-                q_ov->save(psio_, PSIF_DLPNO_QIA_PNO, psi::Matrix::SubBlocks);
+                q_ov->save(psio_, PSIF_DLPNO_QIA_PNO, ::psi::Matrix::SubBlocks);
             }
         }
 
@@ -1701,7 +1703,7 @@ void DLPNOCCSD::compute_pno_integrals() {
                 toc_entry << "QAB (PNO) " << ij;
                 q_vv->set_name(toc_entry.str());
     #pragma omp critical
-                q_vv->save(psio_, PSIF_DLPNO_QAB_PNO, psi::Matrix::ThreeIndexLowerTriangle);
+                q_vv->save(psio_, PSIF_DLPNO_QAB_PNO, ::psi::Matrix::ThreeIndexLowerTriangle);
             }
         }
 
@@ -2786,8 +2788,10 @@ void DLPNOCCSD::lccsd_iterations() {
 
         iteration++;
 
-        if (iteration > max_iteration + 1) {
-            throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
+        if (!(e_converged && r_converged) && iteration > max_iteration) {
+            throw ConvergenceError<int>("DLPNO-CCSD", max_iteration,
+                                        options_.get_double(r_converged ? "E_CONVERGENCE" : "R_CONVERGENCE"),
+                                        r_converged ? std::abs(e_curr - e_prev) : std::max(r_curr1, r_curr2), __FILE__, __LINE__);
         }
     }
 
@@ -2795,7 +2799,7 @@ void DLPNOCCSD::lccsd_iterations() {
     de_weak_ = e_weak;
 }
 
-double DLPNOCCSD::compute_energy() {
+double DLPNOCCSD::compute_energy_impl() {
 
     timer_on("DLPNO-CCSD");
 
@@ -2863,9 +2867,14 @@ double DLPNOCCSD::compute_energy() {
     double e_lmp2_corr = e_lmp2_ + de_lmp2_eliminated_ + de_dipole_ + de_pno_total_;
     double e_lmp2_total = e_scf + e_lmp2_corr;
 
-    set_scalar_variable("MP2 CORRELATION ENERGY", e_lmp2_corr);
+    if (is_post_ccsd_t()) {
+        set_scalar_variable("DLPNO MP2 STAGE CORRELATION ENERGY", e_lmp2_corr);
+        set_scalar_variable("DLPNO MP2 STAGE TOTAL ENERGY", e_lmp2_total);
+    } else {
+        set_scalar_variable("MP2 CORRELATION ENERGY", e_lmp2_corr);
+        set_scalar_variable("MP2 TOTAL ENERGY", e_lmp2_total);
+    }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_lmp2_corr);
-    set_scalar_variable("MP2 TOTAL ENERGY", e_lmp2_total);
     set_scalar_variable("CURRENT ENERGY", e_lmp2_total);
 
     outfile->Printf("  \n");
@@ -2874,7 +2883,7 @@ double DLPNOCCSD::compute_energy() {
     outfile->Printf("    Semicanonical MP2 Correction:     %16.12f \n", de_lmp2_eliminated_);
     outfile->Printf("    Dipole Correction:                %16.12f \n", de_dipole_);
     outfile->Printf("    PNO Truncation Correction:        %16.12f \n", de_pno_total_);
-    outfile->Printf("\n\n  @Total DLPNO-MP2 Energy: %16.12f \n", variables_["SCF TOTAL ENERGY"] + e_lmp2_ + de_lmp2_eliminated_ + de_pno_total_ + de_dipole_);
+    outfile->Printf("\n\n  @Total DLPNO-MP2 Energy: %16.12f \n", variables_.at("SCF TOTAL ENERGY") + e_lmp2_ + de_lmp2_eliminated_ + de_pno_total_ + de_dipole_);
     outfile->Printf("\n   * WARNING: This answer will likely vary from one obtained by a energy('dlpno-mp2') call");
     outfile->Printf("\n                due to lack of a semi-canonical MP2 prescreening step in DLPNO-MP2, as well");
     outfile->Printf("\n                as slightly tighter cutoffs utilized to increase accuracy in the context of CC!!!\n\n");
@@ -2904,10 +2913,10 @@ double DLPNOCCSD::compute_energy() {
     lccsd_iterations();
     timer_off("LCCSD");
 
-    // Bye bye (Q_ij | m_ij a_ij) integrals. You won't be missed
-    psio_->close(PSIF_DLPNO_QIA_PNO, 0);
-    // Bye bye (Q_ij | a_ij b_ij) integrals. You won't be missed
-    psio_->close(PSIF_DLPNO_QAB_PNO, 0);
+    // Keep disk-backed integrals open through their last consumer so the common
+    // scratch cleanup can also remove them if a later stage fails.
+    if (!is_post_ccsd_t() || !write_qia_pno_) psio_->close(PSIF_DLPNO_QIA_PNO, 0);
+    if (!is_post_ccsd_t() || !write_qab_pno_) psio_->close(PSIF_DLPNO_QAB_PNO, 0);
 
     print_results();
 
@@ -2916,9 +2925,14 @@ double DLPNOCCSD::compute_energy() {
     double e_ccsd_corr = e_lccsd_ + de_weak_ + de_lmp2_eliminated_ + de_dipole_ + de_pno_total_;
     double e_ccsd_total = e_scf + e_ccsd_corr;
 
-    set_scalar_variable("CCSD CORRELATION ENERGY", e_ccsd_corr);
+    if (is_post_ccsd_t()) {
+        set_scalar_variable("DLPNO CCSD STAGE CORRELATION ENERGY", e_ccsd_corr);
+        set_scalar_variable("DLPNO CCSD STAGE TOTAL ENERGY", e_ccsd_total);
+    } else {
+        set_scalar_variable("CCSD CORRELATION ENERGY", e_ccsd_corr);
+        set_scalar_variable("CCSD TOTAL ENERGY", e_ccsd_total);
+    }
     set_scalar_variable("CURRENT CORRELATION ENERGY", e_ccsd_corr);
-    set_scalar_variable("CCSD TOTAL ENERGY", e_ccsd_total);
     set_scalar_variable("CURRENT ENERGY", e_ccsd_total);
 
     // psivars for LCCSD energy components
@@ -2978,9 +2992,8 @@ void DLPNOCCSD::print_integral_sparsity() {
 
     actual_integrals = qij_memory_ + qia_memory_ + qab_memory_;
 
-    // number of doubles * (2^3 bytes / double) * (1 GiB / 2^30 bytes)
-    double total_memory = total_integrals * pow(2.0, -27);
-    double actual_memory = actual_integrals * pow(2.0, -27);
+    double total_memory = total_integrals * DOUBLES_TO_GIB;
+    double actual_memory = actual_integrals * DOUBLES_TO_GIB;
     double screened_memory = total_memory - actual_memory;
 
     outfile->Printf("\n");
@@ -2989,7 +3002,7 @@ void DLPNOCCSD::print_integral_sparsity() {
     outfile->Printf("    Coefficient sparsity in combined transforms: %6.2f %% \n", screened_total * 100.0 / (3.0 * triplets));
     outfile->Printf("\n");
     outfile->Printf("    Storing transformed LMO/LMO, LMO/PAO, and PAO/PAO integrals in sparse format.\n");
-    outfile->Printf("    Required memory: %.3f GiB (%.2f %% reduction from dense format) \n", actual_memory,
+    outfile->Printf("    Required memory: %.3f [GiB] (%.2f %% reduction from dense format)\n", actual_memory,
                     screened_memory * 100.0 / total_memory);
 }
 
@@ -2999,7 +3012,7 @@ void DLPNOCCSD::print_header() {
     outfile->Printf("                   by Andy Jiang               \n");
     outfile->Printf("              DOI: 10.1063/5.0219963           \n");
     outfile->Printf("   --------------------------------------------\n\n");
-    outfile->Printf("  DLPNO convergence set to %s.\n\n", options_.get_str("PNO_CONVERGENCE").c_str());
+    print_pno_convergence();
     outfile->Printf("  Detailed DLPNO thresholds and cutoffs:\n");
     outfile->Printf("    T_CUT_PNO        = %6.4e \n", T_CUT_PNO_);
     outfile->Printf("    T_DIAG_SCALE     = %6.4e \n", T_CUT_PNO_DIAG_SCALE_);
@@ -3023,6 +3036,13 @@ void DLPNOCCSD::print_header() {
     outfile->Printf("    F_CUT            = %6.4e \n", options_.get_double("F_CUT"));
     outfile->Printf("    INTS_TOL (AO)    = %6.4e \n", options_.get_double("DLPNO_AO_INTS_TOL"));
     outfile->Printf("    MIN_PNOS         = %6d   \n", options_.get_int("MIN_PNOS"));
+    if (is_post_ccsd_t() && options_["T_CUT_PAIRS_MP2"].has_changed()) {
+        outfile->Printf(
+            "\n    WARNING: T_CUT_PAIRS_MP2 does not define a separate weak-pair interval for\n"
+            "             DLPNO-CCSDT and higher methods. Its value is overridden by\n"
+            "             T_CUT_PAIRS = %6.4e, and every retained pair is treated as strong.\n",
+            T_CUT_PAIRS_);
+    }
     outfile->Printf("\n\n");
 
     outfile->Printf("  ==> Basis Set Information <==\n\n");
@@ -3047,7 +3067,11 @@ void DLPNOCCSD::print_results() {
     if (t1diag > 0.02) {
         outfile->Printf("    WARNING: T1 Diagnostic is greater than 0.02, CCSD results may be unreliable!\n");
     }
-    set_scalar_variable("CC T1 DIAGNOSTIC", t1diag);
+    if (is_post_ccsd_t()) {
+        set_scalar_variable("DLPNO CCSD STAGE T1 DIAGNOSTIC", t1diag);
+    } else {
+        set_scalar_variable("CC T1 DIAGNOSTIC", t1diag);
+    }
 
     outfile->Printf("  \n");
     outfile->Printf("  Total DLPNO-CCSD Correlation Energy: %16.12f \n", e_lccsd_ + de_weak_ + de_lmp2_eliminated_ + de_pno_total_ + de_dipole_);
@@ -3056,7 +3080,7 @@ void DLPNOCCSD::print_results() {
     outfile->Printf("    Semicanonical MP2 Correction:      %16.12f \n", de_lmp2_eliminated_);
     outfile->Printf("    Dipole Pair Correction:            %16.12f \n", de_dipole_);
     outfile->Printf("    PNO Truncation Correction:         %16.12f \n", de_pno_total_);
-    outfile->Printf("\n\n  @Total DLPNO-CCSD Energy: %16.12f \n", variables_["SCF TOTAL ENERGY"] + e_lccsd_ + de_lmp2_eliminated_ + de_weak_ + de_pno_total_ + de_dipole_);
+    outfile->Printf("\n\n  @Total DLPNO-CCSD Energy: %16.12f \n", variables_.at("SCF TOTAL ENERGY") + e_lccsd_ + de_lmp2_eliminated_ + de_weak_ + de_pno_total_ + de_dipole_);
     outfile->Printf("    *** Wow, that was fast! A thousand hallelujahs!!! \n\n");
 }
 

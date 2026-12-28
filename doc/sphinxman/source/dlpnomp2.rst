@@ -142,25 +142,84 @@ The error in :math:`E^{(2)}` scales quadratically with the error in the amplitud
 
 No local approximations have been made so far, and this iterative approach can
 be used to exactly determine :math:`E^{(2)}` with :math:`{\cal O}(N^5)` cost.
-In DLPNO-MP2, the first local approximation is to screen distant, non-interacting
-orbital pairs ``ij``. Orbital pairs are screened if below both an overlap criteria:
+In DLPNO-MP2, the first local approximation is to screen distant occupied
+orbital pairs ``ij``. Screening an off-diagonal pair requires **both** a
+differential overlap of at most |dlpno__t_cut_do_ij| and an estimated
+pair energy whose magnitude is at most |dlpno__t_cut_pre|.
+Diagonal pairs are always retained. For sufficiently large systems, the
+number of pairs entering the local MP2 equations grows linearly with system size.
+
+The differential overlap is
 
 .. math::
    :label: Differential Overlap Integral
 
-   DOI_{ij} \equiv \sqrt{\int d\mathbf{r} | \chi_{i}(\mathbf{r}) | ^{2} | \chi_{j}(\mathbf{r}) | ^{2}}, 
+   DOI_{ij} \equiv \sqrt{\int d\mathbf{r}\, |\chi_i(\mathbf{r})|^2 |\chi_j(\mathbf{r})|^2}.
 
-and a pair energy estimate: 
+The pair energy estimate used for screening is
 
 .. math::
    :label: Dipole Approximation
 
-   e_{ij}^{approx} = -\frac{4}{R^{6}} \sum_{a_{i} \in [i],b_{j} \in [j]} \frac{ (2 \langle i | \mathbf{r} | a_{i} \rangle \langle j | \mathbf{r} | b_{j} \rangle)^{2}}{\epsilon_{a_{i}} + \epsilon_{b_{j}} - f_{ii} - f_{jj}},
+   \widetilde{e}_{ij}^{\mathrm{pre}} = -\frac{4}{R_{ij}^{6}}
+   \sum_{a_i \in [i], b_j \in [j]}
+   \frac{\left(2\langle i|\mathbf{r}|a_i\rangle \cdot
+   \langle j|\mathbf{r}|b_j\rangle\right)^2}
+   {\epsilon_{a_i} + \epsilon_{b_j} - f_{ii} - f_{jj}}.
 
-in which small domains of virtual orbitals are used for each local MO. As a
-result, an asymptotically linear number of ``ij`` pairs enter the local MP2
-equations, and the approximate pair energy of neglected pairs is added to
-the final energy.
+Both dipole estimates use small virtual domains :math:`[i]` and :math:`[j]`.
+For each localized occupied orbital :math:`i`, |PSIfour| selects atoms
+with at least one projected atomic orbital (PAO) :math:`u` for which
+:math:`DOI_{iu}` exceeds |dlpno__t_cut_do_pre|. All PAOs on these atoms
+form the PAO domain of :math:`i` for prescreening. Orthogonalizing and
+canonicalizing this domain gives the virtual orbitals in :math:`[i]`.
+The explicit local MP2 calculation uses |dlpno__t_cut_do| for PAO selection.
+
+The orbital center is :math:`\mathbf{R}_i = \langle i|\mathbf{r}|i\rangle`.
+The distance between centers is :math:`R_{ij}=|\mathbf{R}_i-\mathbf{R}_j|`,
+and :math:`\widehat{\mathbf{R}}_{ij}` is the unit vector along their separation.
+
+For screened pairs, the energy correction uses the orientation-dependent
+dipole approximation to the Coulomb integral,
+
+.. math::
+   :label: Dipole Pair Integral
+
+   (ia_i|jb_j)_{\mathrm{dip}} = \frac{1}{R_{ij}^3}\Big[
+   \langle i|\mathbf{r}|a_i\rangle \cdot \langle j|\mathbf{r}|b_j\rangle
+   - 3 \langle i|\mathbf{r}\cdot\widehat{\mathbf{R}}_{ij}|a_i\rangle
+       \langle j|\mathbf{r}\cdot\widehat{\mathbf{R}}_{ij}|b_j\rangle \Big].
+
+In the semicanonical approximation, dropping the occupied-orbital couplings
+and setting the residual in Eq. :eq:`Residual` to zero gives
+:math:`t_{ij}^{ab}=-(ia|jb)/(\epsilon_a+\epsilon_b-f_{ii}-f_{jj})`.
+Neglecting exchange between distant orbitals leaves the direct term
+in Eq. :eq:`Energy` with a factor of two for each ordered pair. Using
+the dipole integral gives
+
+.. math::
+   :label: Dipole Pair Energy
+
+   e_{ij}^{\mathrm{dip}} = -2
+   \sum_{a_i \in [i], b_j \in [j]}
+   \frac{|(ia_i|jb_j)_{\mathrm{dip}}|^2}
+   {\epsilon_{a_i} + \epsilon_{b_j} - f_{ii} - f_{jj}}.
+
+Since :math:`e_{ij}^{\mathrm{dip}} = e_{ji}^{\mathrm{dip}}`, the energy
+of a unique off-diagonal pair,
+:math:`\widetilde{e}_{ij}^{\mathrm{dip}} = e_{ij}^{\mathrm{dip}} + e_{ji}^{\mathrm{dip}}`,
+has a prefactor of :math:`-4`. The screening estimate in
+Eq. :eq:`Dipole Approximation` also uses this unique-pair convention.
+The total dipole correction is the sum over screened pairs,
+
+.. math::
+   :label: Dipole Energy Correction
+
+   \Delta E_{\mathrm{dip}}
+   = \sum_{\substack{i<j\\\mathrm{screened}}}
+     \widetilde{e}_{ij}^{\mathrm{dip}}
+   = \frac{1}{2}\sum_{\substack{i\ne j\\\mathrm{screened}}}
+     \widetilde{e}_{ij}^{\mathrm{dip}}.
 
 The second major local approximation in DLPNO-MP2 is the truncation of the virtual
 space. Initially, exchange integrals are calculated in the LMO/PAO basis using the
