@@ -533,7 +533,10 @@ def energy(name, **kwargs):
                 prefix = 'psi'
                 targetfile = filepath + prefix + '.' + pid + '.' + namespace + '.' + str(filenum)
             core.print_out(f" \n Copying restart file <{item}> to <{targetfile}> for internal processing\n")
-            shutil.copy(item, targetfile)
+            try:
+                shutil.copy(item, targetfile)
+            except shutil.SameFileError:
+                pass  # already where it will be read from
 
     logger.info(f"Compute energy(): method={lowername}, basis={core.get_global_option('BASIS').lower()}, molecule={molecule.name()}, nre={'w/EFP' if hasattr(molecule, 'EFP') else molecule.nuclear_repulsion_energy()}")
     logger.debug("w/EFP" if hasattr(molecule, "EFP") else pp.pformat(molecule.to_dict(quiet=kwargs.get("quiet", True))))
