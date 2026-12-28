@@ -43,6 +43,7 @@
 #include "psi4/libmints/local.h"
 #include "psi4/libmints/vector3.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libmints/eigen_interface.h"
 #include "psi4/libmints/pointgrp.h"
 #include "psi4/libmints/extern.h"
 #include "psi4/libmints/sobasis.h"
@@ -512,6 +513,7 @@ void export_mints(py::module& m) {
     typedef void (Matrix::*matrix_one)(const SharedMatrix&);
     typedef double (Matrix::*double_matrix_one)(const SharedMatrix&);
     typedef void (Matrix::*matrix_two)(const SharedMatrix&, const SharedMatrix&);
+    typedef void (Matrix::*matrix_two_ref)(const Matrix&, const Matrix&);
     typedef void (Matrix::*matrix_save)(const std::string&, bool, bool, bool);
     typedef void (Matrix::*matrix_save2)(psi::PSIO* const, size_t, Matrix::SaveType);
     typedef void (Matrix::*matrix_set1)(double);
@@ -663,6 +665,8 @@ void export_mints(py::module& m) {
         .def("load", matrix_load_psio2(&Matrix::load),
              "Load a matrix from a PSIO object from fileno and with toc position of the name of the matrix", "psio"_a,
              "fileno"_a, "savetype"_a = Matrix::SaveType::LowerTriangle)
+        .def("apply_symmetry", matrix_two_ref(&Matrix::apply_symmetry), "Apply symmetry from a matrix A with PetiteList::aotoso()",
+             "a"_a, "transformer"_a)
         // should this take Petite List's sotoao() function as a default transfomer argument? has to be set C++ side
         // first i think
         .def("remove_symmetry", &Matrix::remove_symmetry, "Remove symmetry from a matrix A with PetiteList::sotoao()",
@@ -714,6 +718,7 @@ void export_mints(py::module& m) {
             py::return_value_policy::reference_internal);
 
     // Free functions
+    m.def("test_eigen_interface", &linalg::test_eigen_interface, "Run self-tests for the Eigen interface.");
     typedef Matrix (*doublet_shared)(const Matrix&, const Matrix&, bool, bool);
     typedef Matrix (*triplet_shared)(const Matrix&, const Matrix&, const Matrix&, bool, bool, bool);
     m.def("doublet", doublet_shared(&linalg::doublet),

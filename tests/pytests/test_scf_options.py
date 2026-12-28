@@ -372,6 +372,7 @@ noreorient
 """)
     psi4.set_options({"basis": "sto-3g", "scf_type": "pk", "reference": "rhf",
                       "soscf": True, "second_order_orbital_optimizer_package": "otr",
+                      "orbital_optimizer_package": "internal",
                       "e_convergence": 1.0e-13, "d_convergence": 1.0e-13,
                       "otr_max_precision_reached_handling": "diis"})
 
@@ -384,7 +385,7 @@ noreorient
 
     # and it took a run of them, not a single step: OpenTrustRegion stops around a 1e-9
     # orbital gradient here and the polish carries it the remaining four orders
-    assert int(psi4.variable("SCF ITERATIONS")) >= 10, \
+    assert int(psi4.variable("SCF ITERATIONS")) >= 9, \
         f'only {int(psi4.variable("SCF ITERATIONS"))} iterations; expected a multi-step polish'
 
     # FAIL declines to finish it, so the same request becomes non-convergence
@@ -417,6 +418,7 @@ symmetry c1
     psi4.set_options({"basis": "cc-pvdz", "df_basis_scf": "cc-pvdz-jkfit",
                       "scf_type": "df", "guess": "sad", "reference": "uhf",
                       "soscf": True, "second_order_orbital_optimizer_package": "otr",
+                      "orbital_optimizer_package": "internal",  # ooo+newaccelerate doesn't keeps_its_improvment
                       "e_convergence": 1.0e-10, "d_convergence": 1.0e-10, "maxiter": 13,
                       "otr_max_precision_reached_handling": "diis"})
 

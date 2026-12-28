@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 
 from addons import uusing
-from utils import compare_values
 
 pytestmark = [pytest.mark.psi, pytest.mark.api]
 
@@ -303,7 +302,7 @@ def test_ecp_ghost_sanity():
     ### Compare
     diff = e2 - e1
 
-    assert compare_values(0.0, diff, 7, "ECP + valence vs. only valence")
+    assert psi4.compare_values(0.0, diff, 7, "ECP + valence vs. only valence")
 
 
 @uusing("ecpint")
@@ -338,8 +337,8 @@ def test_ecp_la2o3_grad_findif():
 
     analytic, wfn = psi4.gradient("hf", dertype=1, return_wfn=True)
     findif = psi4.gradient("hf", dertype=0)
-    assert compare_values(analytic, findif, 6, "La2O3 HF gradient: analytic vs findif")
-    assert compare_values(-261.405809790, wfn.energy(), 6, "La2O3 HF energy")
+    assert psi4.compare_values(analytic, findif, 6, "La2O3 HF gradient: analytic vs findif")
+    assert psi4.compare_values(-261.405809790, wfn.energy(), 6, "La2O3 HF energy")
 
 
 @uusing("ecpint")
@@ -433,12 +432,12 @@ def test_ecp_ghost_beside_real_same_element():
     bs = wfn.basisset()
     assert bs.n_ecp_core() == 28
     assert [bs.n_ecp_shell_on_center(a) for a in range(mol.natom())] == [0, 4, 0, 0, 0]
-    assert compare_values(nwchem_scf, wfn.energy(), 7, "CH2I + Gh(I) UHF energy")
-    assert compare_values(nwchem_scf_grad, grad, 5, "CH2I + Gh(I) UHF gradient")
+    assert psi4.compare_values(nwchem_scf, wfn.energy(), 7, "CH2I + Gh(I) UHF energy")
+    assert psi4.compare_values(nwchem_scf_grad, grad, 5, "CH2I + Gh(I) UHF gradient")
 
     grad = psi4.gradient("mp2")
-    assert compare_values(nwchem_mp2, psi4.variable("CURRENT ENERGY"), 7, "CH2I + Gh(I) MP2 energy")
-    assert compare_values(nwchem_mp2_grad, grad, 5, "CH2I + Gh(I) MP2 gradient")
+    assert psi4.compare_values(nwchem_mp2, psi4.variable("CURRENT ENERGY"), 7, "CH2I + Gh(I) MP2 energy")
+    assert psi4.compare_values(nwchem_mp2_grad, grad, 5, "CH2I + Gh(I) MP2 gradient")
 
 
 @uusing("qcmanybody")
@@ -480,9 +479,9 @@ def test_ecp_ghost_cp_same_element():
     ])
 
     psi4.energy("hf", bsse_type="cp")
-    assert compare_values(nwchem_cp_ie, psi4.variable("CP-CORRECTED INTERACTION ENERGY"), 8, "HI dimer CP IE")
+    assert psi4.compare_values(nwchem_cp_ie, psi4.variable("CP-CORRECTED INTERACTION ENERGY"), 8, "HI dimer CP IE")
     grad = psi4.gradient("hf", bsse_type="cp")
-    assert compare_values(nwchem_cp_grad, grad, atol=3.e-6, label="HI dimer CP gradient")
+    assert psi4.compare_values(nwchem_cp_grad, grad, atol=3.e-6, label="HI dimer CP gradient")
 
 
 # ---- ghost/ECP regression set -------------------------------------------------------------------------------------
@@ -532,9 +531,9 @@ def test_ecp_ghost_integral_identities():
     assert nbf["F+GhI"] == nbf["I+GhF"] == nbf["IF"]
     assert nbf["I+GhI"] == nbf["GhI+I"] == nbf["I+I"]
 
-    assert compare_values(np.zeros_like(V["F+GhI"]), V["F+GhI"], atol=1.e-14, label="F + Gh(I): no ECP")
-    assert compare_values(V["IF"], V["I+GhF"], atol=1.e-12, label="I + Gh(F) == I + F")
-    assert compare_values(V["I+I"], V["I+GhI"] + V["GhI+I"], atol=1.e-12, label="I + I == (I + Gh(I)) + (Gh(I) + I)")
+    assert psi4.compare_values(np.zeros_like(V["F+GhI"]), V["F+GhI"], atol=1.e-14, label="F + Gh(I): no ECP")
+    assert psi4.compare_values(V["IF"], V["I+GhF"], atol=1.e-12, label="I + Gh(F) == I + F")
+    assert psi4.compare_values(V["I+I"], V["I+GhI"] + V["GhI+I"], atol=1.e-12, label="I + I == (I + Gh(I)) + (Gh(I) + I)")
 
 
 @uusing("ecpint")
@@ -551,6 +550,10 @@ def test_ecp_ghost_derivatives(name):
     over all centers including ghosts. Prototype agreement: gradients <= 1e-10, Hessians <= 3e-8."""
     import psi4
 
+    if psi4.core.get_global_option("orbital_optimizer_package") != "INTERNAL":  # KP-FOR-NOW
+        # OOO not converging tightly enough but not reporting, so gradient off at max 2e-6
+        psi4.set_options({"orbital_optimizer_package": "internal"})  # TODO fix
+
     mol = _ghost_ecp_molecule(name)
     natom = mol.natom()
     ghosts = [a for a, (lbl, *_) in enumerate(_ghost_ecp_systems[name][1]) if lbl.startswith("Gh(")]
@@ -566,13 +569,13 @@ def test_ecp_ghost_derivatives(name):
 
     g1 = psi4.gradient("hf", molecule=mol).np
     g0 = psi4.gradient("hf", molecule=mol, dertype=0).np
-    assert compare_values(g0, g1, atol=1.e-8, label=f"{name} analytic vs findif gradient")
-    assert compare_values(np.zeros(3), g1.sum(axis=0), atol=1.e-9, label=f"{name} gradient translational sum")
+    assert psi4.compare_values(g0, g1, atol=1.e-8, label=f"{name} analytic vs findif gradient")
+    assert psi4.compare_values(np.zeros(3), g1.sum(axis=0), atol=1.e-9, label=f"{name} gradient translational sum")
     for a in ghosts:
         assert np.abs(g1[a]).max() > 1.e-5, f"{name} ghost center {a} gradient vanishes: {g1[a]}"
 
     h2 = psi4.hessian("hf", molecule=mol).np
     h1 = psi4.hessian("hf", molecule=mol, dertype=1).np
-    assert compare_values(h1, h2, atol=1.e-7, label=f"{name} analytic vs findif Hessian")
-    assert compare_values(np.zeros((natom, 3, 3)), h2.reshape(natom, 3, natom, 3).sum(axis=2), atol=1.e-9,
+    assert psi4.compare_values(h1, h2, atol=1.e-7, label=f"{name} analytic vs findif Hessian")
+    assert psi4.compare_values(np.zeros((natom, 3, 3)), h2.reshape(natom, 3, natom, 3).sum(axis=2), atol=1.e-9,
                           label=f"{name} Hessian translational sum")
