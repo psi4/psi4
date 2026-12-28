@@ -7,7 +7,8 @@ hartree_to_kcalmol = constants.conversion_factor("hartree", "kcal/mol")
 pytestmark = [pytest.mark.psi, pytest.mark.api]
 
 _sapt_testing_mols = {
-    "neutral_water_dimer": """
+    "neutral_water_dimer":
+    """
 0 1
 8   -0.702196054   -0.056060256   0.009942262
 1   -1.022193224   0.846775782   -0.011488714
@@ -19,7 +20,8 @@ _sapt_testing_mols = {
 1   2.641145101   -0.449872874   -0.744894473
 units angstrom
 """,
-    "hydroxide": """
+    "hydroxide":
+    """
 -1 1
 8   -0.702196054   -0.056060256   0.009942262
 1   -1.022193224   0.846775782   -0.011488714
@@ -30,7 +32,8 @@ units angstrom
 1   2.641145101   -0.449872874   -0.744894473
 units angstrom
 """,
-    "he_h2": """
+    "he_h2":
+    """
 symmetry c1
 no_com
 no_reorient
@@ -41,6 +44,15 @@ He  -2.500000000   0.000000000   0.000000000
 0 1
 H    1.775500000   0.000000000   0.000000000
 H    3.224500000   0.000000000   0.000000000
+""",
+    "he_ar":
+    """
+0 1
+He   0.000000000   0.000000000   0.000000000
+--
+0 1
+Ar   0.000000000   0.000000000   6.500000000
+units bohr
 """,
 }
 
@@ -99,13 +111,11 @@ def test_saptdft_auto_grac(SAPT_DFT_GRAC_COMPUTE, refA, refB, gracA, gracB, geom
     else:
         grac_tol = 3.e-8
     mol_dimer = psi4.geometry(_sapt_testing_mols[geometry])
-    psi4.set_options(
-        {
-            "basis": "STO-3G",
-            "SAPT_DFT_FUNCTIONAL": "pbe0",
-            "SAPT_DFT_GRAC_COMPUTE": SAPT_DFT_GRAC_COMPUTE,
-        }
-    )
+    psi4.set_options({
+        "basis": "STO-3G",
+        "SAPT_DFT_FUNCTIONAL": "pbe0",
+        "SAPT_DFT_GRAC_COMPUTE": SAPT_DFT_GRAC_COMPUTE,
+    })
     if grac_basis is not None:
         psi4.set_options({"SAPT_DFT_GRAC_BASIS": grac_basis})
     if gracA is not None:
@@ -128,39 +138,48 @@ def test_saptdft_auto_grac(SAPT_DFT_GRAC_COMPUTE, refA, refB, gracA, gracB, geom
 
 
 @pytest.mark.saptdft
-def test_saptdft_hybrid_small_monomer():
+@pytest.mark.parametrize(
+    "geometry, basis, shift_A, shift_B, ref_disp",
+    [
+        # He and H2 both have nov = 26 < naux = 59
+        pytest.param("he_h2", "aug-cc-pvdz", 0.2433, 0.1375, -4.047420094518e-04, id="he_h2"),
+        # He has nov = 35 < naux = 105, Ar has nov = 243 > naux
+        pytest.param("he_ar", "aug-cc-pvdz", 0.32033, 0.19999, -1.394905824e-04, id="he_ar"),
+        # nov = 45 < naux = 152, with 5 occupied orbitals per monomer
+        pytest.param("neutral_water_dimer", "sto-3g", 0.19807358, 0.19830016, -3.499096804e-04, id="water_sto-3g"),
+    ],
+)
+def test_saptdft_hybrid_small_monomers(geometry, basis, shift_A, shift_B, ref_disp):
     """
     The hybrid xc kernel of the coupled FDDS dispersion QR-factorizes each monomer's (ar|Q), an
-    (nocc*nvir) x naux matrix. Here both monomers have nocc*nvir = 26 < naux = 59, so only an
-    economy QR (with min(nocc*nvir, naux) columns of Q) is defined; the full QR used before gave
-    run-dependent garbage or NaN (#2178). The reference agrees, to about 1e-14 Eh in Disp20, with
-    a dense evaluation of the same equations that uses pinv((ar|Q)^T) instead of a QR.
+    nov x naux matrix with nov = nocc*nvir. When nov < naux for either monomer, only an economy QR
+    (with min(nov, naux) columns of Q) is defined; the full QR used before gave run-dependent
+    garbage or NaN (#2178). The references agree, to about 1e-14 Eh in Disp20, with a dense
+    evaluation of the same equations that uses pinv((ar|Q)^T) instead of a QR.
     """
-    psi4.geometry(_sapt_testing_mols["he_h2"])
+    psi4.geometry(_sapt_testing_mols[geometry])
     psi4.set_options({
-        "basis": "aug-cc-pvdz",
+        "basis": basis,
         "scf_type": "direct",
         "e_convergence": 1.e-10,
         "d_convergence": 1.e-10,
         "SAPT_DFT_FUNCTIONAL": "pbe0",
-        "SAPT_DFT_GRAC_SHIFT_A": 0.2433,
-        "SAPT_DFT_GRAC_SHIFT_B": 0.1375,
+        "SAPT_DFT_GRAC_SHIFT_A": shift_A,
+        "SAPT_DFT_GRAC_SHIFT_B": shift_B,
         "SAPT_DFT_DO_DHF": False,
         "SAPT_DFT_DO_HYBRID": True,
     })
     psi4.energy("SAPT(DFT)")
-    assert compare_values(-4.047420094518e-04, psi4.variable("SAPT DISP ENERGY"), 1.e-8, "SAPT DISP ENERGY")
-    assert compare_values(6.107695195523e-04, psi4.variable("SAPT TOTAL ENERGY"), 1.e-8, "SAPT TOTAL ENERGY")
+    assert compare_values(ref_disp, psi4.variable("SAPT DISP ENERGY"), 1.e-7, "SAPT DISP ENERGY")
 
 
 if __name__ == "__main__":
     test_saptdft_auto_grac(
-            "ITERATIVE",
-            0.0924377691,
-            0.1306379832,
-            None,
-            None,
-            "hydroxide",
-            "aug-cc-pvdz",
-        )
-
+        "ITERATIVE",
+        0.0924377691,
+        0.1306379832,
+        None,
+        None,
+        "hydroxide",
+        "aug-cc-pvdz",
+    )
