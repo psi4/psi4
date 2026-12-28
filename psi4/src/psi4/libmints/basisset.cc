@@ -61,7 +61,10 @@
 #include <cmath>
 #include <map>
 #include <list>
-
+#include <sstream>
+#ifdef USING_gauxc
+#include <gauxc/basisset.hpp>
+#endif
 using namespace psi;
 
 bool BasisSet::initialized_shared_ = false;
@@ -178,9 +181,13 @@ void BasisSet::initialize_singletons() {
 
 std::shared_ptr<Molecule> BasisSet::molecule() const { return molecule_; }
 
+int BasisSet::n_ecp_core_on_center(int A) const {
+    return (has_ECP() && center_to_ecp_nshell_[A] > 0) ? n_ecp_core(molecule_->label(A)) : 0;
+}
+
 int BasisSet::n_ecp_core() const {
     int ncoreelectrons = 0;
-    for (int A = 0; A < molecule_->natom(); A++) ncoreelectrons += n_ecp_core(molecule_->label(A));
+    for (int A = 0; A < molecule_->natom(); A++) ncoreelectrons += n_ecp_core_on_center(A);
     return ncoreelectrons;
 }
 
@@ -410,7 +417,7 @@ void BasisSet::print_summary(std::string out) const {
 
             int first_shell = center_to_ecp_shell_[A];
             int n_shell = center_to_ecp_nshell_[A];
-            int ncoreelectrons = n_ecp_core(molecule_->label(A));
+            int ncoreelectrons = n_ecp_core_on_center(A);
             printer->Printf("%2d   ", ncoreelectrons);
 
             if (ncoreelectrons) {
@@ -475,7 +482,7 @@ void BasisSet::print_detail(std::string out) const {
 
         for (int uA = 0; uA < molecule_->nunique(); uA++) {
             const int A = molecule_->unique(uA);
-            if (n_ecp_core(molecule_->label(A))) {
+            if (n_ecp_core_on_center(A)) {
                 int first_shell = center_to_ecp_shell_[A];
                 int n_shell = center_to_ecp_nshell_[A];
                 int shellam = 0;
@@ -484,7 +491,7 @@ void BasisSet::print_detail(std::string out) const {
                                                                               : shellam;
                 printer->Printf("   %2s %3d\n", molecule_->symbol(A).c_str(), A + 1);
                 printer->Printf("   %2s-ECP  %d %3d\n", molecule_->symbol(A).c_str(), shellam,
-                                n_ecp_core(molecule_->label(A)));
+                                n_ecp_core_on_center(A));
 
                 for (int Q = 0; Q < n_shell; Q++) ecp_shells_[Q + first_shell].print(out);
 
@@ -727,8 +734,8 @@ BasisSet::BasisSet(const std::string &basistype, SharedMolecule mol,
             nao_ += shell.ncartesian();
             nbf_ += shell.nfunction();
         }
-        // ECP information
-        if (!ecp_shell_map.empty()) {
+        // ECP information; ghost atoms carry no ECP, even when a real atom shares their label
+        if (!ecp_shell_map.empty() && atom->Z() > 0) {
             std::vector<ShellInfo> &ecpshells = ecp_shell_map[basis][label];
             for (size_t i = 0; i < ecpshells.size(); ++i) {
                 const ShellInfo &ecpshell = ecpshells[i];
@@ -854,12 +861,16 @@ BasisSet::BasisSet(const std::string &basistype, SharedMolecule mol,
             const std::shared_ptr<CoordEntry> &atom = molecule_->atom_entry(n);
             std::string basis = atom->basisset(basistype);
             std::string label = atom->label();                                 // symbol --> label
+            center_to_ecp_shell_[n] = ecp_shell_count;
+            if (atom->Z() == 0) {
+                center_to_ecp_nshell_[n] = 0;
+                continue;
+            }
             std::vector<ShellInfo> &ecp_shells = ecp_shell_map[basis][label];  // symbol --> label
             int ustart = ecp_primitive_start[basis][label];                    // symbol --> label
             int uend = ecp_primitive_end[basis][label];                        // symbol --> label
             int n_ecp_shells = ecp_shells.size();
             center_to_ecp_nshell_[n] = n_ecp_shells;
-            center_to_ecp_shell_[n] = ecp_shell_count;
             int atom_nprim = 0;
             for (int i = 0; i < n_ecp_shells; ++i) {
                 const ShellInfo &thisshell = ecp_shells[i];
@@ -1304,3 +1315,58 @@ void BasisSet::negative_gaussian_normalization_to_coefficients() {
   // the usual renormalization steps
   update_l2_shells(false);
 }
+
+#ifdef USING_gauxc
+// converts a Psi4::BasisSet object to a GauXC::BasisSet object
+template <typename T>
+GauXC::BasisSet<T> BasisSet::to_gauxc_basisset(double basis_tol, bool force_cartesian) const {
+    using prim_array = typename GauXC::Shell<T>::prim_array;
+    using cart_array = typename GauXC::Shell<T>::cart_array;
+
+    GauXC::BasisSet<T> gauxc_basisset;
+    gauxc_basisset.reserve(nshell());
+
+    for (auto ishell = 0; ishell != nshell(); ++ishell) {
+        const auto& psi4_shell = shell(ishell);
+        // TODO: Outsource validation to GauXC, when Psi's minimum required version includes
+        //       PR#176.
+        if(static_cast<size_t>(psi4_shell.nprimitive()) > GauXC::detail::shell_nprim_max) {
+            std::ostringstream oss;
+            oss << "Shell has " << psi4_shell.nprimitive() <<
+              " primitives but the shell datatype in GauXC is limited to " << GauXC::detail::shell_nprim_max <<
+              "!\nTo work around this issue, segment your basis set!\n";
+            throw PSIEXCEPTION(oss.str());
+        }
+
+        const auto nprim = GauXC::PrimSize(psi4_shell.nprimitive());
+        prim_array alpha{};
+        prim_array coeff{};
+
+        for (auto iprim = 0; iprim != psi4_shell.nprimitive(); ++iprim) {
+            alpha.at(iprim) = psi4_shell.exp(iprim);
+            coeff.at(iprim) = psi4_shell.coef(iprim);
+        }
+
+        auto psi4_shell_center = psi4_shell.center();
+        cart_array center = { psi4_shell_center[0], psi4_shell_center[1], psi4_shell_center[2] };
+
+        gauxc_basisset.emplace_back(
+            nprim,
+            GauXC::AngularMomentum(psi4_shell.am()),
+            (force_cartesian ? GauXC::SphericalType(false) : GauXC::SphericalType( !(psi4_shell.is_cartesian()) ) ),
+            alpha,
+            coeff,
+            center,
+            false // do not normalize shell via GauXC; it is normalized via Psi4
+        );
+    }
+
+    for (auto& sh : gauxc_basisset) {
+        sh.set_shell_tolerance(basis_tol);
+    }
+
+    return gauxc_basisset;
+}
+
+template GauXC::BasisSet<double> BasisSet::to_gauxc_basisset(double basis_tol, bool force_cartesian) const;
+#endif
