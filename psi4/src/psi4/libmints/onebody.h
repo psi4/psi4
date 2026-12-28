@@ -119,6 +119,10 @@ class PSI_API OneBodyAOInt {
 
     const auto& shellpairs() const { return shellpairs_; }
 
+    /// Drop every shell pair that is not in `pairs`, in either order. Used to give the nuclear
+    /// attraction integrals the same shell-pair screening as the electron repulsion integrals.
+    void restrict_shellpairs(const std::vector<std::pair<int, int>>& pairs);
+
     /// Number of chunks. Normally 1, but dipoles (3) quadrupoles (6).
     int nchunk() const { return nchunk_; }
 

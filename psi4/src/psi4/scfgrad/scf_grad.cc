@@ -445,7 +445,7 @@ SharedMatrix SCFDeriv::compute_hessian()
         // Potential energy derivatives
         int nthreads = Process::environment.get_n_threads();
         std::vector<std::shared_ptr<OneBodyAOInt>> Vints(nthreads);
-        for (int t = 0; t < nthreads; ++t) Vints[t] = std::shared_ptr<OneBodyAOInt>(integral_->ao_potential(2));
+        for (int t = 0; t < nthreads; ++t) Vints[t] = std::shared_ptr<OneBodyAOInt>(integral_->ao_nuclear_potential(2));
         const auto& shell_pairs = Vints[0]->shellpairs();
         size_t n_pairs = shell_pairs.size();
 

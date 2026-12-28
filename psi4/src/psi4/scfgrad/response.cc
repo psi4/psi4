@@ -601,7 +601,7 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
     // => Vpi <= //
     {
         // Potential derivatives
-        std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_potential(1));
+        std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_nuclear_potential(1));
 
         auto Vmix = std::make_shared<Matrix>("Vmix", nso, nocc);
         auto Vmiy = std::make_shared<Matrix>("Vmiy", nso, nocc);
@@ -3476,7 +3476,7 @@ void USCFDeriv::potential_deriv(std::shared_ptr<Matrix> C,
                                 std::shared_ptr<Matrix> Cocc,
                                 int nso, int nocc, int nvir, bool alpha)
 {
-    std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_potential(1));
+    std::shared_ptr<OneBodyAOInt> Vint(integral_->ao_nuclear_potential(1));
     size_t nmo = nocc + nvir;
     int natom = molecule_->natom();
 

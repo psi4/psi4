@@ -31,6 +31,7 @@
 
 #include "psi4/pragma.h"
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "onebody.h"
@@ -403,6 +404,14 @@ class PSI_API IntegralFactory {
     /// Provides ability to transform from sphericals (d=0, f=1, g=2)
     std::vector<ISphericalTransform> ispherical_transforms_;
 
+    /// Shell pairs kept by the ERI sieve, see eri_shell_pairs(), and the INTS_TOLERANCE and
+    /// SCREENING they were computed with; recomputed when either option changes
+    std::vector<std::pair<int, int>> eri_shell_pairs_;
+    bool eri_shell_pairs_computed_ = false;
+    bool eri_shell_pairs_screened_ = false;
+    double eri_shell_pairs_tolerance_ = 0.0;
+    std::string eri_shell_pairs_screening_;
+
    public:
     /** Initialize IntegralFactory object given a BasisSet for each center. */
     IntegralFactory(std::shared_ptr<BasisSet> bs1, std::shared_ptr<BasisSet> bs2, std::shared_ptr<BasisSet> bs3,
@@ -438,8 +447,19 @@ class PSI_API IntegralFactory {
     virtual std::unique_ptr<OneBodyAOInt> ao_kinetic(int deriv = 0);
     virtual std::unique_ptr<OneBodySOInt> so_kinetic(int deriv = 0);
 
-    /// Returns an OneBodyInt that computes the nuclear attraction integral.
+    /// Returns an OneBodyInt that computes the nuclear attraction integral over all shell pairs.
     virtual std::unique_ptr<OneBodyAOInt> ao_potential(int deriv = 0);
+    /** Returns a OneBodyInt for the attraction to the molecule's own nuclei, with the shell
+     *  pairs restricted to those kept by the ERI sieve (see eri_shell_pairs()). The electron
+     *  repulsion of a dropped pair would cancel its attraction to the nuclei, so the two are
+     *  neglected together. Use it only for the molecular nuclear attraction and its derivatives,
+     *  not for external charges or a subset of the nuclei, which nothing in the ERIs cancels.
+     *  All four centers must share one basis set. */
+    std::unique_ptr<OneBodyAOInt> ao_nuclear_potential(int deriv = 0);
+    /** Shell pairs (P, Q), P >= Q, that the ERI sieve of eri() keeps, and whether the sieve
+     *  screens at all (it does not with SCREENING NONE). Cached until INTS_TOLERANCE or
+     *  SCREENING changes. Only defined when all four centers share one basis set. */
+    const std::vector<std::pair<int, int>>& eri_shell_pairs(bool& screened);
     virtual std::unique_ptr<OneBodySOInt> so_potential(int deriv = 0);
 
     /// Returns an OneBodyInt that computes the ECP integral.
