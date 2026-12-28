@@ -271,14 +271,10 @@ void export_functional(py::module &m) {
                     [](std::shared_ptr<BasisSet> &basis, std::shared_ptr<SuperFunctional> &func, std::string type) {
                         return VBase::build_V(basis, func, Process::environment.options, type);
                     })
-        .def("basis", &VBase::basis, "Returns the internal basis set.")
-        .def("functional", &VBase::functional, "Returns the interal superfunctional.")
         .def("properties", &VBase::properties, "Returns the properties computer.")
         .def("grid", &VBase::grid, "Returns the grid object.")
         .def("get_block", &VBase::get_block, "Returns the requested BlockOPoints.")
         .def("nblocks", &VBase::nblocks, "Total number of blocks.")
-        .def("quadrature_values", py::overload_cast<>(&VBase::quadrature_values, py::const_),
-             "Returns the quadrature values.")
         .def("build_collocation_cache", &VBase::build_collocation_cache,
              "Constructs a collocation cache to prevent recomputation.")
         .def("clear_collocation_cache", &VBase::clear_collocation_cache, "Clears the collocation cache.")
