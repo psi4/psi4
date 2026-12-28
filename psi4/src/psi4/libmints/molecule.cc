@@ -61,6 +61,10 @@
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 
+#ifdef USING_gauxc
+#include <gauxc/molecule.hpp>
+
+#endif
 namespace {
 // the third parameter of from_string() should be
 // one of std::hex, std::dec or std::oct
@@ -2812,4 +2816,23 @@ int Molecule::rotational_symmetry_number() const {
 
     return sigma;
 }
+
+
+#ifdef USING_gauxc
+GauXC::Molecule Molecule::to_gauxc_molecule() const {
+    GauXC::Molecule gauxc_molecule;
+    gauxc_molecule.reserve(natom());
+
+    for (auto iatom = 0; iatom != natom(); iatom++) {
+        auto atomic_number = true_atomic_number(iatom);
+        auto x_coord = x(iatom);
+        auto y_coord = y(iatom);
+        auto z_coord = z(iatom);
+
+        gauxc_molecule.emplace_back(GauXC::AtomicNumber(atomic_number), x_coord, y_coord, z_coord);
+    }
+
+    return gauxc_molecule;
+}
+#endif
 }  // namespace psi
