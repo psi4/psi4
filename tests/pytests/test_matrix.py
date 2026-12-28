@@ -335,3 +335,89 @@ def test_transpose():
             transposed_mat.set(0, k, j, i)
             i += 1
     assert psi4.compare_matrices(mat.transpose(), transposed_mat)
+
+def test_apply_symmetry_validation():
+    dim1 = Dimension([2, 2])
+    mat = Matrix("Matrix", dim1, dim1)
+    with pytest.raises(RuntimeError) as err:
+        mat.apply_symmetry(mat, mat)
+    assert "first matrix must only have the totally symmetric irrep" in str(err.value)
+    dim8 = Dimension([])
+    mat10 = Matrix("Matrix", dim8, dim8)
+    dim2 = Dimension([4])
+    mat2 = Matrix("Matrix", dim2, dim2)
+    with pytest.raises(RuntimeError) as err:
+        mat.apply_symmetry(mat2, mat10)
+    assert "AO->SO matrix needs irreps" in str(err.value)
+    with pytest.raises(RuntimeError) as err:
+        mat.apply_symmetry(mat2, mat)
+    assert "Sizes are not compatible" in str(err.value)
+    dim7 = Dimension([3])
+    mat9 = Matrix("Matrix", dim2, dim7)
+    dim3 = Dimension([4, 4])
+    mat3 = Matrix("Matrix", dim3, dim3)
+    with pytest.raises(RuntimeError) as err:
+        mat.apply_symmetry(mat9, mat3)
+    assert "Sizes are not compatible" in str(err.value)
+    dim4 = Dimension([1, 1, 1, 1])
+    dim5 = Dimension([4, 4, 4, 4])
+    mat4 = Matrix("Matrix", dim5, dim4)
+    with pytest.raises(RuntimeError) as err:
+        mat.apply_symmetry(mat2, mat4)
+    assert "need same number of irreps" in str(err.value)
+    mat5 = Matrix("Matrix", dim3, dim1)
+    with pytest.raises(RuntimeError) as err:
+        mat3.apply_symmetry(mat2, mat5)
+    assert "target matrix's colspi must match transformer's colspi" in str(err.value)
+    with pytest.raises(RuntimeError) as err:
+        mat5.apply_symmetry(mat2, mat5)
+    assert "target matrix's rowspi must match transformer's colspi" in str(err.value)
+    mat6 = Matrix("Matrix", dim3, dim1, 1)
+    with pytest.raises(RuntimeError) as err:
+        mat.apply_symmetry(mat2, mat6)
+    assert "must be totally symmetric" in str(err.value)
+    dim6 = Dimension([4, 3, 5, 4])
+    mat7 = Matrix("Matrix", dim6, dim4)
+    mat8 = Matrix("Matrix", dim4, dim4)
+    with pytest.raises(RuntimeError) as err:
+        mat8.apply_symmetry(mat2, mat7)
+    assert "all transformer rows need" in str(err.value)
+
+def test_apply_symmetry_correct():
+    SYM = 1
+    SOS = [2, 1, 3, 1]
+    so_dim = Dimension(SOS)
+    ao_dim = Dimension([so_dim.sum()])
+    aotoso_dim = Dimension([so_dim.sum()] * so_dim.n())
+    ao_mat = build_random_mat(ao_dim, ao_dim, 0)
+    aotoso_mat = build_random_mat(aotoso_dim, so_dim)
+    so_mat = Matrix("SO Matrix", so_dim, so_dim, SYM)
+    so_mat.apply_symmetry(ao_mat, aotoso_mat)
+    for h in range(so_dim.n()):
+        expected = np.einsum("mp, mn, nq -> pq", aotoso_mat.nph[h], ao_mat.np, aotoso_mat.nph[h ^ SYM])
+        assert compare_arrays(so_mat.nph[h], expected) 
+
+@pytest.mark.parametrize("alpha", [-0.5, -1.0, 0.5, 2.0])
+def test_power(alpha):
+    """Matrix.power against numpy per irrep; for alpha < 0 the eigenvalues below cutoff * max are dropped."""
+    rng = np.random.default_rng(7)
+    blocks = []
+    for n, n_null in ((1, 0), (7, 0), (40, 5 if alpha < 0 else 0)):
+        Q, _ = np.linalg.qr(rng.standard_normal((n, n)))
+        evals = np.concatenate([np.full(n_null, 1.0e-15), np.geomspace(1.0e-6, 10.0, n - n_null)])
+        blocks.append((Q * evals) @ Q.T)
+
+    mat = Matrix.from_array(blocks)
+    remaining = mat.power(alpha, 1.0e-12)
+
+    for h, A in enumerate(blocks):
+        w, V = np.linalg.eigh(A)
+        keep = w > 1.0e-10 if alpha < 0 else np.ones_like(w, dtype=bool)
+        ref = (V[:, keep] * np.abs(w[keep])**alpha) @ V[:, keep].T
+        assert remaining[h] == keep.sum()
+        assert np.allclose(mat.nph[h], ref, rtol=0, atol=1.0e-8 * np.abs(ref).max())
+
+
+def test_eigen_interface():
+    """Run the C++ self-tests for the Eigen interface."""
+    psi4.core.test_eigen_interface()

@@ -164,7 +164,7 @@ jobs:
                         dftd3-python ^
                         gcp-correction ^
                         gau2grid ^
-                        libxc-c ^
+                        libxc-c=7.1.2 ^
                         libint-cxx-devel ^
                         qcelemental ^
                         qcengine ^
