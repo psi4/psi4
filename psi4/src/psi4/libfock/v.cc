@@ -739,11 +739,12 @@ void VBase::build_collocation_cache(size_t memory) {
     // Figure out many blocks to skip
 
     size_t collocation_size = grid_->collocation_size();
-    if (functional_->ansatz() == 1) {
-        collocation_size *= 4;  // For gradients
+    const int deriv = point_workers_[0]->deriv();
+    if (deriv == 1) {
+        collocation_size *= 4;  // Values and first derivatives
     }
-    if (functional_->ansatz() == 2) {
-        collocation_size *= 10;  // For gradients and Hessians
+    if (deriv == 2) {
+        collocation_size *= 10;  // Values, first and second derivatives
     }
 
     // Figure out stride as closest whole number to amount we need

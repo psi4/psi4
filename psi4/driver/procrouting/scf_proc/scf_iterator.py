@@ -147,10 +147,11 @@ def scf_initialize(self):
     vbase = self.V_potential()
     if vbase:
         collocation_size = vbase.grid().collocation_size()
-        if vbase.functional().ansatz() == 1:
-            collocation_size *= 4  # First derivs
-        elif vbase.functional().ansatz() == 2:
-            collocation_size *= 10  # Second derivs
+        deriv = vbase.properties()[0].deriv()
+        if deriv == 1:
+            collocation_size *= 4  # Values and first derivatives
+        elif deriv == 2:
+            collocation_size *= 10  # Values, first and second derivatives
     else:
         collocation_size = 0
 

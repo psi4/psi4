@@ -32,6 +32,7 @@
 #include "psi4/libmints/typedefs.h"
 #include "psi4/pragma.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <unordered_map>
@@ -158,9 +159,13 @@ class PointFunctions : public BasisFunctions {
 
     // => Setters <= //
 
+    /// Basis derivative order min(ansatz, 1): meta-GGA tau needs first derivatives only.
+    /// Paths that read second derivatives set them with set_deriv.
+    /// Psi4 does not compute the density Laplacian, which needs second derivatives;
+    /// if Laplacian-dependent meta-GGAs are ever supported, this strategy must be rethought.
     void set_ansatz(int ansatz) {
         ansatz_ = ansatz;
-        deriv_ = ansatz;
+        deriv_ = std::min(ansatz, 1);
         allocate();
     }
     virtual void set_pointers(SharedMatrix Da_occ_AO) = 0;
