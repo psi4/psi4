@@ -4,15 +4,19 @@ channels:
   - nodefaults
 dependencies:
     # build
-  - c-compiler
   - cmake
-  - cxx-compiler
   - ninja
     # non-qc buildtime required
   - blas-devel                # req'd with libblas
-  - eigen                     # req'd with libint
-  - libblas=*=*mkl
-  - libboost-headers          # req'd with libint
+  - c-compiler<2
+  - cxx-compiler<2
+  - libblas=*=*_mkl
+  - libgcc=16.1.0=h110b43a_1  # req'd with cxx-compiler
+  - libgfortran=16.1.0=h719f0c7_1  # req'd with cxx-compiler
+  - libgfortran5=16.1.0=h94075d5_1  # req'd with cxx-compiler
+  - libgomp=16.1.0=h8ee18e1_1  # req'd with cxx-compiler
+  - libstdcxx=16.1.0=hae5796f_1  # req'd with cxx-compiler
+  - libwinpthread=12.0.0.r4.gg4f2fc60ca=h57928b3_10  # req'd with cxx-compiler
   - llvm-openmp
   - numpy
   - pip                       # req'd with python; Package installer not strictly needed but needs to be tied to this python if used.
@@ -21,23 +25,26 @@ dependencies:
   - python-gil                # req'd with python; Safety of free-threading uncertain, so avoid for now.
     # qc buildtime required
   - gau2grid
-  #- psi4::libint              # opt'l with libint; Optionally for linux-64, an AM=7 build is available here.
+  #- libint<2.14               # opt'l with libint; Optionally, use libint=2.13.1 but add libboost-headers and eigen, too.
   - libint
-  - libxc-c
+  #- libint-cxx-devel=*=lite*  # opt'l with libint; Optionally for linux-64, use a low-AM libint to be supplemented with libcint. Needs `-DMAX_AM_ERI=4`
+  - libint-cxx-devel          # req'd with libint; Required to bring libboost-headers and eigen to compile against.
+  - libxc-c=7.1.2
   - optking>=0.5.0
   - qcelemental>=0.50.4
-  - qcengine>=0.50.0
-  - qcmanybody>=0.7.1
+  - qcengine>=0.52.0
     # buildtime optional
   - dkh
   - integratorxx
+  - libcint>=6.1.2
   - libecpint
+  - opentrustregion
   - pcmsolver
   - zlib                      # req'd with pcmsolver
     # runtime required
   - msgpack-python            # req'd with qcelemental
   - networkx                  # req'd with qcelemental
-  - pydantic>=2.11.0,<3       # req'd with qcelemental; For Py v3.14, require Pydantic v2.12.
+  - pydantic>=2.11.0,<3       # req'd with qcelemental; For Py >=v3.14, require Pydantic v2.12.
   - scipy
   - setuptools                # req'd with qcelemental; Needed for qcelemental cmake detection.
     # runtime optional
@@ -50,6 +57,7 @@ dependencies:
   - pygdma
   - pylibefp
   - pymdi=*=*nompi*
+  - qcmanybody>=0.7.1
   - toml                      # req'd with dftd4-python; Needed for qcengine/dftd4-python interface.
     # test
   - pandas

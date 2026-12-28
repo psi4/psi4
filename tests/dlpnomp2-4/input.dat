@@ -1,0 +1,30 @@
+#! DLPNO-MP2 dipole correction for a water dimer with a 10 Angstrom O--O separation.
+
+molecule dimer {
+    0 1
+    O    0.000000    0.000000    0.000000
+    H    0.757000    0.586000    0.000000
+    H   -0.757000    0.586000    0.000000
+    --
+    0 1
+    O    0.000000    0.000000   10.000000
+    H    0.000000    0.757000   10.586000
+    H    0.000000   -0.757000   10.586000
+    symmetry c1
+}
+
+set {
+    basis cc-pvdz
+    freeze_core true
+    scf_type df
+    d_convergence 1.0e-10
+    e_convergence 1.0e-10
+    r_convergence 1.0e-9
+    t_cut_pre 1.0e-3
+}
+
+# All 16 unique intermolecular pairs are treated by the dipole approximation.
+energy('dlpno-mp2')
+
+compare_values(-0.000000284626, variable('DLPNO DIPOLE ENERGY'), 9, 'dipole correction')  #TEST
+compare_values(-0.403199922082, variable('MP2 CORRELATION ENERGY'), 7, 'MP2 correlation energy')  #TEST
