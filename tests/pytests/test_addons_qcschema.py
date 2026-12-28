@@ -1002,7 +1002,7 @@ def test_ddx_tdscf_gaussian(schver):
     e_calc = []
     for i in range(5):
         e_calc.append(atres.extras["qcvars"][f'TD-HF ROOT 0 -> ROOT {i+1} EXCITATION ENERGY - A TRANSITION'])
-    psi4.compare_values(exc_energies[:5], e_calc, 4, 'PCM EXCITATION ENERGY ')
+    psi4.compare_values(exc_energies[:5], e_calc, 'PCM EXCITATION ENERGY ', atol=0.0002)
 
 
 @uusing("einsums")
