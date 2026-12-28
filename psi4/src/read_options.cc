@@ -1766,20 +1766,30 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
            directions -*/
         options.add("PERTURB_DIPOLE", new ArrayType());
         /*- The operator used to perturb the Hamiltonian, if requested.  DIPOLE_X, DIPOLE_Y and DIPOLE_Z will be
-            removed in favor of the DIPOLE option in the future. SPHERE is also deprecated. -*/
+            removed in favor of the DIPOLE option in the future. SPHERE applies a spherical-shell square-well potential
+            (see |scf__radius| , |scf__thickness| and |scf__shell_potential| ) and is also deprecated. -*/
         options.add_str("PERTURB_WITH", "DIPOLE", "DIPOLE DIPOLE_X DIPOLE_Y DIPOLE_Z EMBPOT SPHERE DX");
         /*- An ExternalPotential (built by Python or nullptr/None) -*/
         options.add_bool("EXTERN", false);
 
-        /*- Radius (bohr) of a hard-sphere external potential -*/
+        /*- Inner radius (bohr) of the spherical-shell external potential of |scf__perturb_with| SPHERE.
+            The shell is centered at the origin and spans RADIUS <= r < RADIUS + |scf__thickness| ; inside the
+            shell the potential is the constant |scf__shell_potential| , and zero elsewhere. This is a finite
+            (soft) square-well potential, not a hard wall. -*/
         options.add_double("RADIUS", 10.0);  // bohr
-        /*- Thickness (bohr) of a hard-sphere external potential -*/
+        /*- Thickness (bohr) of the spherical-shell external potential of |scf__perturb_with| SPHERE, that is,
+            the distance from the inner radius |scf__radius| to the outer radius of the shell. -*/
         options.add_double("THICKNESS", 20.0);  // bohr
-        /*- Number of radial grid points for spherical potential integration -*/
+        /*- Constant potential (hartree) inside the spherical shell of |scf__perturb_with| SPHERE, see
+            |scf__radius| and |scf__thickness| . Negative values give an attractive well, positive values a
+            repulsive barrier; either way the potential is finite. -*/
+        options.add_double("SHELL_POTENTIAL", -1.0e6);  // hartree
+        /*- Number of radial grid points for integrating the spherical-shell potential of PERTURB_WITH SPHERE -*/
         options.add_int("R_POINTS", 100);
-        /*- Number of colatitude grid points for spherical potential integration -*/
+        /*- Colatitude grid parameter for integrating the spherical-shell potential of PERTURB_WITH SPHERE: the
+            colatitude step is 2 pi / THETA_POINTS over [0, pi), so about THETA_POINTS/2 points are used -*/
         options.add_int("THETA_POINTS", 360);
-        /*- Number of azimuthal grid points for spherical potential integration -*/
+        /*- Number of azimuthal grid points for integrating the spherical-shell potential of PERTURB_WITH SPHERE -*/
         options.add_int("PHI_POINTS", 360);
         /*- Read an external potential from the .dx file? -*/
         options.add_bool("ONEPOT_GRID_READ", false);
