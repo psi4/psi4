@@ -1,6 +1,6 @@
 from addons import *
 
-@ctest_labeler("shorttests;dft;scf")
+@ctest_labeler("quick;dft;scf")
 def test_dft_grac():
     ctest_runner(__file__)
 
