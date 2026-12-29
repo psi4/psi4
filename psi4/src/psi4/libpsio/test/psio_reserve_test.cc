@@ -35,7 +35,6 @@
 #include <cstddef>
 #include <exception>
 #include <iostream>
-#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -211,45 +210,6 @@ void test_reopen_before_writing() {
     check_rows("B", b, "after reopening");
 }
 
-void test_too_large() {
-    auto psio = PSIO::shared_object();
-    const size_t nbytes = 30000;
-    auto a = make_rows(3, nbytes, 1);
-    auto b = make_rows(3, nbytes, 2);
-
-    // No file can be this large. The first size is what a small negative number turns into.
-    psio->open(unit, PSIO_OPEN_NEW);
-    for (size_t r = 0; r < a.size(); ++r) write_row("A", a, r);
-    for (const size_t huge : {static_cast<size_t>(-8), std::numeric_limits<size_t>::max() / 2})
-        for (const std::string key : {"A", "B"})
-            check(error_in([&] { psio->reserve(unit, key, huge); }) == PSIO_ERROR_BLKSIZ,
-                  key + " cannot have " + std::to_string(huge) + " bytes");
-    check(!psio->tocentry_exists(unit, "B"), "a refused reservation does not add an entry");
-
-    // The file can still be used
-    for (size_t r = 0; r < b.size(); ++r) write_row("B", b, r);
-    psio->close(unit, /*keep*/ 1);
-
-    psio->open(unit, PSIO_OPEN_OLD);
-    check_rows("A", a, "after reservations that are too large");
-    check_rows("B", b, "after reservations that are too large");
-}
-
-void test_failed_seek() {
-    auto psio = PSIO::shared_object();
-    char byte = 1;
-    psio->open(unit, PSIO_OPEN_NEW);
-    for (const std::string key : {"A", "B"}) psio->write_entry(unit, key, &byte, 1);
-
-    // Give B an address that cannot be reached, so that the TOC cannot be saved. psio_error() tries to save the TOC
-    // too, which must not go on forever.
-    auto entry = psio->tocscan(unit, "B");
-    const auto address = entry->sadd;
-    entry->sadd.offset = std::numeric_limits<size_t>::max() / 2 + 1;
-    check(error_in([&] { psio->tocwrite(unit); }) == PSIO_ERROR_LSEEK, "a failed seek is reported");
-    entry->sadd = address;
-}
-
 void test_closed_unit() {
     auto psio = PSIO::shared_object();
     check(error_in([&] { psio->reserve(unit, "A", 8); }) == PSIO_ERROR_UNOPENED, "the unit has to be open");
@@ -268,8 +228,6 @@ int main() {
     run("test_any_order", test_any_order);
     run("test_existing_data", test_existing_data);
     run("test_reopen_before_writing", test_reopen_before_writing);
-    run("test_too_large", test_too_large);
-    run("test_failed_seek", test_failed_seek);
     run("test_closed_unit", test_closed_unit);
 
     if (g_failed) {

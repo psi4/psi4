@@ -31,11 +31,8 @@
  \ingroup PSIO
  */
 
-#include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <limits>
-#include <string>
 #include "psi4/pragma.h"
 #include <memory>
 #include "psi4/libpsio/psio.h"
@@ -146,32 +143,6 @@ void PSIO::write(size_t unit, const char *key, char *buffer, size_t size, psio_a
 
 void PSIO::reserve(const size_t unit, const char* const key, const size_t size) {
     if (!open_check(unit)) psio_error(unit, PSIO_ERROR_UNOPENED);
-
-    // Only the last entry can grow. If another one follows, prepare_write() refuses a size that does not fit.
-    const auto *const this_entry = tocscan(unit, key);
-    if (this_entry == nullptr || this_entry->next == nullptr) {
-        // Compute the global address at which the entry will end
-        psio_address start_toc = {0, sizeof(size_t)};  // the first entry follows the toclen value stored first
-        if (this_entry != nullptr)
-            start_toc = this_entry->sadd;
-        else if (psio_unit[unit].toclen)
-            start_toc = toclast(unit)->eadd;
-        const auto start_data = psio_get_address(start_toc, sizeof(psio_tocentry) - 2 * sizeof(psio_tocentry *));
-        const auto end_data = psio_get_address(start_data, size);
-        const size_t end_offset = end_data.page * PSIO_PAGELEN + end_data.offset;
-
-        // Refuse a size that the file system cannot handle while the TOC is still unchanged. Otherwise, the next entry
-        // would start at an address that cannot be reached, and from then on the TOC could not be saved either.
-        const auto stream = psio_unit[unit].stream;
-        constexpr size_t max_page = std::numeric_limits<std::int64_t>::max() / PSIO_PAGELEN;
-        if (end_data.page > max_page || SYSTEM_LSEEK(stream, end_offset, SEEK_SET) == -1) {
-            const std::string errmsg = "Cannot reserve " + std::to_string(size) + " bytes for TOC entry " + key +
-                                       ", unit " + std::to_string(unit) +
-                                       ". The file would be too large for the file system.";
-            psio_error(unit, PSIO_ERROR_BLKSIZ, errmsg);
-        }
-    }
-
     prepare_write(unit, key, size, PSIO_ZERO);
 }
 
