@@ -254,7 +254,7 @@ class PSI_API PSIO {
     void write(size_t unit, const char *key, char *buffer, size_t size, psio_address start, psio_address *end);
 
     /// @brief Reserves space for a TOC entry in a PSI file without writing any data to it. Useful because an entry can
-    /// only grow while it is the last one. The contents of the reserved space are undefined until they are written. On
+    /// only grow while it is the last one. The reserved space must not be read before it is written. On
     /// most file systems the space is also not taken up on the disk before then, so a full disk is only noticed when
     /// the data is written.
     /// @param unit The PSI unit number used to identify the file to all read and write functions.
