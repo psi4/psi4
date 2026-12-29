@@ -40,7 +40,7 @@
 
 namespace psi {
 
-void PSIO::write(size_t unit, const char *key, char *buffer, size_t size, psio_address start, psio_address *end) {
+psio_address PSIO::prepare_write(const size_t unit, const char* key, const size_t size, const psio_address& start) {
     psio_ud *this_unit;
     psio_tocentry *this_entry, *last_entry;
     psio_address start_toc, start_data, end_data; /* global addresses */
@@ -89,9 +89,6 @@ void PSIO::write(size_t unit, const char *key, char *buffer, size_t size, psio_a
         /* Update the unit's TOC stats */
         this_unit->toclen++;
         wt_toclen(unit, this_unit->toclen);
-
-        /* Update end (an entry-relative address) for the caller */
-        *end = psio_get_address(start, size);
     } else { /* Old TOC entry */
 
         /* Compute the global starting page and offset for the block */
@@ -122,13 +119,19 @@ void PSIO::write(size_t unit, const char *key, char *buffer, size_t size, psio_a
             this_entry->eadd = end_data;
             dirty = 1; /* set flag for writing the TOC header */
         }
-
-        /* Update end (an entry-relative address) for the caller */
-        *end = psio_get_address(start, size);
     }
 
     if (dirty) /* Need to first write/update the TOC header for this record */
         rw(unit, (char *)this_entry, start_toc, tocentry_size, 1);
+
+    return start_data;
+}
+
+void PSIO::write(size_t unit, const char *key, char *buffer, size_t size, psio_address start, psio_address *end) {
+    const auto start_data = prepare_write(unit, key, size, start);
+
+    /* Update end (an entry-relative address) for the caller */
+    *end = psio_get_address(start, size);
 
     /* Now write the actual data to the unit */
     rw(unit, buffer, start_data, size, 1);
@@ -136,6 +139,14 @@ void PSIO::write(size_t unit, const char *key, char *buffer, size_t size, psio_a
 #ifdef PSIO_STATS
     psio_writlen[unit] += size;
 #endif
+}
+
+void PSIO::reserve(const size_t unit, const char* const key, const size_t size) {
+    if (unit >= PSIO_MAXUNIT) psio_error(unit, PSIO_ERROR_MAXUNIT);
+    if (!open_check(unit)) psio_error(unit, PSIO_ERROR_UNOPENED);
+    prepare_write(unit, key, size, PSIO_ZERO);
+    char zero = 0;
+    rw(unit, &zero, toclast(unit)->eadd, 1, 1);  // a byte behind the last entry
 }
 
 /*!

@@ -26,7 +26,7 @@
  * @END LICENSE
  */
 
-// Minimal hosting globals for the standalone libpsio round-trip executable.
+// Minimal hosting globals for the standalone libpsio test executables.
 // libpsio/libpsi4util/libciomr are not standalone archives -- they reference a
 // few runtime globals normally defined in core.cc. Supply just enough to link
 // without dragging in libdpd or the python bindings TU.

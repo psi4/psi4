@@ -197,6 +197,7 @@ class PSI_API PSIO {
 
     /// return 1 if activated
     int state() const { return state_; }
+    void set_pid(const std::string &pid) { pid_ = pid; }
     /**
        set keyword kwd describing some aspect of configuration of PSIO file unit
        to value kwdval. kwdgrp specifies the keyword group (useful values are: "DEFAULT", "PSI", and the name of
@@ -251,6 +252,16 @@ class PSI_API PSIO {
      **                   byte after the end of the write request.
      */
     void write(size_t unit, const char *key, char *buffer, size_t size, psio_address start, psio_address *end);
+
+    /// @brief Reserves space for a TOC entry in a PSI file without writing any data to it. Useful because an entry can
+    /// only grow while it is the last one. The reserved space must not be read before it is written. On
+    /// most file systems the space is also not taken up on the disk before then, so a full disk is only noticed when
+    /// the data is written.
+    /// @param unit The PSI unit number used to identify the file to all read and write functions.
+    /// @param key The TOC keyword identifying the desired entry.
+    /// @param size The size of the entry in bytes.
+    void reserve(const size_t unit, const char* const key, const size_t size);
+    void reserve(const size_t unit, const std::string& key, const size_t size) { reserve(unit, key.c_str(), size); };
 
     void read_entry(size_t unit, const char *key, char *buffer, size_t size);
     void read_entry(size_t unit, const std::string& key, char *buffer, size_t size) { read_entry(unit, key.c_str(), buffer, size); };
@@ -348,10 +359,15 @@ class PSI_API PSIO {
     /// Read the table of contents for file number 'unit'.
     void tocread(size_t unit);
 
-    friend class AIO_Handler;
+    /// @brief Do everything that write() does short of writing the data: find or create the entry, extend it if it is too small, and update the TOC. Returns the global address at which the data goes.
+    /// @param unit PSIO unit number where the write will go into
+    /// @param key TOC keyword to prepare for writing
+    /// @param size Size of the data that will be written in bytes
+    /// @param start Entry-relative starting address of the planned write
+    /// @return Global starting address of the data block
+    psio_address prepare_write(const size_t unit, const char *key, const size_t size, const psio_address& start);
 
-   public:
-    void set_pid(const std::string &pid) { pid_ = pid; }
+    friend class AIO_Handler;
 };
 
 }  // namespace psi
