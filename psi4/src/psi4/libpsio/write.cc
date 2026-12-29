@@ -145,6 +145,8 @@ void PSIO::reserve(const size_t unit, const char* const key, const size_t size) 
     if (unit >= PSIO_MAXUNIT) psio_error(unit, PSIO_ERROR_MAXUNIT);
     if (!open_check(unit)) psio_error(unit, PSIO_ERROR_UNOPENED);
     prepare_write(unit, key, size, PSIO_ZERO);
+    char zero = 0;
+    rw(unit, &zero, toclast(unit)->eadd, 1, 1);  // a byte behind the last entry
 }
 
 /*!
