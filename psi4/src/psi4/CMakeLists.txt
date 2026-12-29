@@ -19,6 +19,12 @@ if(TARGET gauxc::gauxc)
   target_compile_definitions(psi4_optional_deps INTERFACE USING_gauxc)
 endif()
 
+# CUDA runtime arrives through a GPU-using addon (e.g., device-enabled GauXC); enables libpsi4util/cuda_diagnostics
+if(TARGET CUDA::cudart)
+  target_link_libraries(psi4_optional_deps INTERFACE CUDA::cudart)
+  target_compile_definitions(psi4_optional_deps INTERFACE PSI4_HAS_CUDA_RUNTIME)
+endif()
+
 if(TARGET ECPINT::ecpint)
   target_link_libraries(psi4_optional_deps INTERFACE ECPINT::ecpint)
   target_compile_definitions(psi4_optional_deps INTERFACE USING_ecpint)
@@ -31,6 +37,11 @@ if(TARGET OpenOrbitalOptimizer::OpenOrbitalOptimizer)
   # 3. Only libmints, libscf_solver, scfgrad actually need OpenOrbitalOptimizer
   # Solution: libmints adds USING_ as PUBLIC, which keeps it away from upstream modules like libqt
   target_link_libraries(psi4_optional_deps INTERFACE OpenOrbitalOptimizer::OpenOrbitalOptimizer)
+endif()
+
+if(TARGET OpenTrustRegion::OpenTrustRegion)
+  target_link_libraries(psi4_optional_deps INTERFACE OpenTrustRegion::OpenTrustRegion)
+  target_compile_definitions(psi4_optional_deps INTERFACE USING_OpenTrustRegion)
 endif()
 
 if(TARGET BrianQC::static_wrapper)
@@ -46,6 +57,11 @@ endif()
 if(TARGET simint::simint)
   target_link_libraries(psi4_optional_deps INTERFACE simint::simint)
   target_compile_definitions(psi4_optional_deps INTERFACE USING_simint)
+endif()
+
+if(TARGET cint::cint)
+  target_link_libraries(psi4_optional_deps INTERFACE cint::cint)
+  target_compile_definitions(psi4_optional_deps INTERFACE USING_cint)
 endif()
 
 if(TARGET dkh::dkh)

@@ -61,6 +61,10 @@
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 
+#ifdef USING_gauxc
+#include <gauxc/molecule.hpp>
+
+#endif
 namespace {
 // the third parameter of from_string() should be
 // one of std::hex, std::dec or std::oct
@@ -1318,9 +1322,9 @@ std::string Molecule::save_string_xyz() const {
     return ss.str();
 }
 
-Matrix *Molecule::inertia_tensor() const {
+SharedMatrix Molecule::inertia_tensor() const {
     int i;
-    Matrix *tensor = new Matrix("Inertia Tensor", 3, 3);
+    auto tensor = std::make_shared<Matrix>("Inertia Tensor", 3, 3);
     Matrix &temp = *tensor;
 
     for (i = 0; i < natom(); i++) {
@@ -1351,7 +1355,7 @@ Matrix *Molecule::inertia_tensor() const {
 }
 
 Vector Molecule::rotational_constants(double zero_tol) const {
-    SharedMatrix pI(inertia_tensor());
+    SharedMatrix pI = inertia_tensor();
     Vector evals(3);
     auto eigenvectors = std::make_shared<Matrix>(3, 3);
     pI->diagonalize(*eigenvectors, evals, ascending);
@@ -2561,7 +2565,7 @@ void Molecule::set_full_point_group(double zero_tol) {
             outfile->Printf("\t\tWarning: Cannot determine point group.\n");
     } else if (rotor == RT_SYMMETRIC_TOP) {
         // Find principal axis that is unique and make it z-axis.
-        SharedMatrix It(inertia_tensor());
+        SharedMatrix It = inertia_tensor();
         Vector I_evals(3);
         auto I_evects = std::make_shared<Matrix>(3, 3);
         It->diagonalize(*I_evects, I_evals, ascending);
@@ -2812,4 +2816,23 @@ int Molecule::rotational_symmetry_number() const {
 
     return sigma;
 }
+
+
+#ifdef USING_gauxc
+GauXC::Molecule Molecule::to_gauxc_molecule() const {
+    GauXC::Molecule gauxc_molecule;
+    gauxc_molecule.reserve(natom());
+
+    for (auto iatom = 0; iatom != natom(); iatom++) {
+        auto atomic_number = true_atomic_number(iatom);
+        auto x_coord = x(iatom);
+        auto y_coord = y(iatom);
+        auto z_coord = z(iatom);
+
+        gauxc_molecule.emplace_back(GauXC::AtomicNumber(atomic_number), x_coord, y_coord, z_coord);
+    }
+
+    return gauxc_molecule;
+}
+#endif
 }  // namespace psi
