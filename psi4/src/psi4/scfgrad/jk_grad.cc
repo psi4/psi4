@@ -67,6 +67,17 @@ using namespace psi;
 namespace psi {
 namespace scfgrad {
 
+std::unique_ptr<TwoBodyAOInt> operator_eri(IntegralFactory& factory, JKOperator op, double omega, int deriv) {
+    switch (op) {
+        case JKOperator::Erf:
+            return factory.erf_eri(omega, deriv);
+        case JKOperator::Erfc:
+            return factory.erf_complement_eri(omega, deriv);
+        default:
+            return factory.eri(deriv);
+    }
+}
+
 JKGrad::JKGrad(int deriv, std::shared_ptr<BasisSet> primary) :
     deriv_(deriv), primary_(primary)
 {
@@ -1243,6 +1254,26 @@ void DFJKGrad::build_Amn_x_terms() {
 }
 
 void DFJKGrad::compute_hessian() {
+    // The long-range term needs the Coulomb exchange too, see JKOperator
+    const bool do_K = do_K_;
+    do_K_ = do_K_ || do_wK_;
+    compute_hessian_terms(JKOperator::Coulomb);
+    if (do_wK_) {
+        auto hessians = hessians_;
+        auto lr = hessians["Exchange"]->clone();
+        lr->set_name("Exchange,LR Hessian");
+        compute_hessian_terms(JKOperator::Erf);
+        lr->add(hessians_["Exchange"]);
+        compute_hessian_terms(JKOperator::Erfc);
+        lr->subtract(hessians_["Exchange"]);
+        lr->scale(0.5);
+        hessians["Exchange,LR"] = lr;
+        hessians_ = hessians;
+    }
+    do_K_ = do_K;
+}
+
+void DFJKGrad::compute_hessian_terms(JKOperator op) {
     // clang-format off
     /*
      * If we define Minv as the inverse metric matrix, and use the identity
@@ -1289,9 +1320,6 @@ void DFJKGrad::compute_hessian() {
     if (do_K_) {
         hessians_["Exchange"] = std::make_shared<Matrix>("Exchange Hessian", 3 * natom, 3 * natom);
         KHessp = hessians_["Exchange"]->pointer();
-    }
-    if (do_wK_) {
-        hessians_["Exchange,LR"] = std::make_shared<Matrix>("Exchange,LR Hessian", 3 * natom, 3 * natom);
     }
 
     bool same_ab = (Ca_ == Cb_) ? true : false;
@@ -1365,7 +1393,7 @@ void DFJKGrad::compute_hessian() {
     // be threaded over the auxiliary index.
     int nthread = df_ints_num_threads_;
     std::vector<std::shared_ptr<TwoBodyAOInt>> Pmnints(nthread), PQints(nthread);
-    Pmnints[0] = std::shared_ptr<TwoBodyAOInt>(Pmnfactory->eri(2));
+    Pmnints[0] = std::shared_ptr<TwoBodyAOInt>(operator_eri(*Pmnfactory, op, omega_, 2));
     PQints[0] = std::shared_ptr<TwoBodyAOInt>(PQfactory->eri(2));
     for (int t = 1; t < nthread; t++) {
         Pmnints[t] = std::shared_ptr<TwoBodyAOInt>(Pmnints[0]->clone());

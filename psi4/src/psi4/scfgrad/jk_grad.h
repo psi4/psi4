@@ -31,17 +31,32 @@
 
 #include "psi4/libmints/typedefs.h"
 #include <map>
+#include <memory>
 #include <vector>
 #include <string>
 
 namespace psi {
 
 class BasisSet;
+class IntegralFactory;
 class PSIO;
 class TwoBodyAOInt;
 class MintsHelper;
 
 namespace scfgrad {
+
+/**
+ * Two-electron operators of the exact exchange in range-separated hybrids.
+ *
+ * Density fitted long-range exchange contains products of Coulomb and erf integrals, (mn|A) [A|B]^-1 (B|w|rs), with
+ * the Coulomb metric. Let Q[v] be the usual exchange expression, which is quadratic in the three-index integrals, with
+ * the operator v in both three-index integrals. Since erfc = 1 - erf, the long-range term is
+ * (Q[Coulomb] + Q[Erf] - Q[Erfc]) / 2, and the code for ordinary exchange can be used for it.
+ */
+enum class JKOperator { Coulomb, Erf, Erfc };
+
+/// Integrals over the given operator
+std::unique_ptr<TwoBodyAOInt> operator_eri(IntegralFactory& factory, JKOperator op, double omega, int deriv);
 
 class JKGrad {
 
@@ -183,6 +198,9 @@ protected:
     void build_UV_terms();
     void build_AB_x_terms();
     void build_Amn_x_terms();
+
+    /// Coulomb and exchange Hessians with the given operator in the three-index integrals
+    void compute_hessian_terms(JKOperator op);
 
     /// File number for Alpha (Q|mn) tensor
     size_t unit_a_;
