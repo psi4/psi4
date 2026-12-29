@@ -27,6 +27,7 @@
  */
 
 #include "dlpno.h"
+#include "invert_map.h"
 #include "sparse.h"
 
 #include "psi4/lib3index/3index.h"
@@ -1817,5 +1818,5 @@ double DLPNO::compute_energy() {
     return energy;
 }
 
-}
-}
+}  // namespace dlpno
+}  // namespace psi
