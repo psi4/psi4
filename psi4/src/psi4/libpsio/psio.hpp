@@ -363,8 +363,8 @@ class PSI_API PSIO {
     /// @param unit PSIO unit number where the write will go into
     /// @param key TOC keyword to prepare for writing
     /// @param size Size of the data that will be written in bytes
-    /// @param start ??
-    /// @return global addresseses of the start and end of the planned write
+    /// @param start Entry-relative starting address of the planned write
+    /// @return Global starting address of the data block
     psio_address prepare_write(const size_t unit, const char *key, const size_t size, const psio_address& start);
 
     friend class AIO_Handler;

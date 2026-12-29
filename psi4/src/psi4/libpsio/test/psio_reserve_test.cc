@@ -214,6 +214,7 @@ void test_closed_unit() {
     auto psio = PSIO::shared_object();
     check(error_in([&] { psio->reserve(unit, "A", 8); }) == PSIO_ERROR_UNOPENED, "the unit has to be open");
     check(!psio->exists(unit), "no file is left behind");
+    check(error_in([&] { psio->reserve(PSIO_MAXUNIT, "A", 8); }) == PSIO_ERROR_MAXUNIT, "the unit has to be in range");
 }
 
 }  // namespace
