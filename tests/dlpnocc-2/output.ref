@@ -558,7 +558,7 @@ Total time:
     Coefficient sparsity in combined transforms:   0.00 % 
 
     Storing transformed LMO/LMO, LMO/PAO, and PAO/PAO integrals in sparse format.
-    Required memory: 0.043 GiB (0.00 % reduction from dense format) 
+    Required memory: 0.043 [GiB] (0.00 % reduction from dense format)
 
   ==> Transforming 3-Index Integrals to LMO/PAO basis <==
 
@@ -587,14 +587,14 @@ Total time:
 
   ==> PNO-LMP2 Memory Estimate <== 
 
-    (q | i a) [AUX, LMO, PAO]  :    0.002 [GB]
-    X^{PNO}_{u_{ij} a_{ij}}    :    0.003 [GB]
-    (i a_{ij} | j b_{ij})      :    0.003 [GB]
-    T_{ij}^{a_{ij} b_{ij}}     :    0.003 [GB]
-    U_{ij}^{a_{ij} b_{ij}}     :    0.003 [GB]
-    PNO overlaps               :    0.014 [GB]
-    Total Memory Required      :    0.028 [GB]
-    Total Memory Given         :    4.000 [GB]
+    (q | i a) [AUX, LMO, PAO]  :    0.002 [GiB]
+    X^{PNO}_{u_{ij} a_{ij}}    :    0.003 [GiB]
+    (i a_{ij} | j b_{ij})      :    0.003 [GiB]
+    T_{ij}^{a_{ij} b_{ij}}     :    0.003 [GiB]
+    U_{ij}^{a_{ij} b_{ij}}     :    0.003 [GiB]
+    PNO overlaps               :    0.013 [GiB]
+    Total Memory Required      :    0.026 [GiB]
+    Total Memory Given         :    3.725 [GiB]
 
 
   ==> Iterative Local MP2 with Pair Natural Orbitals (PNOs) <==
@@ -697,33 +697,33 @@ Total time:
   ==> DLPNO-CCSD Memory Requirements <== 
 
     *** Common Quantities ***
-    (q | i j) [AUX, LMO]          :    0.000 [GB]
-    (q | i a) [AUX, LMO, PAO]     :    0.002 [GB]
-    (q | a b) [AUX, PAO]          :    0.022 [GB]
-    (k_{ij}, l_{ij})-like         :    0.000 [GB]
-    (k_{ij}, c_{ij})-like         :    0.000 [GB]
-    (a_{ij}, b_{ij})-like         :    0.014 [GB]
-    (a_{ij}, c_{kj})-like         :    0.019 [GB]
-    (i a_{ij} | b_{ij}, c_{ij})   :    0.185 [GB]
-    (Q_{ij} | k_{ij} i)           :    0.001 [GB]
-    (Q_{ij} | a_{ij} i)           :    0.011 [GB]
-    (Q_{ij} | m_{ij} a_{ij})      :    0.000 [GB]
-    (Q_{ij} | a_{ij} b_{ij})      :    0.000 [GB]
+    (q | i j) [AUX, LMO]          :    0.000 [GiB]
+    (q | i a) [AUX, LMO, PAO]     :    0.002 [GiB]
+    (q | a b) [AUX, PAO]          :    0.021 [GiB]
+    (k_{ij}, l_{ij})-like         :    0.000 [GiB]
+    (k_{ij}, c_{ij})-like         :    0.000 [GiB]
+    (a_{ij}, b_{ij})-like         :    0.013 [GiB]
+    (a_{ij}, c_{kj})-like         :    0.018 [GiB]
+    (i a_{ij} | b_{ij}, c_{ij})   :    0.172 [GiB]
+    (Q_{ij} | k_{ij} i)           :    0.001 [GiB]
+    (Q_{ij} | a_{ij} i)           :    0.010 [GiB]
+    (Q_{ij} | m_{ij} a_{ij})      :    0.000 [GiB]
+    (Q_{ij} | a_{ij} b_{ij})      :    0.000 [GiB]
 
-    *** Maximum ERI buffer space of 0.070 [GB] per pair, over 2 threads...
+    *** Maximum ERI buffer space of 0.065 [GiB] per pair, over 2 threads...
 
-    Buffer Space for ERIs         :    0.141 [GB]
-    Total Memory Required (ERIs)  :    0.394 [GB]
+    Buffer Space for ERIs         :    0.131 [GiB]
+    Total Memory Required (ERIs)  :    0.367 [GiB]
 
     *** Quantities for LCCSD Iterations ***
-    PNO overlaps                  :    0.016 [GB]
+    PNO overlaps                  :    0.015 [GiB]
 
-    *** Maximum CCSD buffer space of 0.064 [GB] per pair, over 2 threads...
+    *** Maximum CCSD buffer space of 0.060 [GiB] per pair, over 2 threads...
 
-    Buffer Space for Iterations   :    0.128 [GB]
-    Total Memory Required (LCCSD) :    0.397 [GB]
+    Buffer Space for Iterations   :    0.119 [GiB]
+    Total Memory Required (LCCSD) :    0.370 [GiB]
 
-    Total Memory Given            :    4.000 [GB]
+    Total Memory Given            :    3.725 [GiB]
 
     Using low memory PNO overlap algorithm...  
 
@@ -857,14 +857,14 @@ Total time:
 
   ==> DLPNO-(T) Memory Requirements <== 
 
-    (q | i j) integrals    : 0.000 [GB]
-    (q | i a) integrals    : 0.002 [GB]
-    (q | a b) integrals    : 0.022 [GB]
-    W_{ijk}^{abc}          : 0.000 [GB]
-    V_{ijk}^{abc}          : 0.000 [GB]
-    T_{ijk}^{abc}          : 0.119 [GB]
-    Total Memory Required  : 0.143 [GB]
-    Total Memory Given     : 4.000 [GB]
+    (q | i j) integrals    : 0.000 [GiB]
+    (q | i a) integrals    : 0.002 [GiB]
+    (q | a b) integrals    : 0.021 [GiB]
+    W_{ijk}^{abc}          : 0.000 [GiB]
+    V_{ijk}^{abc}          : 0.000 [GiB]
+    T_{ijk}^{abc}          : 0.111 [GiB]
+    Total Memory Required  : 0.133 [GiB]
+    Total Memory Given     : 3.725 [GiB]
 
     Writing W_{ijk}^{abc} and W_{ijk}^{abc} to disk...
 
