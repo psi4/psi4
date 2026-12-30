@@ -120,43 +120,34 @@ def test_memory_pressure_and_blocking(molecule, method, options, squeezed, trigg
         pytest.param("svwn", "uks", id="uks", marks=pytest.mark.dft),
     ],
 )
-def test_scf_hessian_cphf_batches(method, reference, tmp_path, restore_memory_and_threads):
+def test_scf_hessian_cphf_batches(method, reference, tmp_path):
     """CPHF equations that do not all fit in memory are solved in batches, which must not change the Hessian."""
-    psi4.set_num_threads(1)
     psi4.geometry(_molecules["nh2_c1"])
     psi4.set_options(
         {
             "basis": "6-31g",
             "reference": reference,
+            # The Hessian gets its memory from the wavefunction, so the SCF is squeezed as well (unlike in _run), which
+            # leaves too little for density fitting, even in the guesses
             "scf_type": "direct",
-            # The squeezed run has too little memory for density fitting, so avoid it in the guesses, too
             "df_scf_guess": False,
             "sad_scf_type": "direct",
-            "e_convergence": 10,
-            "d_convergence": 9,
-            "solver_convergence": 1.0e-9,
             # A coarse grid will do, as both runs use the same one
             "dft_radial_points": 20,
             "dft_spherical_points": 110,
         }
     )
+    outfile = tmp_path / "hessians.out"
+    psi4.core.set_output_file(str(outfile), False)
 
-    def run(label, memory):
-        # The Hessian gets its memory from the wavefunction, so squeeze the SCF as well (unlike in _run)
-        outfile = tmp_path / f"{label}.out"
-        psi4.core.set_output_file(str(outfile), False)
-        psi4.core.set_memory_bytes(memory)
-        hessian = psi4.hessian(method, dertype=2)
-        psi4.core.set_output_file(str(outfile.with_suffix(".after")), False)  # flushes outfile
-        return hessian, [int(n) for n in re.findall(r"Number of equations\s+=\s+(\d+)", outfile.read_text())]
+    hess_ample = psi4.hessian(method, dertype=2)
+    psi4.core.set_memory_bytes(65_000)  # room for 6 of the 9 displacements
+    hess_squeezed = psi4.hessian(method, dertype=2)
 
-    hess_ample, batches_ample = run("ample", 2 * 1024**3)
-    hess_squeezed, batches_squeezed = run("squeezed", 65_000)  # room for 6 of the 9 displacements
-
-    # One alpha and one beta equation for each displacement
-    assert batches_ample == [18], "ample run did not solve all equations at once"
-    assert len(batches_squeezed) > 1, "squeezed run did not solve the equations in batches"
-    assert sum(batches_squeezed) == 18, f"squeezed run did not solve every equation once: {batches_squeezed}"
+    # One alpha and one beta equation for each displacement: all at once with ample memory, then in batches
+    batches = re.findall(r"Number of equations\s+=\s+(\d+)", outfile.read_text())
+    ample, *squeezed = map(int, batches)
+    assert ample == 18 and len(squeezed) > 1 and sum(squeezed) == 18
 
     assert compare_matrices(hess_ample, hess_squeezed, 8, f"{reference} Hessian: squeezed vs ample memory")
 
