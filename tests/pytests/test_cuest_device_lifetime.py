@@ -75,6 +75,21 @@ def test_mintshelper_dropped_after_options_reset():
     assert _growth_mib(step) <= 4
 
 
+def test_hf_dropped_without_finalize():
+    """An exception between form_Shalf and finalize leaves the device copy of X to the destructor.
+    Before the fix: 0.4 MiB kept per call."""
+    mol = psi4.geometry(_benzene)
+    _options()
+    base = psi4.core.Wavefunction.build(mol, "def2-tzvp")
+
+    def step():
+        wfn = psi4.driver.scf_wavefunction_factory("hf", base, "RHF")
+        wfn.form_Shalf()
+        del wfn
+
+    assert _growth_mib(step) <= 4
+
+
 @pytest.mark.parametrize("reset", [True, False])
 def test_clean_exit_with_live_wavefunction(reset, tmp_path):
     """Owners that outlive the cuEST handle, which psi4 destroys at exit, must not crash."""
@@ -85,6 +100,8 @@ mol = psi4.geometry("O\\nH 1 0.96\\nH 1 0.96 2 104.5\\nsymmetry c1")
 psi4.set_options({{"basis": "cc-pvdz", "scf_type": "df", "use_cuest": True, "save_jk": True}})
 _, wfn = psi4.energy("b3lyp", molecule=mol, return_wfn=True)
 mints = psi4.core.MintsHelper(wfn.basisset())
+unfinished = psi4.driver.scf_wavefunction_factory("hf", psi4.core.Wavefunction.build(mol, "cc-pvdz"), "RHF")
+unfinished.form_Shalf()
 if {reset}:
     psi4.core.clean_options()
 print("REACHED END")

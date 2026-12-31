@@ -107,7 +107,20 @@ HF::HF(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func, Option
     common_init();
 }
 
-HF::~HF() {}
+HF::~HF() {
+#ifdef USING_cuEST
+    release_device_X();
+#endif
+}
+
+#ifdef USING_cuEST
+void HF::release_device_X() {
+    for (auto d_X : d_X_) {
+        if (d_X) cudaFree(d_X);
+    }
+    d_X_.clear();
+}
+#endif
 
 void HF::common_init() {
     attempt_number_ = 1;
@@ -415,14 +428,7 @@ void HF::finalize() {
     // Sphalf_.reset();
     X_.reset();
 #ifdef USING_cuEST
-    if (options_.get_bool("USE_CUEST")) {
-        for (auto d_X : d_X_) {
-            if (d_X) {
-                cudaFree(d_X);
-            }
-        }
-        d_X_.clear();
-    }
+    release_device_X();
 #endif
     T_.reset();
 }
