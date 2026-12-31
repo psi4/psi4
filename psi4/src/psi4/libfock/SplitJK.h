@@ -249,6 +249,10 @@ class PSI_API LinK : public SplitJK {
     std::string name() override { return "LinK"; }
 };
 
+/// Upper bound on |(mu| 1/|r - g| |nu)| over all points g for every pair of shells in a basis,
+/// used by COSK to screen the one-electron (ESP) integrals
+PSI_API Matrix compute_esp_bound(const BasisSet &primary);
+
 /**
  * @brief constructs the K matrix using the Chain-of-Spheres Exchange (COSX)
  * algorithm, described in [Neese:2009:98]_
