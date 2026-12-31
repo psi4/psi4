@@ -170,9 +170,8 @@ MintsHelper::MintsHelper(std::shared_ptr<Wavefunction> wavefunction)
 
 MintsHelper::~MintsHelper() {
 #ifdef USING_cuEST
-    if (options_.get_bool("USE_CUEST")) {
-        cuest_finalize();
-    }
+    // Do not ask USE_CUEST: options may have been reset since cuest_initialize().
+    cuest_finalize();
 #endif
 }
 
@@ -4490,21 +4489,22 @@ void MintsHelper::cuest_initialize()
 
 void MintsHelper::cuest_finalize()
 {
-    if (cuest_pair_list_ != nullptr) {
-        cuestAOPairListDestroy(cuest_pair_list_);
-        cuest_pair_list_ = nullptr;
-    }
+    // The plan was built from the pair list, so it goes first.
     if (cuest_oeint_plan_ != nullptr) {
         cuestOEIntPlanDestroy(cuest_oeint_plan_);
         cuest_oeint_plan_ = nullptr;
     }
-    if (cuest_pair_list_ws_ptr_ != nullptr) {
-        cuest_common::freeWorkspace(cuest_pair_list_ws_ptr_);
-        cuest_pair_list_ws_ptr_ = nullptr;
-    }
     if (cuest_oeint_plan_ws_ptr_ != nullptr) {
         cuest_common::freeWorkspace(cuest_oeint_plan_ws_ptr_);
         cuest_oeint_plan_ws_ptr_ = nullptr;
+    }
+    if (cuest_pair_list_ != nullptr) {
+        cuestAOPairListDestroy(cuest_pair_list_);
+        cuest_pair_list_ = nullptr;
+    }
+    if (cuest_pair_list_ws_ptr_ != nullptr) {
+        cuest_common::freeWorkspace(cuest_pair_list_ws_ptr_);
+        cuest_pair_list_ws_ptr_ = nullptr;
     }
 }
 
