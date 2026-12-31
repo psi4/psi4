@@ -110,10 +110,10 @@ def kwargs_lower(kwargs: Dict[str, Any]) -> Dict[str, Any]:
         elif lvalue is None:
             caseless_kwargs[lkey] = None
 
-        elif p4regex.yes.match(str(lvalue)):
+        elif p4regex.yes.fullmatch(str(lvalue)):
             caseless_kwargs[lkey] = True
 
-        elif p4regex.no.match(str(lvalue)):
+        elif p4regex.no.fullmatch(str(lvalue)):
             caseless_kwargs[lkey] = False
 
         else:
