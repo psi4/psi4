@@ -47,14 +47,14 @@ import warnings
 import textwrap
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any, Dict, List, Union
 
 import numpy as np
 import qcelemental as qcel
 from qcelemental.models import QCEL_V1V2_SHIM_CODE
 import qcengine as qcng
 
-from psi4 import core
+from psi4 import core, extras
 from psi4.extras import exit_printing, addons
 from psi4.header import print_header
 from psi4.metadata import __version__
@@ -391,16 +391,26 @@ def _clean_psi_environ(do_clean: bool):
 
 
 def _clean_psi_output(do_clean: bool, outfile: str):
-    """Reset primary output file depending on run mode.
-    When ``True``, remove the output file; when ``False``, close the output file.
-    The latter is appropriate when calling :py:func:`psi4.run_qcschema` *from a Psi4 Python session*
-    as otherwise, the parent session's own files could get cleaned away.
+    """Remove the temporary output file `outfile`, whose text is already in the result.
+    When *do_clean* is ``False``, also close it. When ``True``, it stays the current output stream, so
+    :py:func:`psi4.core.reopen_outfile` may create it anew. Hence the second removal at exit.
 
     """
     if do_clean:
         atexit.register(_quiet_remove, outfile)
     else:
         core.close_outfile()
+    _quiet_remove(outfile)
+
+
+def _clean_registered_files(parent_files: List[str]):
+    """Remove scratch files registered in :py:mod:`psi4.extras` since `parent_files` was copied from it.
+    Files a parent Psi4 session registered earlier keep waiting for that session's exit.
+
+    """
+    for filename in [f for f in extras.numpy_files if f not in parent_files]:
+        _quiet_remove(filename)
+        extras.numpy_files.remove(filename)
 
 
 def _read_output(outfile):
@@ -415,7 +425,7 @@ def _read_output(outfile):
 
 def _quiet_remove(filename):
     """
-    Destroy the created at file at exit, pass if error.
+    Remove the file, pass if error.
     """
     try:
         os.unlink(filename)
@@ -440,11 +450,10 @@ def run_qcschema(
         Quantum chemistry job in either AtomicInput class or dictionary form.
     clean
         Reset global QCVariables, options, and scratch files to default state, whether or not
-        the job succeeds.
+        the job succeeds. Scratch files registered before this call are left alone.
     postclean
-        When ``False``, *remove* the output file since absorbed into AtomicResult.
-        When ``True``, simply *close* the output file. True is useful when calling
-        from a Psi4 session to avoid removing the parent Psi4's output file.
+        The temporary output file is always removed since absorbed into the result.
+        When ``False``, also *close* it. When ``True``, leave it as the current output stream.
     return_dict
         Returns a dict instead of qcelemental AtomicResult
         This is a workaround for Python 3.14 and QCSchema v1, perhaps temporary.
@@ -530,6 +539,7 @@ def run_qcschema(
 
     """
     outfile = os.path.join(core.IOManager.shared_object().get_default_path(), str(uuid.uuid4()) + ".qcschema_tmpout")
+    parent_files = list(extras.numpy_files)
     core.set_output_file(outfile, False)
     print_header()
     core.print_out("Addons:     " + textwrap.fill(", ".join(addons()), width=95, initial_indent='', subsequent_indent='                ') + "\n")
@@ -600,6 +610,8 @@ def run_qcschema(
         # A successful job has already done this
         _clean_psi_environ(clean)
 
+    if clean:
+        _clean_registered_files(parent_files)
     _clean_psi_output(postclean, outfile)
 
     if return_dict:
