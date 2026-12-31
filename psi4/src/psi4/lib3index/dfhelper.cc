@@ -175,12 +175,6 @@ void DFHelper::initialize() {
     // if metric power is not zero, prepare it
     if (!(std::fabs(mpower_ - 0.0) < 1e-13)) (hold_met_ ? prepare_metric_core() : prepare_metric());
 
-    // if metric power for omega integrals is not zero, prepare its metric
-    if (do_wK_) {
-        if (!(std::fabs(wmpower_ - 0.0) < 1e-13) && (std::fabs(mpower_ - 0.0) < 1e-13))
-            (hold_met_ ? prepare_metric_core() : prepare_metric());
-    }
-
     // prepare sparsity masks
     prepare_sparsity();
 
@@ -191,19 +185,16 @@ void DFHelper::initialize() {
     if (AO_core_) {
         if (do_wK_) {
             prepare_AO_wK_core();
-        } else {  // It is possible to reformulate the expression for the
-            //   coulomb matrix to save memory in case do_wK_ is
-            //   is true, but do_K_ is false. This code isn't written
+        } else {
             prepare_AO_core();
         }
     } else if (!direct_ && !direct_iaQ_) {
-        prepare_AO();
         if (do_wK_) {
             std::stringstream error;
-            error << "DFHelper: not equipped to do wK out of core. \nPlease supply more memory or remove scf_type Mem_DF from the imput file";
+            error << "DFHelper: not equipped to do wK out of core. \nPlease supply more memory or remove scf_type Mem_DF from the input file";
             throw PSIEXCEPTION(error.str().c_str());
-            //prepare_AO_wK();
         }
+        prepare_AO();
     }
 
     built_ = true;
@@ -221,9 +212,8 @@ void DFHelper::AO_core(bool set_AO_core=true) {
         // if do_wK added to code, the following will need to be changed to match
         required_core_size_ = naux_ * nbf_ * nbf_;
     } else {
-        // total size of sparse AOs.
-        // yes, a nested ternary operator
-        required_core_size_ = (do_wK_ ? ( wcombine_ ? 2 * big_skips_[nbf_] : 3 * big_skips_[nbf_] ) : big_skips_[nbf_]);
+        // total size of sparse AOs: half-metric Ppq_, plus wPpq_ when do_wK_ is enabled
+        required_core_size_ = (do_wK_ ? 2 * big_skips_[nbf_] : big_skips_[nbf_]);
     }
 
     // Auxiliary metric
@@ -614,39 +604,23 @@ void DFHelper::prepare_AO_wK_core() {
     std::vector<std::pair<size_t, size_t>> psteps;
     std::pair<size_t, size_t> plargest = pshell_blocks_for_AO_build(memory_, 1, psteps);
 
+    Ppq_ = std::make_unique<double[]>(big_skips_[nbf_]);
     wPpq_ = std::make_unique<double[]>(big_skips_[nbf_]);
-    m1Ppq_ = std::make_unique<double[]>(big_skips_[nbf_]);
 
-    if (!wcombine_) Ppq_ = std::make_unique<double[]>(big_skips_[nbf_]);
-
-
+    double* ppq = Ppq_.get();
     double* wppq = wPpq_.get();
-    double* ppq = nullptr;
-
-    if (!wcombine_) ppq = Ppq_.get();
-
-    double* m1ppq = m1Ppq_.get();
 
     std::unique_ptr<double[]> Qpq(new double[std::get<0>(plargest)]);
-    std::unique_ptr<double[]> Qpq2(new double[std::get<0>(plargest)]);
-    double* M1p = Qpq.get();
-    double* M2p = Qpq2.get();
-    std::unique_ptr<double[]> metric1;
-    double* met1p = nullptr;
+    double* Mp = Qpq.get();
     std::unique_ptr<double[]> metric;
     double* metp = nullptr;
 
     if (!hold_met_) {
-        metric1 = std::make_unique<double[]>(naux_ * naux_);
-        met1p = metric1.get();
-        std::string filename = return_metfile(wmpower_);
-        get_tensor_(std::get<0>(files_[filename]), met1p, 0, naux_ - 1, 0, naux_ - 1);
         metric = std::make_unique<double[]>(naux_ * naux_);
         metp = metric.get();
-        filename = return_metfile(mpower_);
+        std::string filename = return_metfile(mpower_);
         get_tensor_(std::get<0>(files_[filename]), metp, 0, naux_ - 1, 0, naux_ - 1);
     } else {
-        met1p = metric_prep_core(wmpower_);
         metp = metric_prep_core(mpower_);
     }
 
@@ -656,50 +630,38 @@ void DFHelper::prepare_AO_wK_core() {
         size_t begin = pshell_aggs_[start];
         size_t end = pshell_aggs_[stop + 1] - 1;
 
-        if ( wcombine_ ) {
-            // computes (Q|mn) and (Q|w|mn)
-            timer_on("DFH: AO Construction");
-            compute_sparse_pQq_blocking_p_symm_abw(start,stop, M1p, M2p, eri, weri);
-            timer_off("DFH: AO Construction");
-            // computes  [J^{-1.0}](Q|mn)
-            timer_on("DFH: AO-Met. Contraction");
-            contract_metric_AO_core_symm(M1p, m1ppq, met1p, begin, end);
-            timer_off("DFH: AO-Met. Contraction");
+        timer_on("DFH: AO Construction");
+        compute_sparse_pQq_blocking_p_symm(start, stop, Mp, eri);
+        timer_off("DFH: AO Construction");
 
-            copy_upper_lower_wAO_core_symm(M2p, wppq, begin, end);
-        } else {
+        timer_on("DFH: AO-Met. Contraction");
+        contract_metric_AO_core_symm(Mp, ppq, metp, begin, end);
+        timer_off("DFH: AO-Met. Contraction");
 
-            timer_on("DFH: AO Construction");
-            compute_sparse_pQq_blocking_p_symm(start, stop, M1p, eri);
-            timer_off("DFH: AO Construction");
+        timer_on("DFH: wAO Construction");
+        compute_sparse_pQq_blocking_p_symm(start, stop, Mp, weri);
+        timer_off("DFH: wAO Construction");
 
-            // contract full metric inverse computes  [J^{-1.0}](Q|mn)
-            timer_on("DFH: AO-Met. Contraction");
-            contract_metric_AO_core_symm(M1p, m1ppq, met1p, begin, end);
-            timer_off("DFH: AO-Met. Contraction");
-    
-            // contract half metric inverse
-            timer_on("DFH: AO-Met. Contraction");
-            contract_metric_AO_core_symm(M1p, ppq, metp, begin, end);
-            timer_off("DFH: AO-Met. Contraction");
-    
-            // compute (A|w|mn)
-            timer_on("DFH: wAO Construction");
-            compute_sparse_pQq_blocking_p_symm(start, stop, M1p, weri);
-            timer_off("DFH: wAO Construction");
-    
-            timer_on("DFH: wAO Copy");
-            copy_upper_lower_wAO_core_symm(M1p, wppq, begin, end);
-            timer_off("DFH: wAO Copy");
+        timer_on("DFH: wAO-Met. Contraction");
+        contract_metric_AO_core_symm(Mp, wppq, metp, begin, end);
+        timer_off("DFH: wAO-Met. Contraction");
+    }
 
+    if (wcombine_) {
+        const size_t nentries = big_skips_[nbf_];
+#pragma omp parallel for simd num_threads(nthreads_) schedule(static)
+        for (size_t k = 0; k < nentries; k++) {
+            wppq[k] = omega_alpha_ * ppq[k] + omega_beta_ * wppq[k];
         }
     }
+
     // no more need for metrics
     if (hold_met_) metrics_.clear();
 }
 std::pair<size_t, size_t> DFHelper::pshell_blocks_for_AO_build(const size_t mem, size_t symm,
                                                                std::vector<std::pair<size_t, size_t>>& b) {
-    size_t full_3index = (symm ? big_skips_[nbf_] : 0);
+    size_t full_3index = (symm ? (do_wK_ ? 2 * big_skips_[nbf_] : big_skips_[nbf_]) : 0);
+    size_t met_mem = (hold_met_ ? 2 : 1) * naux_ * naux_;
     size_t constraint, end, begin, current, block_size, tmpbs, total, count, largest;
     block_size = tmpbs = total = count = largest = 0;
     for (size_t i = 0; i < pshells_; i++) {
@@ -709,47 +671,31 @@ std::pair<size_t, size_t> DFHelper::pshell_blocks_for_AO_build(const size_t mem,
         tmpbs += end - begin + 1;
 
         if (symm) {
-            // in-core symmetric
-            // get current cost of this block of AOs and add it to the total
-            // the second buffer is accounted for with full AO_core
+            // in-core symmetric: one scratch block buffer alongside resident AO tensor(s) and metric
             current = symm_big_skips_[end + 1] - symm_big_skips_[begin];
-            if (do_wK_) {
-                if (wcombine_) {
-                    current *= 2; 
-                }
-                else {
-                    current *= 3;
-                } 
-            }
             total += current;
         } else {
-            // on-disk
-            // get current cost of this block of AOs and add it to the total
-            // count current twice, for both pre and post contracted buffers
+            // on-disk: pre- and post-contracted buffers (prepare_AO allocates plargest / 2 each)
             current = big_skips_[end + 1] - big_skips_[begin];
-            if (do_wK_) {
-                current *= 3;
-            }
             total += 2 * current;
         }
 
-        constraint = total;
-        constraint += full_3index;
-        constraint += (hold_met_ ? naux_ * naux_ : total);
+        constraint = total + full_3index + met_mem;
         if (constraint > mem || i == pshells_ - 1) {
-            if (count == 1 && i != pshells_ - 1) {
-                std::stringstream error;
-                error << "DFHelper: not enough memory for (p shell) AO blocking!"
-                      << " required memory: " << constraint * 8 / (1024 * 1024 * 1024.0) << " [GiB].";
-                throw PSIEXCEPTION(error.str().c_str());
-            }
             if (constraint > mem) {
-                total -= current;
+                if (count == 1) {
+                    std::stringstream error;
+                    error << "DFHelper: not enough memory for (p shell) AO blocking!"
+                          << " required memory: " << constraint * 8 / (1024 * 1024 * 1024.0) << " [GiB].";
+                    throw PSIEXCEPTION(error.str().c_str());
+                }
+                total -= (symm ? current : 2 * current);
                 tmpbs -= end - begin + 1;
                 b.push_back(std::make_pair(i - count + 1, i - 1));
                 i--;
-            } else if (i == pshells_ - 1)
+            } else if (i == pshells_ - 1) {
                 b.push_back(std::make_pair(i - count + 1, i));
+            }
             if (largest < total) {
                 largest = total;
                 block_size = tmpbs;
@@ -812,21 +758,26 @@ std::pair<size_t, size_t> DFHelper::Qshell_blocks_for_transform(const size_t mem
     return std::make_pair(largest, block_size);
 }
 std::tuple<size_t, size_t> DFHelper::Qshell_blocks_for_JK_build(std::vector<std::pair<size_t, size_t>>& b,
-                                                                size_t max_nocc, bool lr_symmetric) {
+                                                                size_t max_nocc, bool single_Ktmp) {
     // strategy here:
-    // 1. depending on lr_symmetric, T2 can either be the same as T1 or
+    // 1. depending on single_Ktmp, T2 can either be the same as T1 or
     // it can just be used as a Jtmp.
     // 2. T3 is always used, includes C_buffers
 
-    // K tmps
+    // K tmps per auxiliary function
     size_t T1 = nbf_ * max_nocc;
-    size_t T2 = (lr_symmetric ? nbf_ * nbf_ : nbf_ * max_nocc);
+    size_t T2 = (single_Ktmp ? nbf_ * nbf_ : nbf_ * max_nocc);
 
     // C_buffers
     size_t T3 = std::max(nthreads_ * nbf_ * nbf_, nthreads_ * nbf_ * max_nocc);
 
-    // total AO buffer size is max if core alg is used, otherwise init to 0
-    size_t total_AO_buffer = (AO_core_ ? big_skips_[nbf_] : 0);
+    // Count all actually-allocated in-core AO tensors on every block.
+    size_t resident_AO = 0;
+    if (AO_core_) {
+        if (Ppq_) resident_AO += big_skips_[nbf_];
+        if (wPpq_) resident_AO += big_skips_[nbf_];
+    }
+    size_t total_AO_buffer = resident_AO;
 
     size_t block_size = 0, largest = 0;
     for (size_t i = 0, tmpbs = 0, count = 1; i < Qshells_; i++, count++) {
@@ -841,16 +792,16 @@ std::tuple<size_t, size_t> DFHelper::Qshell_blocks_for_JK_build(std::vector<std:
 
         // compute total memory used by aggregate block
         size_t constraint = total_AO_buffer + T1 * tmpbs + T3;
-        constraint += (lr_symmetric ? T2 : T2 * tmpbs);
+        constraint += (single_Ktmp ? T2 : T2 * tmpbs);
 
         if (constraint > memory_ || i == Qshells_ - 1) {
-            if (count == 1 && i != Qshells_ - 1) {
-                std::stringstream error;
-                error << "DFHelper: not enough memory for JK blocking!";
-                throw PSIEXCEPTION(error.str().c_str());
-            }
             if (constraint > memory_) {
-                total_AO_buffer -= current;
+                if (count == 1) {
+                    std::stringstream error;
+                    error << "DFHelper: not enough memory for JK blocking!";
+                    throw PSIEXCEPTION(error.str().c_str());
+                }
+                total_AO_buffer -= (AO_core_ ? 0 : current);
                 tmpbs -= end - begin + 1;
                 b.push_back(std::make_pair(i - count + 1, i - 1));
                 i--;
@@ -861,7 +812,8 @@ std::tuple<size_t, size_t> DFHelper::Qshell_blocks_for_JK_build(std::vector<std:
                 largest = total_AO_buffer;
                 block_size = tmpbs;
             }
-            count = total_AO_buffer = tmpbs = 0;
+            count = tmpbs = 0;
+            total_AO_buffer = resident_AO;
         }
     }
 
@@ -1343,76 +1295,6 @@ void DFHelper::compute_sparse_pQq_blocking_p_symm(const size_t start, const size
         }
     } // ends MU loop
 }
-
-void DFHelper::compute_sparse_pQq_blocking_p_symm_abw(const size_t start, const size_t stop, double* just_Mp, double* param_Mp,
-                                                  std::vector<std::shared_ptr<TwoBodyAOInt>> eri,
-                                                  std::vector<std::shared_ptr<TwoBodyAOInt>> weri
-) {
-    size_t begin = pshell_aggs_[start];
-    size_t end = pshell_aggs_[stop + 1] - 1;
-    size_t startind = symm_big_skips_[begin];
-    //    outfile->Printf("      MU shell: (%zu, %zu)", start, stop);
-    //    outfile->Printf(", nbf_ index: (%zu, %zu), size: %zu\n", begin, end, block_size);
-
-    // prepare eri buffers
-    size_t nthread = nthreads_;
-    if (eri.size() != nthreads_) nthread = eri.size();
-
-    std::vector<const double*> buffer(nthread);
-    std::vector<const double*> wbuffer(nthread);
-#pragma omp parallel num_threads(nthread)
-    {
-        int rank = 0;
-#ifdef _OPENMP
-        rank = omp_get_thread_num();
-#endif
-    }
-
-
-#pragma omp parallel for schedule(guided) num_threads(nthread)
-    for (size_t MU = start; MU <= stop; MU++) {
-        int rank = 0;
-#ifdef _OPENMP
-        rank = omp_get_thread_num();
-#endif
-        size_t nummu = primary_->shell(MU).nfunction();
-        for (size_t NU = MU; NU < pshells_; NU++) {
-            size_t numnu = primary_->shell(NU).nfunction();
-            if (!schwarz_shell_mask_[MU * pshells_ + NU]) {
-                continue;
-            }
-
-            // Loop over Auxiliary index
-            for (size_t Pshell = 0; Pshell < Qshells_; Pshell++) {
-                size_t PHI = aux_->shell(Pshell).function_index();
-                size_t numP = aux_->shell(Pshell).nfunction();
-                eri[rank]->compute_shell(Pshell, 0, MU, NU);
-                weri[rank]->compute_shell(Pshell, 0, MU, NU);
-                buffer[rank] = eri[rank]->buffers()[0];
-                wbuffer[rank] = weri[rank]->buffers()[0];
-
-                for (size_t mu = 0; mu < nummu; mu++) {
-                    size_t omu = primary_->shell(MU).function_index() + mu;
-                    for (size_t nu = 0; nu < numnu; nu++) {
-                        size_t onu = primary_->shell(NU).function_index() + nu;
-
-                        // Remove sieved integrals or lower triangular
-                        if (!schwarz_fun_index_[omu * nbf_ + onu] || omu > onu) {
-                            continue;
-                        }
-
-                        for (size_t P = 0; P < numP; P++) {
-                            size_t jump = schwarz_fun_index_[omu * nbf_ + onu] - schwarz_fun_index_[omu * nbf_ + omu];
-                            size_t ind1 = symm_big_skips_[omu] - startind + (PHI + P) * symm_small_skips_[omu] + jump;
-                            just_Mp[ind1] = buffer[rank][P * nummu * numnu + mu * numnu + nu];
-                            param_Mp[ind1] = omega_alpha_ * buffer[rank][P * nummu * numnu + mu * numnu + nu] + omega_beta_ * wbuffer[rank][P * nummu * numnu + mu * numnu + nu];
-                        }
-                    }
-                }
-            }
-        }
-    } // ends MU loop
-}
 void DFHelper::grab_AO(const size_t start, const size_t stop, double* Mp) {
     size_t begin = Qshell_aggs_[start];
     size_t end = Qshell_aggs_[stop + 1] - 1;
@@ -1446,12 +1328,12 @@ double* DFHelper::metric_prep_core(double m_pow) {
     }
     if (!on) {
         power = m_pow;
-        SharedMatrix J = metrics_[1.0];
-        if ( fabs(m_pow - 1.0) < 1e-13 ) {
-            return J->pointer()[0];
-        } else {
-            J->power(power, condition_);
+        if (std::fabs(m_pow - 1.0) < 1e-13) {
+            return metrics_[1.0]->pointer()[0];
         }
+        // Clone so raising to m_pow does not mutate metrics_[1.0] in place.
+        SharedMatrix J = metrics_[1.0]->clone();
+        J->power(power, condition_);
         metrics_[power] = J;
     }
     return metrics_[power]->pointer()[0];
@@ -1525,8 +1407,9 @@ double* DFHelper::metric_inverse_prep_core() {
     if (!on) {
         power = -1.0;
         timer_on("DFH: metric power");
-        SharedMatrix J = metrics_[1.0];
+        SharedMatrix J = metrics_[1.0]->clone();
         J->invert();
+        metrics_[power] = J;
         timer_off("DFH: metric power");
     }
 
@@ -1658,33 +1541,6 @@ void DFHelper::contract_metric_AO_core_symm(double* Qpq, double* Ppq, double* me
         size_t skip1 = big_skips_[j];
         size_t skip2 = symm_big_skips_[j] - startind;
         C_DGEMM('N', 'N', naux_, mi, naux_, 1.0, metp, naux_, &Qpq[skip2], mi, 0.0, &Ppq[skip1 + jump], si);
-    }
-// copy upper-to-lower
-#pragma omp parallel for num_threads(nthreads_) schedule(static)
-    for (size_t omu = begin; omu <= end; omu++) {
-        for (size_t Q = 0; Q < naux_; Q++) {
-            for (size_t onu = omu + 1; onu < nbf_; onu++) {
-                if (schwarz_fun_index_[omu * nbf_ + onu]) {
-                    size_t ind1 = big_skips_[onu] + Q * small_skips_[onu] + schwarz_fun_index_[onu * nbf_ + omu] - 1;
-                    size_t ind2 = big_skips_[omu] + Q * small_skips_[omu] + schwarz_fun_index_[omu * nbf_ + onu] - 1;
-                    Ppq[ind1] = Ppq[ind2];
-                }
-            }
-        }
-    }
-}
-void DFHelper::copy_upper_lower_wAO_core_symm(double* Qpq, double* Ppq, size_t begin, size_t end) {
-    // copy out of symm
-    size_t startind = symm_big_skips_[begin];
-    for (size_t j = begin; j <= end; j++) {
-        size_t mi = symm_small_skips_[j];
-        size_t si = small_skips_[j];
-        size_t jump = symm_ignored_columns_[j];
-        size_t skip1 = big_skips_[j];
-        size_t skip2 = symm_big_skips_[j] - startind;
-        for (size_t j2 = 0; j2 < naux_; j2++) {
-            C_DCOPY(mi, &Qpq[skip2 + mi * j2], 1, &Ppq[skip1 + jump + si * j2], 1);
-        }
     }
 // copy upper-to-lower
 #pragma omp parallel for num_threads(nthreads_) schedule(static)
@@ -3014,24 +2870,18 @@ void DFHelper::build_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMatri
     if (debug_) {
         outfile->Printf("Entering DFHelper::build_JK\n");
     }
-    bool store_k = do_K;
-    if ( do_wK && wcombine_ ) { do_K = false; } 
+    if (do_wK && !wPpq_) {
+        throw PSIEXCEPTION("DFHelper::build_JK: wK was requested, but DFHelper was initialized without wK tensors.");
+    }
+    if (do_wK && wcombine_) {
+        do_K = false;
+    }
 
-    // This was an if-else statement. Presumably, we could manage J construction
-    //   to more effectively manage memory, so I think that was what was going on.
-    if (do_J || do_K) {
+    if (do_J || do_K || do_wK) {
         timer_on("DFH: compute_JK()");
-        compute_JK(Cleft, Cright, D, J, K, max_nocc, do_J, do_K, do_wK, lr_symmetric);
+        compute_JK(Cleft, Cright, D, J, K, wK, max_nocc, do_J, do_K, do_wK, lr_symmetric);
         timer_off("DFH: compute_JK()");
     }
-
-    if (do_wK_) {
-        timer_on("DFH: compute_wK()");
-        compute_wK(Cleft, Cright, wK, max_nocc, do_J, do_K, do_wK);
-        timer_off("DFH: compute_wK()");
-    }
-
-    if (store_k) { do_K = true;}
 
     if (debug_) {
         outfile->Printf("Exiting DFHelper::build_JK\n");
@@ -3039,10 +2889,8 @@ void DFHelper::build_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMatri
 }
 void DFHelper::compute_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMatrix> Cright,
                           std::vector<SharedMatrix> D, std::vector<SharedMatrix> J, std::vector<SharedMatrix> K,
-                          size_t max_nocc, bool do_J, bool do_K, bool do_wK, bool lr_symmetric) {
-    // outfile->Printf("\n     ==> DFHelper:--Begin J/K builds <==\n\n");
-    // outfile->Printf("\n     ==> Using the %s directive with AO_CORE = %d <==\n\n", method_.c_str(), AO_core_);
-
+                          std::vector<SharedMatrix> wK, size_t max_nocc, bool do_J, bool do_K, bool do_wK,
+                          bool lr_symmetric) {
     // size checks for C matrices occur in jk.cc
     // computing D occurs inside of jk.cc
 
@@ -3056,8 +2904,9 @@ void DFHelper::compute_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMat
 
     // Each element of Qsteps specifies the endpoints of a batch of auxiliary shells.
     // We'll treat all (PN|Q) for Q in this batch at once.
+    const bool single_Ktmp = (lr_symmetric && !do_wK);
     std::vector<std::pair<size_t, size_t>> Qsteps;
-    std::tuple<size_t, size_t> info = Qshell_blocks_for_JK_build(Qsteps, max_nocc, lr_symmetric);
+    std::tuple<size_t, size_t> info = Qshell_blocks_for_JK_build(Qsteps, max_nocc, single_Ktmp);
     size_t tots = std::get<0>(info);
     size_t totsb = std::get<1>(info);
 
@@ -3084,40 +2933,27 @@ void DFHelper::compute_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMat
     // allocate first Ktmp
     size_t Ktmp_size = (!max_nocc ? totsb * 1 : totsb * max_nocc);
     Ktmp_size = std::max(Ktmp_size * nbf_, nthreads_ * naux_);  // max necessary
-    Ktmp_size = std::max(Ktmp_size, nbf_ * nbf_); 
+    Ktmp_size = std::max(Ktmp_size, nbf_ * nbf_);
     T1 = std::make_unique<double[]>(Ktmp_size);
     double* T1p = T1.get();
 
-    // if lr_symmetric, we can be more clever with mem usage. T2 is used for both the
-    // second tmp in the K build, as well as the completed, pruned J build.
-    if (lr_symmetric) {
-        Ktmp_size = nbf_ * nbf_;  // size for pruned J build
-    } else {
-        Ktmp_size = std::max(nbf_ * nbf_, Ktmp_size);  // max necessary
-    }
-
-    // necessary for wcombine case for small molecules
-    Ktmp_size = std::max(Ktmp_size, nbf_ * nbf_); 
-    Ktmp_size = std::max(Ktmp_size, nthreads_ * naux_);
-
-    T2 = std::make_unique<double[]>(Ktmp_size);
+    // T2 holds either the pruned J buffer (when lr_symmetric && !do_wK) or the second K/wK transform buffer.
+    size_t T2_size = (single_Ktmp ? nbf_ * nbf_ : std::max(nbf_ * nbf_, Ktmp_size));
+    T2 = std::make_unique<double[]>(T2_size);
     double* T2p = T2.get();
 
-    double* Mp;
+    double* Mp = nullptr;
     if (!AO_core_) {
         M = std::make_unique<double[]>(tots);
         Mp = M.get();
-    } else
-        if (!wcombine_) {Mp = Ppq_.get();}
-
-    double* M1p;
-    if (wcombine_) {
-        M1p = m1Ppq_.get();
+    } else {
+        Mp = Ppq_.get();
     }
+    double* wMp = (do_wK ? wPpq_.get() : nullptr);
 
     // Transform a single batch of integrals
     size_t bcount = 0;
-    for (const auto& Qstep :Qsteps) {
+    for (const auto& Qstep : Qsteps) {
         // Qshell step info
         auto start = std::get<0>(Qstep);
         auto stop = std::get<1>(Qstep);
@@ -3133,27 +2969,23 @@ void DFHelper::compute_JK(std::vector<SharedMatrix> Cleft, std::vector<SharedMat
         timer_off("DFH: Grabbing AOs");
         if (do_J) {
             timer_on("DFH: compute_J");
-            if (wcombine_ && do_wK_) {
-                compute_J_combined(D, J, M1p, T1p, T2p, C_buffers, bcount, block_size);
+            if (lr_symmetric) {
+                compute_J_symm(D, J, Mp, T1p, T2p, C_buffers, bcount, block_size);
             } else {
-                if (lr_symmetric) {
-                    compute_J_symm(D, J, Mp, T1p, T2p, C_buffers, bcount, block_size);
-                } else {
-                    compute_J(D, J, Mp, T1p, T2p, C_buffers, bcount, block_size);
-                }
+                compute_J(D, J, Mp, T1p, T2p, C_buffers, bcount, block_size);
             }
             timer_off("DFH: compute_J");
         }
 
-        if (do_K) {
-            timer_on("DFH: compute_K");
-            compute_K(Cleft, Cright, K, T1p, T2p, Mp, bcount, block_size, C_buffers, lr_symmetric);
-            timer_off("DFH: compute_K");
+        if (do_K || do_wK) {
+            timer_on(do_K ? "DFH: compute_K" : "DFH: compute_wK");
+            compute_K(Cleft, Cright, K, wK, T1p, T2p, Mp, wMp, bcount, block_size, C_buffers, do_K, do_wK,
+                      lr_symmetric);
+            timer_off(do_K ? "DFH: compute_K" : "DFH: compute_wK");
         }
 
         bcount += block_size;
     }
-    // outfile->Printf("\n     ==> DFHelper:--End J/K Builds (disk)<==\n\n");
 }
 void DFHelper::compute_J_symm(std::vector<SharedMatrix> D, std::vector<SharedMatrix> J, double* Mp, double* T1p,
                               double* T2p, std::vector<std::vector<double>>& D_buffers, size_t bcount,
@@ -3279,74 +3111,11 @@ void DFHelper::compute_J(const std::vector<SharedMatrix> D, std::vector<SharedMa
         }
     }
 }
-void DFHelper::compute_J_combined(std::vector<SharedMatrix> D, std::vector<SharedMatrix> J, double* Mp, double* T1p, double* T2p, std::vector<std::vector<double>>& D_buffers, size_t bcount, size_t block_size) {
-//    double* coul_metp = metric_prep_core(1.0);
-    double* coul_metp;
-    std::unique_ptr<double[]> metric;
-
-
-    if (!hold_met_) {
-        metric = std::make_unique<double[]>(naux_ * naux_);
-        coul_metp = metric.get();
-        std::string filename = return_metfile(1.0);
-        get_tensor_(std::get<0>(files_[filename]), coul_metp, 0, naux_ - 1, 0, naux_ - 1);
-    } else
-        coul_metp = metric_prep_core(1.0);
-
-
-    for (size_t i = 0; i < J.size(); i++) {
-        double* Dp = D[i]->pointer()[0];
-        double* Jp = J[i]->pointer()[0];
-        memset(T1p, 0, naux_ *  nthreads_ * sizeof(double));
-        memset(T2p, 0, naux_ * sizeof(double));
-
-#pragma omp parallel for schedule(guided) num_threads(nthreads_)
-        for (size_t k = 0; k < nbf_; k++) {
-            size_t sp_size = small_skips_[k];
-            size_t jump = (AO_core_ ? big_skips_[k] + bcount * sp_size : (big_skips_[k] * block_size) / naux_ );
-            int rank = 0;
-#ifdef _OPENMP 
-            rank = omp_get_thread_num();
-#endif
-            for (size_t m = 0, sp_count = -1; m < nbf_; m++) {
-                if (schwarz_fun_index_[k * nbf_ + m]) {
-                    sp_count++;
-                    D_buffers[rank][sp_count] = Dp[nbf_ * m + k];
-                }
-            }
-            C_DGEMV('N', block_size, sp_size, 1.0, &Mp[jump], sp_size, &D_buffers[rank][0], 1, 1.0, &T1p[rank * naux_], 1);
-        }
-        //reduce
-        for (size_t k = 1; k < nthreads_; k++) {
-            for (size_t l = 0; l < naux_; l++) { T1p[l] += T1p[ k * naux_ + l ]; }
-        }
-
-        //metric contraction
-        C_DGEMV('N', naux_, naux_, 1.0, coul_metp, naux_, T1p, 1, 0.0, T2p, 1);
-
-        memset(T1p, 0, nbf_ * nbf_ * sizeof(double));
-        // comute pruned J
-#pragma omp parallel for schedule(guided) num_threads(nthreads_)
-        for (size_t k = 0; k < nbf_; k++ ) {
-            size_t sp_size = small_skips_[k];
-            size_t jump = (AO_core_ ? big_skips_[k] + bcount * sp_size : (big_skips_[k] * block_size) / naux_ );
-            C_DGEMV('T', block_size, sp_size, 1.0, &Mp[jump], sp_size, T2p, 1, 0.0, &T1p[k*nbf_], 1);
-        }
-
-        for (size_t k = 0; k < nbf_; k++) {
-            for (size_t m = 0, count = -1; m < nbf_; m++) {
-                if (schwarz_fun_index_[k * nbf_ + m]) {
-                    count++;
-                    Jp[k * nbf_ + m ] += T1p[k * nbf_ + count];
-                }
-            }
-        }
-    }
-}
 void DFHelper::compute_K(std::vector<SharedMatrix> Cleft, std::vector<SharedMatrix> Cright, std::vector<SharedMatrix> K,
-                         double* T1p, double* T2p, double* Mp, size_t bcount, size_t block_size,
-                         std::vector<std::vector<double>>& C_buffers, bool lr_symmetric) {
-    for (size_t i = 0; i < K.size(); i++) {
+                         std::vector<SharedMatrix> wK, double* T1p, double* T2p, double* Mp, double* wMp, size_t bcount,
+                         size_t block_size, std::vector<std::vector<double>>& C_buffers, bool do_K, bool do_wK,
+                         bool lr_symmetric) {
+    for (size_t i = 0; i < Cleft.size(); i++) {
         size_t nocc = Cleft[i]->colspi()[0];
         if (!nocc) {
             continue;
@@ -3354,82 +3123,27 @@ void DFHelper::compute_K(std::vector<SharedMatrix> Cleft, std::vector<SharedMatr
 
         double* Clp = Cleft[i]->pointer()[0];
         double* Crp = Cright[i]->pointer()[0];
-        double* Kp = K[i]->pointer()[0];
 
-        // compute first tmp
+        // Shared left transform J^{-1/2}(Q|mu lambda) C^L_{lambda i} reused by both K and wK.
         first_transform_pQq(nocc, bcount, block_size, Mp, T1p, Clp, C_buffers);
 
-        // compute second tmp
-        if (lr_symmetric) {
-            T2p = T1p;
-        } else {
-            first_transform_pQq(nocc, bcount, block_size, Mp, T2p, Crp, C_buffers);
+        if (do_K) {
+            double* Kp = K[i]->pointer()[0];
+            double* K_right = T1p;
+            if (!lr_symmetric) {
+                first_transform_pQq(nocc, bcount, block_size, Mp, T2p, Crp, C_buffers);
+                K_right = T2p;
+            }
+            C_DGEMM('N', 'T', nbf_, nbf_, nocc * block_size, 1.0, T1p, nocc * block_size, K_right, nocc * block_size,
+                    1.0, Kp, nbf_);
         }
 
-        // compute K
-        C_DGEMM('N', 'T', nbf_, nbf_, nocc * block_size, 1.0, T1p, nocc * block_size, T2p, nocc * block_size, 1.0, Kp,
-                nbf_);
-    }
-}
-void DFHelper::compute_wK(std::vector<SharedMatrix> Cleft, std::vector<SharedMatrix> Cright,
-                          std::vector<SharedMatrix> wK, size_t max_nocc, bool do_J, bool do_K, bool do_wK) {
-    std::vector<std::pair<size_t, size_t>> Qsteps;
-    std::tuple<size_t, size_t> info = Qshell_blocks_for_JK_build(Qsteps, max_nocc, false);
-    size_t tots = std::get<0>(info);
-    size_t totsb = std::get<1>(info);
-
-    double* wMp = wPpq_.get();
-    double* M1p = m1Ppq_.get();
-    std::vector<std::vector<double>> C_buffers(nthreads_);
-// prepare C buffers
-#pragma omp parallel num_threads(nthreads_)
-    {
-        int rank = 0;
-#ifdef _OPENMP
-        rank = omp_get_thread_num();
-#endif
-        C_buffers[rank] = std::vector<double>(nbf_ * std::max(max_nocc, nbf_));
-    }
-
-    // declare bufs
-    std::unique_ptr<double[]> T1;  // Ktmp1
-    std::unique_ptr<double[]> T2;  // Ktmp2
-
-    // allocate first Ktmp
-    size_t Ktmp_size = (!max_nocc ? totsb * 1 : totsb * max_nocc);
-    Ktmp_size = std::max(Ktmp_size * nbf_, nthreads_ * naux_);  // max necessary
-    T1 = std::make_unique<double[]>(Ktmp_size);
-    double* T1p = T1.get();
-    T2 = std::make_unique<double[]>(Ktmp_size);
-    double* T2p = T2.get();
-
-    /* The rest of the file would usually be in compute_K */
-    /* */
-    for (size_t bind = 0, bcount = 0; bind < Qsteps.size(); bind++) {
-        size_t start = std::get<0>(Qsteps[bind]);
-        size_t stop = std::get<1>(Qsteps[bind]);
-        size_t begin = Qshell_aggs_[start];
-        size_t end = Qshell_aggs_[stop + 1] - 1;
-        size_t block_size = end - begin + 1;
-        for (size_t i = 0; i < wK.size(); i++) {
-            size_t nocc = Cleft[i]->colspi()[0];
-            if (!nocc) {
-                continue;
-            }
-            double* Clp = Cleft[i]->pointer()[0];
-            double* Crp = Cright[i]->pointer()[0];
+        if (do_wK) {
             double* wKp = wK[i]->pointer()[0];
-
-            // compute first tmp
-            first_transform_pQq(nocc, bcount, block_size, M1p, T1p, Clp, C_buffers);
-            // compute second tmp
             first_transform_pQq(nocc, bcount, block_size, wMp, T2p, Crp, C_buffers);
-
-            // compute wK
             C_DGEMM('N', 'T', nbf_, nbf_, nocc * block_size, 1.0, T1p, nocc * block_size, T2p, nocc * block_size, 1.0,
                     wKp, nbf_);
         }
-        bcount += block_size;
     }
 }
 

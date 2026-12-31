@@ -562,6 +562,7 @@ def sapt_dft(
 
         core.print_out("\n   => Building SAPT JK object <= \n\n")
         sapt_jk = core.JK.build(dimer_wfn.basisset())
+        sapt_jk.set_wcombine(False)
         sapt_jk.set_do_J(True)
         sapt_jk.set_do_K(True)
         if wfn_A.functional().is_x_lrc():
@@ -574,6 +575,7 @@ def sapt_dft(
             core.print_out(
                 "      Reason: MonomerA Omega != MonomerB Omega\n\n")
             sapt_jk_B = core.JK.build(dimer_wfn.basisset())
+            sapt_jk_B.set_wcombine(False)
             sapt_jk_B.set_do_J(True)
             sapt_jk_B.set_do_K(True)
             sapt_jk_B.set_do_wK(True)

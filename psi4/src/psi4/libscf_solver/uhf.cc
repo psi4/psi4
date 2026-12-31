@@ -387,7 +387,7 @@ double UHF::compute_E() {
 #endif
 
     double exchange_E = 0.0;
-    if (functional_->is_x_hybrid()) {
+    if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
         exchange_E -= alpha * Da_->vector_dot(Ka_);
         exchange_E -= alpha * Db_->vector_dot(Kb_);
     }
@@ -648,6 +648,7 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
 #endif
 
     std::vector<SharedMatrix> ret;
+    const bool wcombine = functional_->is_x_lrc() && jk_->get_wcombine();
     if (combine) {
         for (size_t i = 0; i < nvecs; i++) {
             // Scale the Xa -> alpha Coulomb terms.
@@ -660,7 +661,7 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
                 J[i]->axpy(2.0, Vx[2 * i]);
                 J[nvecs + i]->axpy(2.0, Vx[2 * i + 1]);
             }
-            if (functional_->is_x_hybrid()) {
+            if (functional_->is_x_hybrid() && !wcombine) {
                 J[i]->axpy(-alpha, K[i]);
                 J[i]->axpy(-alpha, K[i]->transpose());
 
@@ -668,11 +669,12 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
                 J[nvecs + i]->axpy(-alpha, K[nvecs + i]->transpose());
             }
             if (functional_->is_x_lrc()) {
-                J[i]->axpy(-beta, wK[i]);
-                J[i]->axpy(-beta, wK[i]->transpose());
+                const double wscale = wcombine ? -1.0 : -beta;
+                J[i]->axpy(wscale, wK[i]);
+                J[i]->axpy(wscale, wK[i]->transpose());
 
-                J[nvecs + i]->axpy(-beta, wK[nvecs + i]);
-                J[nvecs + i]->axpy(-beta, wK[nvecs + i]->transpose());
+                J[nvecs + i]->axpy(wscale, wK[nvecs + i]);
+                J[nvecs + i]->axpy(wscale, wK[nvecs + i]->transpose());
             }
             if (V_ext_pert.size()) {
                 J[i]->axpy(2.0, V_ext_pert[2 * i]);
@@ -682,11 +684,6 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
             ret.push_back(J[nvecs + i]);
         }
     } else {
-        if (jk_->get_wcombine()) {
-            throw PSIEXCEPTION(
-                "UHF::twoel_Hx user asked for wcombine but combine==false in SCF::twoel_Hx. Please set wcombine false "
-                "in your input.");
-        }
         for (size_t i = 0; i < nvecs; i++) {
             // Add opposite-spin terms to alpha.
             J[i]->add(J[nvecs + i]);
@@ -703,7 +700,11 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
             }
             ret.push_back(J[i]);
             ret.push_back(J[nvecs + i]);
-            if (functional_->is_x_hybrid()) {
+            if (wcombine) {
+                // wK already holds alpha * K + beta * wK_raw
+                ret.push_back(wK[i]);
+                ret.push_back(wK[nvecs + i]);
+            } else if (functional_->is_x_hybrid()) {
                 K[i]->scale(alpha);
                 K[nvecs + i]->scale(alpha);
                 if (functional_->is_x_lrc()) {
