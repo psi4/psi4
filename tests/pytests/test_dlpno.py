@@ -248,3 +248,44 @@ def test_dlpno_dipole_pair_correction():
     # The dipole approximation and explicit SC-LMP2 differ by about 4% here.
     assert sc_lmp2 < -1.0e-8, f"Expected a nonzero distant-pair energy, got {sc_lmp2}"
     assert compare_values(sc_lmp2, dipole, 0.10 * abs(sc_lmp2), "dipole vs. SC-LMP2 distant-pair energy")
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("write_amplitudes", [False, True], ids=["core", "disk"])
+def test_dlpno_t_thread_independence(write_amplitudes):
+    """The iterative (T) energy must not depend on the number of threads, even far from convergence."""
+
+    water = psi4.geometry("""
+        O
+        H 1 0.957
+        H 1 0.957 2 104.5
+        symmetry c1
+    """)
+
+    psi4.set_options({
+        "basis": "6-31g",
+        "df_basis_scf": "cc-pvdz-jkfit",
+        "df_basis_cc": "cc-pvdz-ri",
+        "freeze_core": True,
+        "scf_type": "df",
+        "cc_type": "df",
+        "d_convergence": 1.0e-10,
+        # Tight thresholds hide the order of the T3 updates, since every order converges to the same energy.
+        "e_convergence": 1.0e-5,
+        "r_convergence": 1.0e-5,
+        "dlpno_toggle_memory": False,
+        "write_triples_amplitudes": write_amplitudes,
+    })
+
+    nthreads = psi4.core.get_num_threads()
+    correction = {}
+    try:
+        for n in (1, 4):
+            psi4.set_num_threads(n)
+            psi4.energy("dlpno-ccsd(t)", molecule=water)
+            correction[n] = psi4.variable("(T) CORRECTION ENERGY")
+            psi4.core.clean()
+    finally:
+        psi4.set_num_threads(nthreads)
+
+    assert compare_values(correction[1], correction[4], 10, "(T) correction: 1 vs. 4 threads")
