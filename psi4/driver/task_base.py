@@ -186,24 +186,27 @@ class AtomicComputer(BaseComputer):
         # from psi4.driver import schema_wrapper
         # self.result = schema_wrapper.run_qcschema(self.plan())
         # ... OR ...
-        self.result = qcng.compute(
-            self.plan(),
-            "psi4",
-            raise_error=True,
-            # local_options below suitable for serial mode where each job takes all the resources of the parent Psi4 job.
-            #   distributed runs through QCFractal will likely need a different setup.
-            task_config={
-                # B -> GiB
-                "memory": core.get_memory() / (2 ** 30),
-                "ncores": core.get_num_threads(),
-            },
-        )
+        try:
+            self.result = qcng.compute(
+                self.plan(),
+                "psi4",
+                raise_error=True,
+                # local_options below suitable for serial mode where each job takes all the resources of the parent Psi4 job.
+                #   distributed runs through QCFractal will likely need a different setup.
+                task_config={
+                    # B -> GiB
+                    "memory": core.get_memory() / (2 ** 30),
+                    "ncores": core.get_num_threads(),
+                },
+            )
+        finally:
+            # The job has closed the output file. Reopen it also after a failure, else the next output segfaults.
+            core.set_output_file(gof, True)
+            core.reopen_outfile()
         # ... END
 
         #pp.pprint(self.result.model_dump())
         #print(f"... JSON returns {self.result.success} >>>")
-        core.set_output_file(gof, True)
-        core.reopen_outfile()
         logger.debug(pp.pformat(self.result.model_dump()))
         if stdout := self.result.model_dump()["stdout"]:
             core.print_out(_drink_filter(stdout))

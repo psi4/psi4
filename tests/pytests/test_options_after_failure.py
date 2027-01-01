@@ -59,6 +59,27 @@ def test_failed_composite_keeps_session_options(run):
     assert _changed_options() == before
 
 
+@COMPOSITES
+def test_session_output_reopened_after_failed_composite(run, tmp_path):
+    previous = psi4.core.get_output_file()
+    session = str(tmp_path / "session.out")
+    psi4.core.set_output_file(session, False)
+    try:
+        mol = psi4.geometry("He 0 0 0\n--\nHe 0 0 3")
+        psi4.set_options({"scf_type": "df", "scf__maxiter": 1})
+        with pytest.raises(Exception, match="converge"):
+            run(mol)
+        # Stop here if it is not reopened, as the next calculation would segfault
+        assert psi4.core.get_output_file() == session
+        psi4.set_options({"scf__maxiter": 50})
+        psi4.energy("hf/cc-pvdz", molecule=mol)
+        psi4.core.flush_outfile()
+        with open(session) as f:
+            assert "Energy and wave function converged" in f.read()
+    finally:
+        psi4.core.set_output_file(previous, True)
+
+
 @pytest.mark.parametrize("keywords, success", [
     pytest.param({}, True, id="converged"),
     pytest.param({"maxiter": 1}, False, id="unconverged"),
