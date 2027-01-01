@@ -25,6 +25,9 @@
  *
  * @END LICENSE
  */
+// The interface to cuEST was contributed by NVIDIA under the following terms:
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: LGPL-3.0-only
 
 #ifndef HF_H
 #define HF_H
@@ -71,6 +74,11 @@ class HF : public Wavefunction {
     SharedMatrix Vb_;
     /// The orthogonalization matrix (symmetric or canonical)
     SharedMatrix X_;
+#ifdef USING_cuEST
+    /// Device copy of X
+    std::vector<double *> d_X_;
+#endif
+
     /// List of external potentials to add to Fock matrix and updated at every iteration
     /// e.g. PCM potential
     std::vector<SharedMatrix> external_potentials_;
@@ -263,6 +271,12 @@ class HF : public Wavefunction {
     /// Run the SCF through OpenOrbitalOptimizer. Returns whether it stopped at the
     /// second-order handoff point rather than finishing the SCF itself.
     virtual bool openorbital_scf() { throw PSIEXCEPTION("openorbital_scf is virtual; it has not been implemented for your class"); };
+
+    /// SO-basis orbital columns (one block per irrep) as a single C1 AO-basis matrix,
+    /// columns concatenated irrep by irrep and multiplied by scale. Used to hand
+    /// OpenOrbitalOptimizer's trial orbitals to VBase::set_Cocc, which the cuEST XC
+    /// path builds V from (it does not read the density given to set_D).
+    SharedMatrix so_columns_to_ao(const SharedMatrix& Cso, double scale) const;
 
     /// What the last OpenOrbitalOptimizer iteration reached: the energy change it reported and
     /// the orbital gradient, scaled as the first-order loop measures it. Recorded as the

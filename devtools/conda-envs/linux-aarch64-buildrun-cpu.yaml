@@ -10,15 +10,10 @@ dependencies:
   - blas-devel                # req'd with libblas
   - c-compiler<2
   - cxx-compiler<2
-  - libblas=*=*_mkl
-  - libgcc=16.1.0=h110b43a_1  # req'd with cxx-compiler
-  - libgfortran=16.1.0=h719f0c7_1  # req'd with cxx-compiler
-  - libgfortran5=16.1.0=h94075d5_1  # req'd with cxx-compiler
-  - libgomp=16.1.0=h8ee18e1_1  # req'd with cxx-compiler
-  - libstdcxx=16.1.0=hae5796f_1  # req'd with cxx-compiler
-  - libwinpthread=12.0.0.r4.gg4f2fc60ca=h57928b3_10  # req'd with cxx-compiler
+  - libblas=*=*_openblas
   - llvm-openmp
   - numpy
+  - openblas=*=openmp*        # req'd with libblas; For the case of linux-64 or linux-aarch64 and OpenBLAS, the openmp variant needs to be specified.
   - pip                       # req'd with python; Package installer not strictly needed but needs to be tied to this python if used.
   - pybind11
   - python
@@ -29,37 +24,19 @@ dependencies:
   - libint
   #- libint-cxx-devel=*=lite*  # opt'l with libint; Optionally for linux-64, use a low-AM libint to be supplemented with libcint. Needs `-DMAX_AM_ERI=4`
   - libint-cxx-devel          # req'd with libint; Required to bring libboost-headers and eigen to compile against.
-  - libxc-c=7.1.2
+  - libxc-c=7.2.1=cpu_*
   - optking>=0.5.0
   - qcelemental>=0.50.4
   - qcengine>=0.52.0
-    # buildtime optional
-  - dkh
-  - integratorxx
-  - libcint>=6.1.2
-  - libecpint
-  - opentrustregion
-  - pcmsolver
-  - zlib                      # req'd with pcmsolver
     # runtime required
   - msgpack-python            # req'd with qcelemental
   - networkx                  # req'd with qcelemental
   - pydantic>=2.11.0,<3       # req'd with qcelemental; For Py >=v3.14, require Pydantic v2.12.
   - scipy
   - setuptools                # req'd with qcelemental; Needed for qcelemental cmake detection.
-    # runtime optional
-  - basis_set_exchange
-  - dftd3-python>=1.3.0
-  - dftd4-python>=4.1.0
-  - gcp-correction
-  - geometric
-  - i-pi==3.1.0
-  - pygdma
-  - pylibefp
-  - pymdi=*=*nompi*
-  - qcmanybody>=0.7.1
-  - toml                      # req'd with dftd4-python; Needed for qcengine/dftd4-python interface.
     # test
+  - h5py
+  - memory_profiler
   - pandas
   - pytest
   - pytest-xdist              # req'd with pytest; Parallel runner not strictly needed but very handy.

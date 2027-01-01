@@ -29,6 +29,7 @@
 The SCF iteration functions
 """
 import math
+import time
 
 import numpy as np
 
@@ -85,6 +86,7 @@ def scf_compute_energy(self):
         self.initialize()
     self.iteration_energies = []
 
+    _t_iter_start = time.perf_counter()
     try:
         self.iterations()
     except SCFConvergenceError as e:
@@ -102,7 +104,15 @@ def scf_compute_energy(self):
     else:
         core.print_out("  Energy and wave function converged.\n\n")
 
+    _t_final_start = time.perf_counter()
     scf_energy = self.finalize_energy()
+    _t_final_end = time.perf_counter()
+
+    core.print_out("\n  ==> SCF Phase Timing <==\n\n")
+    core.print_out("    Iterations:      %7.3fs\n" % (_t_final_start - _t_iter_start))
+    core.print_out("    Finalize:        %7.3fs\n" % (_t_final_end - _t_final_start))
+    core.print_out("\n")
+
     return scf_energy
 
 
@@ -126,10 +136,10 @@ def initialize_jk(self, memory, jk=None):
     jk.set_memory(memory)
     jk.set_do_K(functional.is_x_hybrid())
     jk.set_do_wK(functional.is_x_lrc())
-    jk.set_omega(functional.x_omega())
+    jk.set_omega(functional.x_omega() if functional.is_x_lrc() else 0.0)
 
     jk.set_omega_alpha(functional.x_alpha())
-    jk.set_omega_beta(functional.x_beta())
+    jk.set_omega_beta(functional.x_beta() if functional.is_x_lrc() else 0.0)
 
     jk.initialize()
     jk.print_header()
@@ -137,6 +147,7 @@ def initialize_jk(self, memory, jk=None):
 
 def scf_initialize(self):
     """Specialized initialization, compute integrals and does everything to prepare for iterations"""
+    _t_init_start = time.perf_counter()
 
     # Figure out memory distributions
 
@@ -202,13 +213,16 @@ def scf_initialize(self):
     if self.attempt_number_ == 1:
         mints = core.MintsHelper(self.basisset())
 
+        _t0 = time.perf_counter()
         if initialize_jk_obj:
             self.initialize_jk(self.memory_jk_, jk=jk)
+        _t1 = time.perf_counter()
         if self.V_potential():
             self.V_potential().build_collocation_cache(self.memory_collocation_)
         core.timer_on("HF: Form core H")
         self.form_H()
         core.timer_off("HF: Form core H")
+        _t2 = time.perf_counter()
 
         if efp_enabled:
             # EFP: Add in permanent moment contribution and cache
@@ -225,6 +239,7 @@ def scf_initialize(self):
         core.timer_on("HF: Form S/X")
         self.form_Shalf()
         core.timer_off("HF: Form S/X")
+        _t3 = time.perf_counter()
 
         core.print_out("\n  ==> Pre-Iterations <==\n\n")
 
@@ -235,6 +250,7 @@ def scf_initialize(self):
         core.timer_on("HF: Guess")
         self.guess()
         core.timer_off("HF: Guess")
+        _t4 = time.perf_counter()
 
         optstash.restore()
 
@@ -246,6 +262,16 @@ def scf_initialize(self):
                 self.print_preiterations(small=lack_occupancy)
             else:
                 self.print_preiterations(small=lack_occupancy)
+
+        _t5 = time.perf_counter()
+        core.print_out("\n  ==> SCF Init Timing <==\n\n")
+        core.print_out("    Pre-JK setup:    %7.3fs\n" % (_t0 - _t_init_start))
+        core.print_out("    JK init:         %7.3fs\n" % (_t1 - _t0))
+        core.print_out("    Form core H:     %7.3fs\n" % (_t2 - _t1))
+        core.print_out("    Form S/X:        %7.3fs\n" % (_t3 - _t2))
+        core.print_out("    SAD guess:       %7.3fs\n" % (_t4 - _t3))
+        core.print_out("    Print/other:     %7.3fs\n" % (_t5 - _t4))
+        core.print_out("    Total init:      %7.3fs\n\n" % (_t5 - _t_init_start))
 
     else:
         # We're reading the orbitals from the previous set of iterations.
@@ -337,7 +363,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
     first_label = _LABELS[first_module]
     second_label = _LABELS[second_module] if soscf_enabled else "off"
     core.print_out(f"  The orbital optimizer module is {first_label}, second-order {second_label}\n\n")
-    core.print_out("%s                        Total Energy        Delta E     %s |[F,P]|\n\n" %
+    core.print_out("%s                        Total Energy        Delta E     %s |[F,P]|    Wall\n\n" %
                    ("   " if is_dfjk else "", "RMS" if diis_rms else "MAX"))
 
     # Whether a first-order package stopped deliberately at the second-order handoff point,
@@ -354,8 +380,8 @@ def scf_iterate(self, e_conv=None, d_conv=None):
             self.find_occupation()
             ene_sad = self.compute_E()
             core.print_out(
-                "   @%s%s iter %3s: %20.14f   %12.5e   %-11.5e %s\n" %
-                ("DF-" if is_dfjk else "", reference, "SAD", ene_sad, ene_sad, 0.0, ""))
+                "   @%s%s iter %3s: %20.14f   %12.5e   %-11.5e %8s %s\n" %
+                ("DF-" if is_dfjk else "", reference, "SAD", ene_sad, ene_sad, 0.0, "", ""))
         if core.get_option("SCF", "GUESS") == "READ" and self.iteration_ <= 0:
             self.form_G()
             self.form_initial_F()
@@ -433,6 +459,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
     polish = None
 
     while True:
+        iter_t0 = time.perf_counter()
         self.iteration_ += 1
 
         diis_performed = False
@@ -454,10 +481,13 @@ def scf_iterate(self, e_conv=None, d_conv=None):
         SCFE = 0.0
         self.clear_external_potentials()
 
+        _it0 = _it1 = _it2 = _it3 = _it4 = _it5 = _it6 = time.perf_counter()
+        _iter_detailed = False
         # Two-electron contribution to Fock matrix from self.jk()
         core.timer_on("HF: Form G")
         self.form_G()
         core.timer_off("HF: Form G")
+        _it1 = time.perf_counter()
 
         # Check if special J/K construction algorithms were used
         incfock_performed = hasattr(self.jk(), "do_incfock_iter") and self.jk().do_incfock_iter()
@@ -472,6 +502,15 @@ def scf_iterate(self, e_conv=None, d_conv=None):
             SCFE += upcm
             self.push_back_external_potential(Vpcm)
         self.set_variable("PCM POLARIZATION ENERGY", upcm)  # P::e PCM
+        self.set_energies("PCM Polarization", upcm)
+
+        if core.get_option('SCF', 'CUEST_PCM'):
+            Dt = self.Da().clone()
+            Dt.add(self.Db())
+            upcm, Vpcm = self.get_cuestPCM().compute_PCM_terms(Dt)
+            SCFE += upcm
+            self.push_back_external_potential(Vpcm)
+        self.set_variable("PCM POLARIZATION ENERGY", upcm)  # P::e CUEST PCM
         self.set_energies("PCM Polarization", upcm)
 
         uddx = 0.0
@@ -510,6 +549,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
             self.Fb().print_out()
 
         SCFE += self.compute_E()
+        _it2 = time.perf_counter()
         if efp_enabled:
             global efp_Dt_psi4_yo
 
@@ -561,8 +601,8 @@ def scf_iterate(self, e_conv=None, d_conv=None):
                 # numbering in its own table, so the row would otherwise go missing from
                 # this one while still counting in SCF ITERATIONS.
                 core.print_out(
-                    "   @%s%s iter %3s: %20.14f   %12.5e   %-11.5e %s\n" %
-                    ("DF-" if is_dfjk else "", reference, self.iteration_, SCFE, Ediff, Dnorm,
+                    "   @%s%s iter %3s: %20.14f   %12.5e   %-11.5e %8s %s\n" %
+                    ("DF-" if is_dfjk else "", reference, self.iteration_, SCFE, Ediff, Dnorm, "",
                      "Handoff"))
                 otr_outcome = otr_proc.run(self, e_conv, d_conv)
                 if otr_outcome is not otr_proc.NEEDS_POLISH:
@@ -620,6 +660,8 @@ def scf_iterate(self, e_conv=None, d_conv=None):
 
             else:
                 # Run DIIS
+                _iter_detailed = False  # toggle for cuEST printing
+                _it3 = time.perf_counter()
                 core.timer_on("HF: DIIS")
                 diis_performed = False
                 add_to_diis_subspace = self.diis_enabled_ and self.iteration_ >= self.diis_start_
@@ -632,6 +674,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
                         status.append(engine_used)
 
                 core.timer_off("HF: DIIS")
+                _it4 = time.perf_counter()
 
                 if verbose > 4 and diis_performed:
                     core.print_out("  After DIIS:\n")
@@ -647,6 +690,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
                 else:
                     self.form_C()
                 core.timer_off("HF: Form C")
+                _it5 = time.perf_counter()
 
                 if self.MOM_performed_:
                     status.append("MOM")
@@ -666,6 +710,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
         core.timer_on("HF: Form D")
         self.form_D()
         core.timer_off("HF: Form D")
+        _it6 = time.perf_counter()
 
         self.set_variable("SCF ITERATION ENERGY", SCFE)
         core.set_variable("SCF D NORM", Dnorm)
@@ -687,10 +732,18 @@ def scf_iterate(self, e_conv=None, d_conv=None):
             self.Db().print_out()
 
         # Print out the iteration
+        iter_wall = time.perf_counter() - iter_t0
         core.print_out(
-            "   @%s%s iter %3s: %20.14f   %12.5e   %-11.5e %s\n" %
+            "   @%s%s iter %3s: %20.14f   %12.5e   %-11.5e %7.2fs %s\n" %
             ("DF-" if is_dfjk else "", reference, "SAD" if
-             ((self.iteration_ == 0) and self.sad_) else self.iteration_, SCFE, Ediff, Dnorm, '/'.join(status)))
+             ((self.iteration_ == 0) and self.sad_) else self.iteration_, SCFE, Ediff, Dnorm, iter_wall, '/'.join(status)))
+
+        if _iter_detailed:
+            core.print_out(
+                "    iter breakdown: G=%5.1fms F+E=%5.1fms DIIS=%5.1fms C=%5.1fms D=%5.1fms other=%5.1fms\n" %
+                ((_it1 - _it0) * 1000, (_it2 - _it1) * 1000, (_it4 - _it3) * 1000,
+                 (_it5 - _it4) * 1000, (_it6 - _it5) * 1000,
+                 (iter_wall - (_it1 - _it0) - (_it2 - _it1) - (_it4 - _it3) - (_it5 - _it4) - (_it6 - _it5)) * 1000))
 
         # if a an excited MOM is requested but not started, don't stop yet
         # Note that MOM_performed_ just checks initialization, and our convergence measures used the pre-MOM orbitals
@@ -928,7 +981,6 @@ def scf_finalize_energy(self):
     for k, v in self.variables().items():
         core.set_variable(k, v)
 
-    # TODO re-enable
     self.finalize()
     if self.V_potential():
         self.V_potential().clear_collocation_cache()
@@ -967,7 +1019,7 @@ def scf_print_energies(self):
         core.print_out("    DFT Exchange-Correlation Energy = {:24.16f}\n".format(exc))
         core.print_out("    Empirical Dispersion Energy =     {:24.16f}\n".format(ed))
         core.print_out("    VV10 Nonlocal Energy =            {:24.16f}\n".format(evv10))
-    if core.get_option('SCF', 'PCM'):
+    if core.get_option('SCF', 'PCM') or core.get_option('SCF', 'CUEST_PCM'):
         core.print_out("    PCM Polarization Energy =         {:24.16f}\n".format(epcm))
     if core.get_option('SCF', 'DDX'):
         core.print_out("    DD Solvation Energy =            {:24.16f}\n".format(edd))
@@ -1210,11 +1262,15 @@ def _validate_soscf():
 
     """
     enabled = core.get_option('SCF', 'SOSCF')
+
     if enabled:
         start_iter = core.get_option('SCF', 'SOSCF_START')
         if start_iter < 1:
             raise ValidationError('SCF SOSCF_START ({}) must be at least 1'.format(start_iter))
 
+        if core.get_option('SCF', 'USE_CUEST'):
+            core.print_out("\nWARNING: SOSCF disabled because USE_CUEST is enabled\n")
+            return False
         start = core.get_option('SCF', 'SOSCF_START_CONVERGENCE')
         if start < 0.0:
             raise ValidationError('SCF SOSCF_START_CONVERGENCE ({}) must be positive'.format(start))

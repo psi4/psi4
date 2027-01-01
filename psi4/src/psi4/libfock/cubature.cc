@@ -25,6 +25,9 @@
  *
  * @END LICENSE
  */
+// The interface to cuEST was contributed by NVIDIA under the following terms:
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: LGPL-3.0-only
 
 #include "cubature.h"
 #include "gridblocker.h"
@@ -51,6 +54,12 @@
 
 #ifdef _OPENMP
 #include <omp.h>
+#endif
+
+#ifdef USING_cuEST
+#include <cuest.h>
+#include "psi4/libfock/cuESTCommon.h"
+extern cuestHandle_t cuest_handle;
 #endif
 
 #ifdef USING_BrianQC
@@ -2327,6 +2336,24 @@ const std::vector<MassPoint>& StandardGridMgr::GetSG1grid(int Z) {
     }
     return SG1_grids_[Z];
 }
+const std::vector<double> &StandardGridMgr::GetSG0rparams(int Z) {
+    return SG0_rparams_[Z];
+}
+const std::vector<double> &StandardGridMgr::GetSG0wparams(int Z) {
+    return SG0_wparams_[Z];
+}
+const std::vector<uint64_t> &StandardGridMgr::GetSG0npoints(int Z) {
+    return SG0_npoints_[Z];
+}
+const std::vector<double> &StandardGridMgr::GetSG1rparams(int Z) {
+    return SG1_rparams_[Z];
+}
+const std::vector<double> &StandardGridMgr::GetSG1wparams(int Z) {
+    return SG1_wparams_[Z];
+}
+const std::vector<uint64_t> &StandardGridMgr::GetSG1npoints(int Z) {
+    return SG1_npoints_[Z];
+}
 
 void StandardGridMgr::makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme,
                                                     std::vector<MassPoint>& grid_out) {
@@ -2412,6 +2439,26 @@ void StandardGridMgr::Initialize_SG0() {
             }
 #endif
             std::vector<MassPoint> grid(SG0specs[Z].npts);
+            // Per-shell data for cuEST, innermost shell first to match the PruneGroup
+            // order, the same orientation makeCubatureGridFromPruneSpec uses (#3628).
+            SG0_rparams_[Z].resize(SG0specs[Z].nrad);
+            SG0_wparams_[Z].resize(SG0specs[Z].nrad);
+            RadialGridMgr::makeRadialGrid(SG0specs[Z].nrad, "MULTIEXP", SG0_rparams_[Z].data(), SG0_wparams_[Z].data(), SG0specs[Z].rparam);
+            if (RadialGridMgr::isOutermostFirst(SG0specs[Z].nrad, SG0_rparams_[Z].data())) {
+                std::reverse(SG0_rparams_[Z].begin(), SG0_rparams_[Z].end());
+                std::reverse(SG0_wparams_[Z].begin(), SG0_wparams_[Z].end());
+            }
+            SG0_npoints_[Z].resize(SG0specs[Z].nrad);
+            int count = 0;
+            for (int i_grp = 0; SG0specs[Z].group[i_grp].npts != 0; i_grp++) {
+                int npts = SG0specs[Z].group[i_grp].npts;
+                int nreps = SG0specs[Z].group[i_grp].nreps;
+                for (int i_rep = 0; i_rep < nreps; i_rep++) {
+                    SG0_npoints_[Z][count] = npts;
+                    count++;
+                }
+            }
+            assert(SG0specs[Z].nrad == count);
             makeCubatureGridFromPruneSpec(SG0specs[Z], "MULTIEXP", grid);
             SG0_grids_[Z] = grid;
 #ifdef USING_BrianQC
@@ -2453,6 +2500,26 @@ void StandardGridMgr::Initialize_SG1() {
         spec.rparam = SG1radii[Z];
         // Make the grid
         std::vector<MassPoint> grid(spec.npts);
+        // Per-shell data for cuEST, innermost shell first to match the PruneGroup
+        // order, the same orientation makeCubatureGridFromPruneSpec uses (#3628).
+        SG1_rparams_[Z].resize(spec.nrad);
+        SG1_wparams_[Z].resize(spec.nrad);
+        RadialGridMgr::makeRadialGrid(spec.nrad, "EM", SG1_rparams_[Z].data(), SG1_wparams_[Z].data(), spec.rparam);
+        if (RadialGridMgr::isOutermostFirst(spec.nrad, SG1_rparams_[Z].data())) {
+            std::reverse(SG1_rparams_[Z].begin(), SG1_rparams_[Z].end());
+            std::reverse(SG1_wparams_[Z].begin(), SG1_wparams_[Z].end());
+        }
+        SG1_npoints_[Z].resize(spec.nrad);
+        int count = 0;
+        for (int i_grp = 0; spec.group[i_grp].npts != 0; i_grp++) {
+            int npts = spec.group[i_grp].npts;
+            int nreps = spec.group[i_grp].nreps;
+            for (int i_rep = 0; i_rep < nreps; i_rep++) {
+                SG1_npoints_[Z][count] = npts;
+                count++;
+            }
+        }
+        assert(spec.nrad == count);
         makeCubatureGridFromPruneSpec(spec, "EM", grid);
         SG1_grids_[Z] = grid;
 #ifdef USING_BrianQC
@@ -3160,8 +3227,136 @@ int RadialPruneMgr::ShellPruning(int ri, int Z, int radial_pts) {
     return LebedevGridMgr::findNPointsByOrder_roundUp(pruned_order);
 }
 
-void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
+void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt, bool is_cuest) {
     options_ = opt;  // Save a copy
+
+#ifdef USING_cuEST
+    if (is_cuest) {
+        cuest_common::ensure_cuest_initialized();
+        cuestAtomGridParameters_t atom_grid_params;
+        CHECK_CUEST(cuestParametersCreate(CUEST_ATOMGRID_PARAMETERS, &atom_grid_params));
+        uint64_t natom = molecule_->natom();
+        Matrix geom = molecule_->geometry();
+        RadialPruneMgr prune(opt);
+
+        std::vector<cuestAtomGrid_t> atom_grids(natom);
+        for (int A = 0; A < natom; A++) {
+            int Z = molecule_->true_atomic_number(A);
+            std::vector<double> rvalues;
+            std::vector<double> wvalues;
+            std::vector<uint64_t> nangpts;
+            double alpha = 0;
+            assert (rvalues.size() == wvalues.size() && rvalues.size() == nangpts.size());
+            switch (opt.namedGrid) {
+                case -1:
+                    rvalues.resize(opt.nradpts);
+                    wvalues.resize(opt.nradpts);
+                    nangpts.resize(opt.nradpts);
+                    alpha = GetBSRadius(Z) * opt.bs_radius_alpha;
+                    RadialGridMgr::makeRadialGrid(opt.nradpts,
+                        RadialGridMgr::MuraKnowlesHack(opt.radscheme, Z),
+                        rvalues.data(),
+                        wvalues.data(),
+                        alpha
+                        );
+                    for (int i = 0; i < opt.nradpts; i++) {
+                        if (opt.prunetype == "REGION") {
+                            if (opt.prunescheme == "TREUTLER") {
+                                nangpts[i] = prune.TreutlerShellPruning(i, Z, opt.nradpts);
+                            } else if (opt.prunescheme == "ROBUST") {
+                                nangpts[i] = prune.ShellPruning(i, Z, opt.nradpts);
+                            }
+                        } else if (opt.prunetype == "FUNCTION" || opt.prunescheme == "NONE") {
+                            nangpts[i] = prune.GetPrunedNumAngPts(rvalues[i] / alpha);
+                        }
+                    }
+                  break;
+                case 0:
+                    rvalues = StandardGridMgr::GetSG0rparams(Z);
+                    wvalues = StandardGridMgr::GetSG0wparams(Z);
+                    nangpts = StandardGridMgr::GetSG0npoints(Z);
+                    break;
+                case 1:
+                    rvalues = StandardGridMgr::GetSG1rparams(Z);
+                    wvalues = StandardGridMgr::GetSG1wparams(Z);
+                    nangpts = StandardGridMgr::GetSG1npoints(Z);
+                    break;
+            }
+            uint64_t nradial = rvalues.size();
+            // cuEST requires every angular count to be a genuine Lebedev number.  Psi4's
+            // Lebedev table begins with a non-Lebedev {order 0, 1 point} entry, so whenever a
+            // pruning function drives nominal_order * f(rho) <= 0, GetPrunedNumAngPts returns
+            // 1 and cuEST rejects the whole molecular grid with an opaque status code.  The
+            // Gaussian pruning schemes reach that regime routinely: P_GAUSSIAN beyond
+            // rho ~ 7.9, D_GAUSSIAN beyond rho ~ 5.6 (and below rho ~ 1e-6), LOG_GAUSSIAN on
+            // the innermost shells once DFT_PRUNING_ALPHA >~ 0.2.  Promote those shells to the
+            // smallest real Lebedev rule (6 points) so the grid is buildable, and say so.
+            uint64_t n_promoted = 0;
+            for (uint64_t i = 0; i < nradial; i++) {
+                if (nangpts[i] < 6) {
+                    nangpts[i] = 6;
+                    n_promoted++;
+                }
+            }
+            if (n_promoted > 0 && opt.print > 0) {
+                outfile->Printf(
+                    "    cuEST grid: promoted %zu of %zu radial shells on atom %d from psi4's\n"
+                    "                1-point rule to the 6-point Lebedev rule; cuEST accepts\n"
+                    "                only genuine Lebedev counts.  Pruning scheme '%s' is very\n"
+                    "                aggressive for this grid.\n",
+                    static_cast<size_t>(n_promoted), static_cast<size_t>(nradial), A,
+                    opt.prunescheme.c_str());
+            }
+            // Record the nominal quadrature size for reporting; see cuest_npoints_.
+            for (uint64_t i = 0; i < nradial; i++) cuest_npoints_ += nangpts[i];
+            CHECK_CUEST(cuestAtomGridCreate(
+                cuest_handle,
+                nradial,
+                rvalues.data(),
+                wvalues.data(),
+                nangpts.data(),
+                atom_grid_params,
+                &atom_grids[A]
+            ));
+        }
+        CHECK_CUEST(cuestParametersDestroy(CUEST_ATOMGRID_PARAMETERS, atom_grid_params));
+        cuestMolecularGridParameters_t molecular_grid_params;
+        CHECK_CUEST(cuestParametersCreate(CUEST_MOLECULARGRID_PARAMETERS, &molecular_grid_params));
+        std::unique_ptr<cuestWorkspaceDescriptor_t> tmp_workspace_descriptor(new cuestWorkspaceDescriptor_t);
+        std::unique_ptr<cuestWorkspaceDescriptor_t> persistent_workspace_descriptor(new cuestWorkspaceDescriptor_t);
+        CHECK_CUEST(cuestMolecularGridCreateWorkspaceQuery(
+            cuest_handle,
+            natom,
+            atom_grids.data(),
+            geom.pointer()[0],
+            molecular_grid_params,
+            persistent_workspace_descriptor.get(),
+            tmp_workspace_descriptor.get(),
+            nullptr
+        ));
+        cuestWorkspace_t *tmp_workspace = cuest_common::allocateWorkspace(tmp_workspace_descriptor.get());
+        cuest_molecular_grid_ws_ptr_ = cuest_common::allocateWorkspace(persistent_workspace_descriptor.get());
+
+        CHECK_CUEST(cuestMolecularGridCreate(
+            cuest_handle,
+            natom,
+            atom_grids.data(),
+            geom.pointer()[0],
+            molecular_grid_params,
+            cuest_molecular_grid_ws_ptr_,
+            tmp_workspace,
+            &cuest_molecular_grid_
+        ));
+        CHECK_CUEST(cuestParametersDestroy(CUEST_MOLECULARGRID_PARAMETERS, molecular_grid_params));
+        for (int A = 0; A < natom; A++) {
+            CHECK_CUEST(cuestAtomGridDestroy(atom_grids[A]));
+        }
+        cuest_common::freeWorkspace(tmp_workspace);
+        // We don't need to build the rest of the psi4 data; only the cuEST grids will be needed.
+        return;
+    }
+#endif
+
     atomic_grids_.clear();
     atomic_grids_.resize(molecule_->natom());
 
@@ -3635,30 +3830,32 @@ void BlockOPoints::print(std::string out, int print) {
         printer->Printf("\n\n");
     }
 }
-DFTGrid::DFTGrid(std::shared_ptr<Molecule> molecule, std::shared_ptr<BasisSet> primary, Options &options)
+DFTGrid::DFTGrid(std::shared_ptr<Molecule> molecule, std::shared_ptr<BasisSet> primary, Options &options,
+                 bool use_cuest)
     : MolecularGrid(molecule), primary_(primary), options_(options) {
     std::map<std::string, std::string> str_opts_map;
     std::map<std::string, int> int_opts_map;
     std::map<std::string, double> float_opts_map;
-    buildGridFromOptions(int_opts_map, str_opts_map, float_opts_map);
+    buildGridFromOptions(int_opts_map, str_opts_map, float_opts_map, use_cuest);
 }
 DFTGrid::DFTGrid(std::shared_ptr<Molecule> molecule, std::shared_ptr<BasisSet> primary,
-                 std::map<std::string, int> int_opts_map, std::map<std::string, std::string> str_opts_map, Options &options)
+                 std::map<std::string, int> int_opts_map, std::map<std::string, std::string> str_opts_map, Options &options,
+                 bool use_cuest)
     : MolecularGrid(molecule), primary_(primary), options_(options) {
     std::map<std::string, double> float_opts_map;
-    buildGridFromOptions(int_opts_map, str_opts_map, float_opts_map);
+    buildGridFromOptions(int_opts_map, str_opts_map, float_opts_map, use_cuest);
 }
 DFTGrid::DFTGrid(std::shared_ptr<Molecule> molecule, std::shared_ptr<BasisSet> primary,
                  std::map<std::string, int> int_opts_map, std::map<std::string, std::string> str_opts_map,
-                 std::map<std::string, double> float_opts_map, Options &options)
+                 std::map<std::string, double> float_opts_map, Options &options, bool use_cuest)
     : MolecularGrid(molecule), primary_(primary), options_(options) {
-    buildGridFromOptions(int_opts_map, str_opts_map, float_opts_map);
+    buildGridFromOptions(int_opts_map, str_opts_map, float_opts_map, use_cuest);
 }
 DFTGrid::~DFTGrid() {}
 
 void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
                                    std::map<std::string, std::string> str_opts_map,
-                                   std::map<std::string, double> float_opts_map) {
+                                   std::map<std::string, double> float_opts_map, bool use_cuest) {
     std::map<std::string, std::string> full_str_options;
     std::vector<std::string> str_keys = {"DFT_RADIAL_SCHEME", "DFT_PRUNING_SCHEME", "DFT_NUCLEAR_SCHEME",
                                          "DFT_GRID_NAME", "DFT_BLOCK_SCHEME"};
@@ -3760,8 +3957,18 @@ void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
     double epsilon = full_float_options["DFT_BASIS_TOLERANCE"];
     auto extents = std::make_shared<BasisExtents>(primary_, epsilon);
     timer_on("build grid");
-    MolecularGrid::buildGridFromOptions(opt);
+    // A cuEST grid lives on the GPU and has no host blocks/points, so the host post-processing
+    // below is skipped for it. This is requested explicitly by the caller (see the DFTGrid
+    // constructor docs) instead of being inferred from the global USE_CUEST option, so that host
+    // consumers such as MBIS still get a usable grid inside a cuEST-accelerated run.
+    bool is_cuest = use_cuest;
+#ifndef USING_cuEST
+    // Without cuEST compiled in there is no GPU grid to build; always fall back to the host grid.
+    is_cuest = false;
+#endif
+    MolecularGrid::buildGridFromOptions(opt, is_cuest);
     timer_off("build grid");
+    if (is_cuest) return;
     timer_on("post-process grid");
     postProcess(extents, max_points, min_points, max_radius);
     timer_off("post-process grid");
@@ -3807,6 +4014,16 @@ void PseudospectralGrid::buildGridFromOptions() {
 MolecularGrid::MolecularGrid(std::shared_ptr<Molecule> molecule)
     : debug_(0), molecule_(molecule), npoints_(0), max_points_(0), max_functions_(0) {}
 MolecularGrid::~MolecularGrid() {
+#ifdef USING_cuEST
+    if (cuest_molecular_grid_) {
+        CHECK_CUEST(cuestMolecularGridDestroy(cuest_molecular_grid_));
+        cuest_molecular_grid_ = nullptr;
+    }
+    if (cuest_molecular_grid_ws_ptr_) {
+        cuest_common::freeWorkspace(cuest_molecular_grid_ws_ptr_);
+        cuest_molecular_grid_ws_ptr_ = nullptr;
+    }
+#endif
     if (npoints_) {
         delete[] x_;
         delete[] y_;
@@ -3908,6 +4125,16 @@ void MolecularGrid::postProcess(std::shared_ptr<BasisExtents> extents, int max_p
 
 void MolecularGrid::print(std::string out, int /*print*/) const {
     std::shared_ptr<psi::PsiOutStream> printer = (out == "outfile" ? outfile : std::make_shared<PsiOutStream>(out));
+    // A cuEST grid is built from the radial nodes/weights and per-shell angular counts
+    // that psi4 hands to the device, and nothing else: cuEST exposes no grid parameters
+    // (its AtomGrid/MolecularGrid parameter objects carry only a reserved *_NONE), and the
+    // host post-processing that consumes the blocking and screening options never runs.
+    // Printing those options for a GPU grid asserted settings that were not in effect, so
+    // they are suppressed here rather than silently misreported.  Nuclear partitioning is
+    // cuEST's own and fixed (Stratmann); the driver resets DFT_NUCLEAR_SCHEME to match, so
+    // the value printed below is accurate rather than aspirational.
+    const bool gpu_resident = is_cuest_grid();
+
     printer->Printf("   => Molecular Quadrature <=\n\n");
     printer->Printf("    Radial Scheme          = %14s\n", options_.radscheme.c_str());
     printer->Printf("    Pruning Scheme         = %14s\n", options_.prunescheme.c_str());
@@ -3916,19 +4143,39 @@ void MolecularGrid::print(std::string out, int /*print*/) const {
     }
     printer->Printf("    Nuclear Scheme         = %14s\n", NuclearWeightMgr::SchemeName(options_.nucscheme));
     printer->Printf("\n");
-    printer->Printf("    Blocking Scheme        = %14s\n", options_.blockscheme.c_str());
+    if (!gpu_resident) {
+        printer->Printf("    Blocking Scheme        = %14s\n", options_.blockscheme.c_str());
+    }
     printer->Printf("    BS radius alpha        = %14g\n", options_.bs_radius_alpha);
     printer->Printf("    Pruning alpha          = %14g\n", options_.pruning_alpha);
     printer->Printf("    Radial Points          = %14d\n", options_.nradpts);
     printer->Printf("    Spherical Points       = %14d\n", options_.nangpts);
-    printer->Printf("    Total Points           = %14d\n", npoints_);
-    printer->Printf("    Total Blocks           = %14zu\n", blocks_.size());
-    printer->Printf("    Max Points             = %14d\n", max_points_);
-    printer->Printf("    Max Functions          = %14d\n", max_functions_);
-    printer->Printf("    Weights Tolerance      = %14.2E\n", options_.weights_cutoff);
+    long int reported_npoints = npoints_;
+#ifdef USING_cuEST
+    if (gpu_resident) {
+        // A cuEST grid lives on the device: it has no host points and no host blocks,
+        // so npoints_/blocks_/max_points_/max_functions_ are all legitimately 0 and
+        // printing them as such reads like a broken grid.  Report the nominal size
+        // handed to cuEST instead, flagged so nobody compares it against a host count
+        // (it is pre-screening; cuEST prunes on the device).
+        reported_npoints = cuest_npoints_;
+        printer->Printf("    Total Points           = %14ld  (GPU-resident, pre-screening)\n", cuest_npoints_);
+        printer->Printf("    Grid Residency         = %14s\n", "cuEST / device");
+    } else {
+#endif
+        printer->Printf("    Total Points           = %14d\n", npoints_);
+        printer->Printf("    Total Blocks           = %14zu\n", blocks_.size());
+        printer->Printf("    Max Points             = %14d\n", max_points_);
+        printer->Printf("    Max Functions          = %14d\n", max_functions_);
+#ifdef USING_cuEST
+    }
+#endif
+    if (!gpu_resident) {
+        printer->Printf("    Weights Tolerance      = %14.2E\n", options_.weights_cutoff);
+    }
     // printer->Printf("    Collocation Size [MiB] = %14d\n", (int)((8.0 * collocation_size_) / (1024.0 * 1024.0)));
     printer->Printf("\n");
-    Process::environment.globals["XC GRID TOTAL POINTS"] = npoints_;
+    Process::environment.globals["XC GRID TOTAL POINTS"] = reported_npoints;
     Process::environment.globals["XC GRID SPHERICAL POINTS"] = options_.nangpts;
     Process::environment.globals["XC GRID RADIAL POINTS"] = options_.nradpts;
 }

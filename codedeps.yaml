@@ -24,12 +24,13 @@
 #    conda: !!map                    # Section required if use/required=true.
 #      channel: !!str                  # Field required. Preferred channel on anaconda.org suitable for `-c`. Use the broadest if conda/name on multiple channels or subchannels.
 #      name: !!str or !!map            # Field required. The conda package name. Use minimal required package (e.g., libxc-c (C intf) rather than libxc (C & Fortran intf)). Occasionally may be dictionary with keys conda platforms.
-#      constraint: !!str or !!map      # Field required. Version or build number restrictions on package. Field should be `null` if most recent settings will do or needed to solve environment. Occasionally may be dictionary with keys conda platforms.
-#      aux_run_names: !!set            # Field optional. Use to list add'l packages needed to run dummy and Psi4 together that aren't deps of dummy (e.g., postgresql for qcfractal).
-#      aux_build_names: !!set          # Field optional. Use to list add'l packages needed to build Psi4 against dummy that aren't deps of dummy (e.g., mkl-devel for mkl).
+#      constraint: !!str or !!map      # Field required. Version or build number restrictions on package. Field should be `null` if most recent settings will do or needed to solve environment. Occasionally may be dictionary with keys conda platforms. May be dictionary with keys `cpu` and/or `cuda` to signal which device builds are available: a null or absent value means no package for that device (e.g., CUDA-only cuEST has `cpu: null`); use "" for available but unconstrained.
+#      aux_run_names: !!set or !!map   # Field optional. Use to list add'l packages needed to run dummy and Psi4 together that aren't deps of dummy (e.g., postgresql for qcfractal). May be dictionary with keys conda platforms or with keys `cpu`/`cuda`.
+#      aux_build_names: !!set or !!map # Field optional. Use to list add'l packages needed to build Psi4 against dummy that aren't deps of dummy (e.g., mkl-devel for mkl). May be dictionary with keys conda platforms or with keys `cpu`/`cuda`.
 #      cmake: !!map                    # Field required. Use to specify CMake variables relevant to this package. Those starting with // aren't usually set. May involve substitutions.
 #      skip_win: !!bool                # Field optional. Use to list packages not adapted for Windows. Perhaps should be in 'use' block?
 #      skip_aarch64: !!bool            # Field optional. Use to list packages not adapted for linux-aarch64.
+#      skip_mac: !!bool                # Field optional. Use to list packages not adapted for MacOS.
 #      brings_psi4: !!bool             # Field optional. Use to indicate its conda pkg brings Psi4 as a dep, so needs to be commented for a Psi4 *build* env.
 
 data:
@@ -970,7 +971,7 @@ data:
     conda:
       channel: conda-forge
       name: libxc-c
-      constraint: "=7.1.2"
+      constraint: "=7.2.1=cpu_*"
       cmake:
         Libxc_DIR:
           unix: ${CONDA_PREFIX}/lib/cmake/Libxc
@@ -1517,7 +1518,9 @@ data:
     conda:
       channel: conda-forge
       name: gauxc
-      constraint: null
+      constraint:
+        cpu: "=*=cpu_nompi*"
+        cuda: null  #"=*=cuda*_nompi*"
       skip_win: true
       cmake:
         ENABLE_gauxc: true
@@ -1526,8 +1529,13 @@ data:
         //CMAKE_INSIST_FIND_PACKAGE_gauxc: true
         //CMAKE_DISABLE_FIND_PACKAGE_gauxc: true
       aux_build_names:
-        - exchcxx
-        - highfive
+        cpu:
+          - exchcxx
+          - highfive
+        cuda:
+          - exchcxx
+          - highfive
+          - libmagma-devel
 
   - project: h5py
     use:
@@ -1691,3 +1699,41 @@ data:
         //cint_INCLUDE_DIR: null
         //CMAKE_INSIST_FIND_PACKAGE_cint: true
         //CMAKE_DISABLE_FIND_PACKAGE_cint: true
+
+  - project: cuest
+    use:
+      added: "1.12"
+      required: false
+      required_note: "Allow using the NVidia GPU library for DFT, etc."
+      buildable: false
+      buildtime: true
+      cms: true
+    repository: null
+    cmake:
+      name: cuEST
+      constraint: "0.3.0"
+      target: cuEST::cuEST
+      components: null
+    conda:
+      channel: conda-forge
+      name: libcuest-dev
+      constraint:
+        cpu: null
+        cuda: ">=0.3.0"
+      aux_build_names:
+        cuda:
+          - cuda-nvcc
+          - libcublas-dev
+          - libcusolver-dev
+          - cuda-cudart-dev
+      aux_build_names_note:
+        "cuda-nvcc": "Lighter way to satisfy `find_package(CUDAToolkit)` than 'cuda-compiler' that also works."
+      skip_win: true
+      skip_mac: true
+      cmake:
+        ENABLE_cuEST: true
+        # cuEST_DIR:
+        #  unix: ${CONDA_PREFIX}/lib/cmake/cuest
+        //CMAKE_INSIST_FIND_PACKAGE_cuEST: true
+        #//CMAKE_DISABLE_FIND_PACKAGE_cuEST: true
+

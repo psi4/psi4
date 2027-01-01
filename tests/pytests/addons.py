@@ -188,6 +188,9 @@ _programs = {
     #   and nvidia-smi's order needn't match CUDA's.
     "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[0] >= (8, 0),
     "cuda": nvidia_compute_capability() is not None,
+    "cuest": psi4.addons("cuest"),
+    "pycuest": which_import("cuest", return_bool=True),
+    "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[1] >= (8, 0),
 }
 
 
