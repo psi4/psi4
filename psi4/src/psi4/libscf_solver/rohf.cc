@@ -971,6 +971,12 @@ bool ROHF::stability_analysis() {
     if (scf_type_ == "DF" || scf_type_ == "CD") {
         throw PSIEXCEPTION("Stability analysis has not been implemented for density fitted wavefunctions yet.");
     } else {
+        // Check here, before any scratch file is opened: an exception raised later would leave them open.
+        const int nsave = options_.get_int("SOLVER_N_ROOT");
+        if (nsave < 0) {
+            throw PSIEXCEPTION("ROHF stability analysis: SOLVER_N_ROOT must not be negative.");
+        }
+
         auto nvirpi = nmopi_ - nalphapi_;
         auto zero = Dimension(nirrep_);
         auto docc = doccpi();
@@ -1211,7 +1217,6 @@ bool ROHF::stability_analysis() {
                                "ROHF Hessian");
 
         // Allocate some space for the eigenvalues
-        int nsave = options_.get_int("SOLVER_N_ROOT");
         std::vector<int> onevec(nirrep_, 1);
         std::vector<int> dimvec(nirrep_, nsave);
         Dimension ones(onevec);
@@ -1270,7 +1275,12 @@ bool ROHF::stability_analysis() {
             global_dpd_->buf4_mat_irrep_close(&A, h);
             int mindim = rank < 15 ? rank : 15;
             for (int i = 0; i < mindim; i++) eval_sym.push_back(std::make_pair(evals[i], h));
-            for (int i = 0; i < nsave; ++i) pEvals[i][0] = evals[i];
+            // `evals` has only `rank` entries; if the user asked for more
+            // SOLVER_N_ROOT eigenvalues than the algorithm produced, copy
+            // what we have and zero-pad the rest.
+            int nsave_h = static_cast<int>(std::min<size_t>(nsave, rank));
+            for (int i = 0; i < nsave_h; ++i) pEvals[i][0] = evals[i];
+            for (int i = nsave_h; i < nsave; ++i) pEvals[i][0] = 0.0;
 
             free_block(evecs);
             delete[] evals;
