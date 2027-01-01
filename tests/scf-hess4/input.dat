@@ -39,3 +39,10 @@ tol = 8
 uhf_hess = hessian('scf')
 
 compare_arrays(rhf_hess, uhf_hess, tol, "RHF vs UHF") #TEST
+
+# Too little memory to hold the exchange intermediates at once: they are built in batches
+e, wfn = energy('scf', return_wfn=True)
+set scf_mem_safety_factor 1.0e-6
+batched_hess = psi4.core.scfhess(wfn)
+
+compare_arrays(rhf_hess, batched_hess, tol, "RHF vs UHF, intermediates in batches") #TEST
