@@ -221,15 +221,15 @@ def _write_molden(
     do_virtual: Optional[bool] = None,
     use_natural: bool = False,
 ):
-    """Writes wavefunction information in *wfn* to *filename* in
-    molden format. Will write natural orbitals from *density* (MO basis) if supplied.
-    Warning! most post-SCF wavefunctions do not build the density as this is often
-    much more costly than the energy. In addition, the wavefunction density attributes
-    (Da and Db) return the SO density and must be transformed to the MO basis
-    to use with this function.
+    """Writes the orbitals of this wavefunction to *filename* in
+    Molden format. Will write the natural orbitals of the *density* stored on the wavefunction,
+    ``Da()`` and ``Db()`` instead, if *use_natural* is True. Psi4 stores these in the SO
+    basis, but this method performs the necessary transform to the MO basis. To write natural orbitals
+    from a density matrix in the MO basis, pass it to :py:func:`~psi4.driver.molden` instead.
+    Warning! Most post-SCF wavefunctions by default do not build the density, as it is often
+    much more costly than the energy.
 
-    .. versionadded:: 0.5
-       *wfn* parameter passed explicitly
+    .. versionadded:: 1.4
 
     :returns: None
 
@@ -242,9 +242,9 @@ def _write_molden(
     :type do_virtual:
     :param do_virtual:
 
-        Do write all the MOs to the MOLDEN file (True) or discard the unoccupied
-        MOs (False). Not valid for NO's. If unspecified (None), value taken from
-        :term:`MOLDEN_WITH_VIRTUAL <MOLDEN_WITH_VIRTUAL (GLOBALS)>`.
+        Write all orbitals (True), or only the first docc+socc orbitals of each irrep (False). With use_natural, False
+        also drops weakly occupied natural orbitals, so the file no longer holds all the electrons. If unspecified
+        (None), the value is taken from :term:`MOLDEN_WITH_VIRTUAL <MOLDEN_WITH_VIRTUAL (GLOBALS)>`.
 
     :type use_natural:
     :param use_natural:
@@ -256,27 +256,40 @@ def _write_molden(
     1. Molden file with the Kohn-Sham orbitals of a DFT calculation.
 
        >>> E, wfn = energy('b3lyp', return_wfn=True)
-       >>> wfn.molden('mycalc.molden')
+       >>> wfn.write_molden('mycalc.molden')
 
-    2. Molden file with the natural orbitals of a CCSD computation. For correlated methods, an energy call will not compute the density.
-       "properties" or "gradient" must be called.
+    2. Molden file with the natural orbitals of a CCSD computation. For correlated methods, an energy call will not
+       compute the density. "properties" or "gradient" must be called.
 
        >>> E, wfn = properties('ccsd', return_wfn=True)
-       >>> wfn.molden('ccsd_no.molden', use_natural=True)
+       >>> wfn.write_molden('ccsd_no.molden', use_natural=True)
 
-    3. To supply a custom density matrix, manually set the Da and Db of the wavefunction.
+    3. To write natural orbitals from your own density matrix, pass it in the MO basis to
+       :py:func:`~psi4.driver.molden`, which converts it and calls this method with ``use_natural=True``.
        This is used, for example, to write natural orbitals coming from a root computed
-       by a ``CIWavefunction`` computation, e.g., ``detci``, ``fci``, ``casscf``.
+       by a CI or MCSCF method that returns a ``CIWavefunction``, e.g., ``detci``, ``fci``, ``casscf``.
+       CAUTION: MPn and ZAPTn computed by DETCI also return one, but have no density, so leave
+       :term:`OPDM <OPDM (DETCI)>` off for them.
        The first two arguments of :py:meth:`~psi4.core.CIWavefunction.get_opdm`
-       can be set to ``n, n`` where n => 0 selects the root to
+       can be set to ``n, n`` where n >= 0 selects the root to
        write out, provided these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
-       third argument controls the spin (``"A"``, ``"B"`` or ``"SUM"``) and the final
-       boolean option determines whether inactive orbitals are included.
+       third argument selects the spin: use ``"A"`` for ``density_a`` and ``"B"`` for ``density_b``.
+       Do not pass ``"SUM"``, which would count every electron twice. The final argument must be
+       ``True``, so that inactive orbitals are included.
+       A single-root ``detci`` or ``fci`` energy computation does not form the density by default, so set
+       :term:`OPDM <OPDM (DETCI)>` as below. With :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>` > 1 it is formed automatically.
+       Leave :term:`NAT_ORBS <NAT_ORBS (DETCI)>` off for CI methods such as ``detci`` and ``fci``. It rotates the
+       orbitals after the density is formed, so the two no longer match and the file would hold wrong orbitals.
 
+       >>> set_options({'opdm': True})
        >>> E, wfn = energy('detci', return_wfn=True)
-       >>> wfn.Da() = wfn.get_opdm(0, 0, "A", True)
-       >>> wfn.Db() = wfn.get_opdm(0, 0, "B", True)
-       >>> molden(wfn, 'no_root1.molden', use_natural=True)
+       >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True))
+
+       If only ``density_a`` is given, it is also used as the beta density. This is wrong when the two
+       differ, as in open-shell systems, so pass both in that case. The wavefunction must then have an
+       open-shell reference such as ROHF, because ``density_b`` is ignored with an RHF or RKS reference:
+
+       >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True), density_b=wfn.get_opdm(0, 0, "B", True))
 
     """
     if filename is None:
