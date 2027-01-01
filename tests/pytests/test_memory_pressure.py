@@ -19,7 +19,7 @@ import re
 
 import psi4
 import pytest
-from utils import compare_values
+from utils import compare_matrices, compare_values
 
 pytestmark = [pytest.mark.psi, pytest.mark.api, pytest.mark.quick]
 
@@ -31,6 +31,13 @@ H  0.000000  0.922832  1.237695
 H  0.000000 -0.922832  1.237695
 H  0.000000  0.922832 -1.237695
 H  0.000000 -0.922832 -1.237695
+""",
+    "nh2_c1": """
+0 2
+N  0.000000  0.030000  0.140000
+H  0.050000  0.800000 -0.490000
+H  0.000000 -0.760000 -0.510000
+symmetry c1
 """,
 }
 _molecules["ethene_c1"] = "symmetry c1\n" + _molecules["ethene"]
@@ -102,6 +109,56 @@ def test_memory_pressure_and_blocking(molecule, method, options, squeezed, trigg
     assert any(not re.search(pat, out_ample) for pat in triggers), "ample run already took every blocked path"
 
     assert compare_values(e_ample, e_squeezed, 9, f"{method} energy: squeezed vs ample memory")
+
+
+@pytest.mark.scf
+@pytest.mark.d2ints
+@pytest.mark.parametrize(
+    "method,reference",
+    [
+        pytest.param("hf", "uhf", id="uhf"),
+        pytest.param("svwn", "uks", id="uks", marks=pytest.mark.dft),
+    ],
+)
+def test_scf_hessian_cphf_batches(method, reference, tmp_path, restore_memory_and_threads):
+    """CPHF equations that do not all fit in memory are solved in batches, which must not change the Hessian."""
+    psi4.set_num_threads(1)
+    psi4.geometry(_molecules["nh2_c1"])
+    psi4.set_options(
+        {
+            "basis": "6-31g",
+            "reference": reference,
+            "scf_type": "direct",
+            # The squeezed run has too little memory for density fitting, so avoid it in the guesses, too
+            "df_scf_guess": False,
+            "sad_scf_type": "direct",
+            "e_convergence": 10,
+            "d_convergence": 9,
+            "solver_convergence": 1.0e-9,
+            # A coarse grid will do, as both runs use the same one
+            "dft_radial_points": 20,
+            "dft_spherical_points": 110,
+        }
+    )
+
+    def run(label, memory):
+        # The Hessian gets its memory from the wavefunction, so squeeze the SCF as well (unlike in _run)
+        outfile = tmp_path / f"{label}.out"
+        psi4.core.set_output_file(str(outfile), False)
+        psi4.core.set_memory_bytes(memory)
+        hessian = psi4.hessian(method, dertype=2)
+        psi4.core.set_output_file(str(outfile.with_suffix(".after")), False)  # flushes outfile
+        return hessian, [int(n) for n in re.findall(r"Number of equations\s+=\s+(\d+)", outfile.read_text())]
+
+    hess_ample, batches_ample = run("ample", 2 * 1024**3)
+    hess_squeezed, batches_squeezed = run("squeezed", 65_000)  # room for 6 of the 9 displacements
+
+    # One alpha and one beta equation for each displacement
+    assert batches_ample == [18], "ample run did not solve all equations at once"
+    assert len(batches_squeezed) > 1, "squeezed run did not solve the equations in batches"
+    assert sum(batches_squeezed) == 18, f"squeezed run did not solve every equation once: {batches_squeezed}"
+
+    assert compare_matrices(hess_ample, hess_squeezed, 8, f"{reference} Hessian: squeezed vs ample memory")
 
 
 @pytest.mark.cc
