@@ -276,7 +276,7 @@ else()
     message(STATUS "Disabled BrianQC ${BrianQC_DIR}")
 endif()
 
-find_package(Libxc 7.0.0 COMPONENTS C CONFIG QUIET)  # edit in codedeps
+find_package(Libxc 7.0.0 COMPONENTS C CONFIG REQUIRED)  # edit in codedeps
 if(NOT ${Libxc_FOUND})
     find_package( Libxc 6.1.0 COMPONENTS C CONFIG REQUIRED)
 endif()
