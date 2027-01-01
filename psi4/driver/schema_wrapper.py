@@ -439,7 +439,8 @@ def run_qcschema(
     input_data
         Quantum chemistry job in either AtomicInput class or dictionary form.
     clean
-        Reset global QCVariables, options, and scratch files to default state.
+        Reset global QCVariables, options, and scratch files to default state, whether or not
+        the job succeeds.
     postclean
         When ``False``, *remove* the output file since absorbed into AtomicResult.
         When ``True``, simply *close* the output file. True is useful when calling
@@ -595,6 +596,9 @@ def run_qcschema(
             return_version = 2 if sys.version_info >= (3, 14) else 1
 
         ret = ret.convert_v(return_version)
+
+        # A successful job has already done this
+        _clean_psi_environ(clean)
 
     _clean_psi_output(postclean, outfile)
 

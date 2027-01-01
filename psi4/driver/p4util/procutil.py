@@ -374,14 +374,17 @@ _modules = [
 def hold_options_state() -> Iterator[None]:
     """Return a context manager that will collect the current state of
     ``Process:environment.options`` on entry to the with-statement and clear
-    and restore the collected keywords state when exiting the with-statement.
+    and restore the collected keywords state when exiting the with-statement,
+    also through an exception.
 
     """
     pofm = prepare_options_for_modules(
         changedOnly=True, commandsInsteadDict=False, globalsOnly=False, stateInsteadMediated=True
     )
-    yield
-    _reset_pe_options(pofm)
+    try:
+        yield
+    finally:
+        _reset_pe_options(pofm)
 
 
 def _reset_pe_options(pofm: Dict):
