@@ -174,6 +174,10 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
     /// copy reference constructor
     Matrix(const Matrix& copy);
     Matrix& operator=(const Matrix& copy);
+    /// Move constructor.
+    Matrix(Matrix&& move) noexcept;
+    /// Move assignment operator.
+    Matrix& operator=(Matrix&& move) noexcept;
     /// Explicit shared point copy constructor
     explicit Matrix(const SharedMatrix& copy);
     /// copy pointer constructor

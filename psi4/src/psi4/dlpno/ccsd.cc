@@ -273,6 +273,7 @@ void DLPNOCCSD::estimate_memory() {
     // vv => n_lmo_pairs * (npno_{ij}, npno_{ij})-like quantities: K_iajb, T_iajb, Tt_iajb, L_iajb, gamma_{ki}^{ac},
     // delta_{ik}^{ac} (6 cases over all pairs)
     // F_ab_t1, F_ab (2 cases over strong pairs only, restricted indexing)
+    // E_kl (1 case over all pairs, restricted indexing)
 
     // vv_non_proj => (i k | a_{ij} c_{kj}) and (i a_{ij} | k c_{kj}) integrals (2 cases over strong pairs)
 
@@ -294,6 +295,7 @@ void DLPNOCCSD::estimate_memory() {
         
         ov += 3 * nlmo_ij * npno_ij; // 3 cases over all pairs
         vv += 6 * npno_ij * npno_ij; // 6 cases over all pairs
+        if (i <= j) vv += npno_ij * npno_ij; // 1 case over all pairs, restricted indexing
         vvv += npno_ij * npno_ij * npno_ij; // 1 case over all pairs
 
         // Tensors of the other types are only computed over strong pairs
@@ -1830,6 +1832,12 @@ void DLPNOCCSD::t1_fock() {
 
         auto qma_ij = QIA_PNO(ij);
         auto qab_ij = QAB_PNO(ij);
+
+        // The K like contributions to Jiang Eq. 99 and 101 are products of three matrices for every Q. They are
+        // evaluated as two matrix products, where the first one is stored in a buffer that is reused for every Q, and
+        // the second one is directly accumulated in \overline{F}. This avoids allocating new matrices for every Q
+        auto Qma_T1 = std::make_shared<Matrix>(nlmo_ij, nlmo_ij); // (k, m)
+        auto Qab_T1 = std::make_shared<Matrix>(npno_ij, nlmo_ij); // (a, m)
         for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
             auto Qma = qma_ij[q_ij]; // (k, c)
             auto Qab = qab_ij[q_ij]; // (a, b)
@@ -1839,23 +1847,19 @@ void DLPNOCCSD::t1_fock() {
 
             // J like contributions
             // \overline{F}_{kc} += 2 B^{Q}_{kc} \Gamma_{Q}
-            auto Jcont = Qma->clone();
-            Jcont->scale(2.0 * gamma);
-            Fkc_bar[ij]->add(Jcont);
+            Fkc_bar[ij]->axpy(2.0 * gamma, Qma);
 
             // \overline{F}_{ab} += 2 B^{Q}_{ab} \Gamma_{Q}
-            Jcont = Qab->clone();
-            Jcont->scale(2.0 * gamma);
-            Fab_bar[ij]->add(Jcont);
+            Fab_bar[ij]->axpy(2.0 * gamma, Qab);
 
             // K like contributions
             // \overline{F}_{ab} -= B^{Q}_{ke} T_{m}^{e} B^{Q}_{mc}
-            auto Kcont = linalg::triplet(Qma, T_n_ij_[ij], Qma, false, true, false); // (k, e) (m, e) (m, c) -> (k, c)
-            Fkc_bar[ij]->subtract(Kcont);
+            Qma_T1->gemm(false, true, 1.0, Qma, T_n_ij_[ij], 0.0); // (k, e) (m, e) -> (k, m)
+            Fkc_bar[ij]->gemm(false, false, -1.0, Qma_T1, Qma, 1.0); // (k, m) (m, c) -> (k, c)
 
             // \overline{F}_{ab} -= B^{Q}_{ae} T_{m}^{e} B^{Q}_{mb}
-            Kcont = linalg::triplet(Qab, T_n_ij_[ij], Qma, false, true, false); // (a, e) (m, e) (m, b) -> (a, b)
-            Fab_bar[ij]->subtract(Kcont);
+            Qab_T1->gemm(false, true, 1.0, Qab, T_n_ij_[ij], 0.0); // (a, e) (m, e) -> (a, m)
+            Fab_bar[ij]->gemm(false, false, -1.0, Qab_T1, Qma, 1.0); // (a, m) (m, b) -> (a, b)
         }
 
         // Partially dress Fai (Jiang Eq. 100)
@@ -1894,6 +1898,16 @@ void DLPNOCCSD::t1_fock() {
     Fai_.resize(naocc);
     Fab_.resize(n_lmo_pairs);
 
+    // L_{ik}^{ac} T_{k}^{c}, the contraction in Jiang Eq. 95, in the PNO space of ik
+    // This does not depend on j, so it is formed once per pair ik here, instead of once for every pair ij and k below
+    std::vector<SharedMatrix> L_T1(n_lmo_pairs); // (a_{ik}, 1)
+#pragma omp parallel for schedule(dynamic, 1)
+    for (int ik = 0; ik < n_lmo_pairs; ++ik) {
+        int k = ij_to_i_j_[ik].second;
+        int kk = i_j_to_ij_[k][k];
+        L_T1[ik] = linalg::triplet(L_iajb_[ik], S_PNO(ik, kk), T_ia_[k]); // (a, c) (c, c_{kk}) (c_{kk}, 1) -> (a, 1)
+    }
+
 #pragma omp parallel for schedule(dynamic, 1)
     for (int ij = 0; ij < n_lmo_pairs; ++ij) {
         auto &[i, j] = ij_to_i_j_[ij];
@@ -1915,15 +1929,16 @@ void DLPNOCCSD::t1_fock() {
         // (built separately since \overline{F}_{kc} intermediate is NOT built over weak pairs)
         // \widetilde{F}_{ia} = \overline{F}_{ia} = f_{ia} + [2(ia|kc) - (ic|ka)] T_{k}^{c}
         // => L_{ik}^{ac} T_{k}^{c}
+        // The product L_{ik}^{ac} T_{k}^{c} is already formed above (L_T1), so that only its projection to the PNO
+        // space of ij and the sum over k are left to do here
         Fkc_[ij] = std::make_shared<Matrix>(npno_ij, 1);
 
         for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
             int k = lmopair_to_lmos_[ij][k_ij];
-            int ik = i_j_to_ij_[i][k], kk = i_j_to_ij_[k][k];
+            int ik = i_j_to_ij_[i][k];
 
             // Fkc contributions (projection used to convert from domain of ik to ij)
-            auto T_k = linalg::doublet(S_PNO(ik, kk), T_ia_[k]);
-            Fkc_[ij]->add(linalg::triplet(S_PNO(ij, ik), L_iajb_[ik], T_k)); // (a, c) (c, 1) -> (a, 1)
+            Fkc_[ij]->gemm(false, false, 1.0, S_PNO(ij, ik), L_T1[ik], 1.0); // (a_{ij}, a_{ik}) (a_{ik}, 1) -> (a_{ij}, 1)
         }
 
         // The rest of these quantities need only to be computed over strong pairs
@@ -1972,7 +1987,9 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_beta() {
         int ji = ij_to_ji_[ij];
 
         // This only needs to be computed over strong pairs
-        if (i_j_to_ij_strong_[i][j] == -1) continue;
+        // Jiang Eq. 82 holds for all i and j, but only i <= j is computed, since \beta_{ij}^{kl} is only used in
+        // B_{ij}^{ab} (Jiang Eq. 77), which is formed for i <= j and transposed to get B_{ji}^{ab}
+        if (i_j_to_ij_strong_[i][j] == -1 || i > j) continue;
 
         int naux_ij = lmopair_to_ribfs_[ij].size();
         int nlmo_ij = lmopair_to_lmos_[ij].size();
@@ -1982,9 +1999,14 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_beta() {
         beta[ij] = linalg::doublet(i_Qk_t1_[ij], i_Qk_t1_[ji], true, false); // (Q, k) (Q, l) -> (k, l)
 
         // Jiang Eq. 82b
+        // \beta_{ij}^{kl} += B^{Q}_{kc} t_{ij}^{cd} B^{Q}_{ld} is evaluated as two matrix products for every Q: the
+        // first one is stored in a reused buffer (Qma_T2), and the second one is directly accumulated in
+        // \beta_{ij}^{kl}
         auto qma_ij = QIA_PNO(ij);
+        auto Qma_T2 = std::make_shared<Matrix>(nlmo_ij, n_pno_[ij]); // (k, d)
         for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
-            beta[ij]->add(linalg::triplet(qma_ij[q_ij], T_iajb_[ij], qma_ij[q_ij], false, false, true)); // (k, c) (c, d) (l, d) -> (k, l)
+            Qma_T2->gemm(false, false, 1.0, qma_ij[q_ij], T_iajb_[ij], 0.0); // (k, c) (c, d) -> (k, d)
+            beta[ij]->gemm(false, true, 1.0, Qma_T2, qma_ij[q_ij], 1.0); // (k, d) (l, d) -> (k, l)
         }
     }
 
@@ -2384,6 +2406,21 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
         ij_sorted_by_cost[ij_idx] = ij_cost_tuple[ij_idx].first;
     }
 
+    // E_{kl}^{bc} = u_{kl}^{bd} K_{kl}^{cd} + u_{lk}^{bd} K_{lk}^{cd}, for k <= l (second term of Jiang Eq. 85)
+    // Jiang Eq. 85 sums u_{kl}^{bd} K_{kl}^{cd} over all k and l. Since the pairs kl and lk share the same PNOs, both
+    // of their contributions are added together here, and are later projected to the PNO space of ij at once
+    // This does not depend on ij, so it is formed once per pair kl here, instead of once for every pair ij that has k
+    // and l in its LMO domain
+    std::vector<SharedMatrix> E_kl(n_lmo_pairs);
+#pragma omp parallel for schedule(dynamic, 1)
+    for (int kl = 0; kl < n_lmo_pairs; ++kl) {
+        auto &[k, l] = ij_to_i_j_[kl];
+        if (k > l) continue;
+
+        E_kl[kl] = linalg::doublet(Tt_iajb_[kl], K_iajb_[kl], false, true); // (b, d) (c, d) -> (b, c)
+        if (k != l) E_kl[kl]->gemm(true, false, 1.0, Tt_iajb_[kl], K_iajb_[kl], 1.0); // (d, b) (d, c) -> (b, c)
+    }
+
     // Compute residual for doubles amplitude
 #pragma omp parallel for schedule(dynamic, 1)
     for (int ij_idx = 0; ij_idx < n_lmo_pairs; ++ij_idx) {
@@ -2414,14 +2451,20 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
 
             auto qma_ij = QIA_PNO(ij); // naux_ij * (nlmo_ij, npno_ij)
             auto qab_ij = QAB_PNO(ij); // naux_ij * (npno_ij, npno_ij)
+
+            // Jiang Eq. 93 and 76 are evaluated together for every Q, one matrix product at a time, in buffers that are
+            // reused for every Q. The last product is directly accumulated in A_{ij}^{ab}
+            auto Qab_t1 = std::make_shared<Matrix>(npno_ij, npno_ij); // (a, b)
+            auto Qab_T2 = std::make_shared<Matrix>(npno_ij, npno_ij); // (a, d)
             for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
                 // This performs the T1-dressing of Qab on the fly, as this intermeidate is only used once
                 // \widetilde{B}^{Q}_{ab} = B^{Q}_{ab} - t_{k}^{a} B^{Q}_{kb} (Jiang Eq. 93)
-                auto Qab_t1 = qab_ij[q_ij]->clone(); // (a, b)
-                Qab_t1->subtract(linalg::doublet(T_n_ij_[ij], qma_ij[q_ij], true, false)); // (k, a) (k, b) -> (a, b)
+                Qab_t1->copy(qab_ij[q_ij]); // (a, b)
+                Qab_t1->gemm(true, false, -1.0, T_n_ij_[ij], qma_ij[q_ij], 1.0); // (k, a) (k, b) -> (a, b)
                 
                 // A_{ij}^{ab} = \widetilde{B}^{Q}_{ac} * t_{ij}^{cd} * \widetilde{B}^{Q}_{bd} (Jiang Eq. 76)
-                A_ij->add(linalg::triplet(Qab_t1, T_iajb_[ij], Qab_t1, false, false, true)); // (a, c) (c, d) (b, d)
+                Qab_T2->gemm(false, false, 1.0, Qab_t1, T_iajb_[ij], 0.0); // (a, c) (c, d) -> (a, d)
+                A_ij->gemm(false, true, 1.0, Qab_T2, Qab_t1, 1.0); // (a, d) (b, d) -> (a, b)
             } // end q_ij
             R_iajb[ij]->add(A_ij);
             if (i != j) R_iajb[ji]->add(A_ij->transpose());
@@ -2454,9 +2497,15 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
             // F_{bc}'' = F_{bc}' - u_{kl}^{bd} K_{kl}^{cd} (Jiang Eq. 85)
             auto F_bc_double_tilde = Fab_[ij]->clone();
 
+            // Jiang Eq. 77 and 85 sum over all k and l, but only k <= l is looped over here. Since t_{lk}^{ab} =
+            // t_{kl}^{ba} and the pairs kl and lk share the same PNOs, the (expensive) projections to the PNO space of
+            // ij are done once for both kl and lk:
+            // Jiang Eq. 77: the projected t_{kl}^{ab} is added with \beta_{ij}^{kl}, and its transpose with
+            // \beta_{ij}^{lk}
+            // Jiang Eq. 85: E_{kl}^{bc} (formed above) already contains the contributions of both kl and lk
             for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
                 int k = lmopair_to_lmos_[ij][k_ij];
-                for (int l_ij = 0; l_ij < nlmo_ij; ++l_ij) {
+                for (int l_ij = k_ij; l_ij < nlmo_ij; ++l_ij) {
                     int l = lmopair_to_lmos_[ij][l_ij];
                     int kl = i_j_to_ij_[k][l];
                     if (kl == -1 || n_pno_[kl] == 0) continue;
@@ -2467,15 +2516,13 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
                     // B contributions
                     // (a_{kl}, b_{kl}) -> (a_{ij}, b_{ij})
                     auto T_kl = linalg::triplet(S_kl_ij, T_iajb_[kl], S_kl_ij, true, false, false);
-                    // \beta_{ij}^{kl} T_{kl}^{ab}
-                    T_kl->scale((*beta[ij])(k_ij, l_ij));
-                    B_ij->add(T_kl);
+                    // \beta_{ij}^{kl} T_{kl}^{ab} + \beta_{ij}^{lk} T_{lk}^{ab}
+                    B_ij->axpy((*beta[ij])(k_ij, l_ij), T_kl);
+                    if (k_ij != l_ij) B_ij->axpy((*beta[ij])(l_ij, k_ij), T_kl->transpose());
 
                     // F_double_tilde contributions
-                    auto E_temp = linalg::doublet(Tt_iajb_[kl], K_iajb_[kl], false, true); // (b, d) (c, d) -> (b, c)
-
                     // (b_{kl}, c_{kl}) -> (b_{ij}, c_{ij})
-                    F_bc_double_tilde->subtract(linalg::triplet(S_kl_ij, E_temp, S_kl_ij, true, false, false));
+                    F_bc_double_tilde->subtract(linalg::triplet(S_kl_ij, E_kl[kl], S_kl_ij, true, false, false));
                 } // end l_ij
             } // end k_ij
             R_iajb[ij]->add(B_ij);

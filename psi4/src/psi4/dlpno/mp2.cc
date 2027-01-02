@@ -119,12 +119,17 @@ void DLPNOMP2::lmp2_iterations() {
         std::vector<double> R_iajb_rms(n_lmo_pairs, 0.0);
 
         // Calculate residuals from current amplitudes
-#pragma omp parallel for schedule(static, 1)
+#pragma omp parallel for schedule(dynamic, 1)
         for (int ij = 0; ij < n_lmo_pairs; ++ij) {
             int i, j;
             std::tie(i, j) = ij_to_i_j_[ij];
+            int ji = ij_to_ji_[ij];
+
+            // R_{ji}^{ab} = R_{ij}^{ba}
+            if (i > j) continue;
 
             R_iajb[ij] = std::make_shared<Matrix>("Residual", n_pno_[ij], n_pno_[ij]);
+            if (i != j) R_iajb[ji] = std::make_shared<Matrix>("Residual", n_pno_[ij], n_pno_[ij]);
 
             if (n_pno_[ij] == 0) continue;
 
@@ -156,6 +161,11 @@ void DLPNOMP2::lmp2_iterations() {
             }
 
             R_iajb_rms[ij] = R_iajb[ij]->rms();
+
+            if (i < j) {
+                R_iajb[ji] = R_iajb[ij]->transpose();
+                R_iajb_rms[ji] = R_iajb_rms[ij];
+            }
         }
 
         // evaluate convergence using current amplitudes and residuals

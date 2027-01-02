@@ -63,6 +63,7 @@
 #include <regex>
 #include <tuple>
 #include <memory>
+#include <utility>
 
 // In molecule.cc
 namespace psi {
@@ -99,6 +100,34 @@ Matrix &Matrix::operator=(const Matrix &c) {
     colspi_ = c.colspi_;
     alloc();
     copy_from(c.matrix_);
+
+    return *this;
+}
+
+Matrix::Matrix(Matrix&& m) noexcept
+    : rowspi_(std::move(m.rowspi_)), colspi_(std::move(m.colspi_)), nirrep_(m.nirrep_), matrix_(m.matrix_),
+      symmetry_(m.symmetry_), name_(std::move(m.name_)), numpy_shape_(std::move(m.numpy_shape_)) {
+    // Copy pointer to data then nullify the previous pointer to prevent double free.
+    m.matrix_ = nullptr;
+    // Zero out m.nirrep_ so it is left in a default state.
+    m.nirrep_ = 0;
+}
+
+Matrix& Matrix::operator=(Matrix&& m) noexcept {
+    if (this == &m) return *this;
+
+    release();
+    nirrep_ = m.nirrep_;
+    symmetry_ = m.symmetry_;
+    name_ = std::move(m.name_);
+    rowspi_ = std::move(m.rowspi_);
+    colspi_ = std::move(m.colspi_);
+    numpy_shape_ = std::move(m.numpy_shape_);
+
+    // Copy pointer to data then nullify the previous pointer to prevent double free.
+    matrix_ = m.matrix_;
+    m.matrix_ = nullptr;
+    m.nirrep_ = 0;
 
     return *this;
 }

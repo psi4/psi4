@@ -149,17 +149,23 @@ SharedMatrix DLPNOCCSD_T::matmul_3d(SharedMatrix A, SharedMatrix X, int dim_old,
     A_new = linalg::doublet(A_new, X, false, true);
 
     SharedMatrix A_T = std::make_shared<Matrix>(dim_new * dim_new, dim_old);
-    for (int ind = 0; ind < dim_new * dim_new * dim_old; ++ind) {
-        int a = ind / (dim_new * dim_old), b = (ind / dim_old) % dim_new, c = ind % dim_old;
-        (*A_T)(a *dim_new + b, c) = (*A_new)(a * dim_old + c, b);
+    for (int a = 0; a < dim_new; ++a) {
+        for (int b = 0; b < dim_new; ++b) {
+            for (int c = 0; c < dim_old; ++c) {
+                (*A_T)(a * dim_new + b, c) = (*A_new)(a * dim_old + c, b);
+            }
+        }
     }
     A_T = linalg::doublet(A_T, X, false, true);
 
     A_new = std::make_shared<Matrix>(dim_new, dim_new * dim_new);
 
-    for (int ind = 0; ind < dim_new * dim_new * dim_new; ++ind) {
-        int a = ind / (dim_new * dim_new), b = (ind / dim_new) % dim_new, c = ind % dim_new;
-        (*A_new)(a, b *dim_new + c) = (*A_T)(a * dim_new + c, b);
+    for (int a = 0; a < dim_new; ++a) {
+        for (int b = 0; b < dim_new; ++b) {
+            for (int c = 0; c < dim_new; ++c) {
+                (*A_new)(a, b * dim_new + c) = (*A_T)(a * dim_new + c, b);
+            }
+        }
     }
 
     return A_new;
@@ -734,8 +740,9 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
         // number of LMOs in the triplet domain
         const int nlmo_ijk = lmotriplet_to_lmos_[ijk].size();
-        // number of PAOs in the triplet domain (before removing linear dependencies)
-        const int npao_ijk = lmotriplet_to_paos_[ijk].size();
+        // PAOs in the triplet domain (before removing linear dependencies)
+        const auto &paos_ijk = lmotriplet_to_paos_[ijk];
+        const int npao_ijk = paos_ijk.size();
         // number of auxiliary functions in the triplet domain
         const int naux_ijk = lmotriplet_to_ribfs_[ijk].size();
 
@@ -753,6 +760,10 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
         auto q_ko = std::make_shared<Matrix>(naux_ijk, nlmo_ijk); // (Q_{ijk} | m_{ijk} k)
 
         auto q_vv = std::make_shared<Matrix>(naux_ijk, ntno_ijk * ntno_ijk); // (Q_{ijk} | a_{ijk} b_{ijk})
+
+        // Buffers for a single Q_{ijk}
+        auto q_vv_pao = std::make_shared<Matrix>(npao_ijk, npao_ijk); // (u_{ijk} v_{ijk})
+        auto q_vv_half = std::make_shared<Matrix>(ntno_ijk, npao_ijk); // (a_{ijk} v_{ijk})
 
         for (int q_ijk = 0; q_ijk < naux_ijk; q_ijk++) {
             const int q = lmotriplet_to_ribfs_[ijk][q_ijk];
@@ -772,22 +783,25 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
                 (*q_kv)(q_ijk, u_ijk) = (*qia_[q])(riatom_to_lmos_ext_dense_[centerq][k], riatom_to_paos_ext_dense_[centerq][u]);
             }
 
-            auto q_vv_tmp = std::make_shared<Matrix>(npao_ijk, npao_ijk);
-            q_vv_tmp->zero();
+            q_vv_pao->zero();
+            const double* qab_q = qab_[q]->get_const_pointer(); // (Q | uv)
 
             for (int u_ijk = 0; u_ijk < npao_ijk; ++u_ijk) {
-                int u = lmotriplet_to_paos_[ijk][u_ijk];
+                int u = paos_ijk[u_ijk];
+                const auto &u_pao_pairs = riatom_to_pao_pairs_dense_[centerq][u];
+                double* q_vv_u = &(*q_vv_pao)(u_ijk, 0); // row u_{ijk}
                 for (int v_ijk = 0; v_ijk < npao_ijk; ++v_ijk) {
-                    int v = lmotriplet_to_paos_[ijk][v_ijk];
-                    int uv_idx = riatom_to_pao_pairs_dense_[centerq][u][v];
+                    int v = paos_ijk[v_ijk];
+                    int uv_idx = u_pao_pairs[v];
                     if (uv_idx == -1) continue;
-                    (*q_vv_tmp)(u_ijk, v_ijk) = (*qab_[q])(uv_idx, 0);
+                    q_vv_u[v_ijk] = qab_q[uv_idx];
                 } // end v_ijk
             } // end u_ijk
             
             // naux_{ijk} * npao_{ijk}^{2} * ntno_{ijk} (this is the most expensive operation in this loop)
-            q_vv_tmp = linalg::triplet(X_tno_[ijk], q_vv_tmp, X_tno_[ijk], true, false, false);
-            ::memcpy(&(*q_vv)(q_ijk, 0), &(*q_vv_tmp)(0, 0), static_cast<size_t>(ntno_ijk) * ntno_ijk * sizeof(double));
+            q_vv_half->gemm(true, false, 1.0, X_tno_[ijk], q_vv_pao, 0.0);
+            q_vv->gemm('N', 'N', ntno_ijk, ntno_ijk, npao_ijk, 1.0, q_vv_half, npao_ijk, X_tno_[ijk], ntno_ijk, 0.0,
+                       ntno_ijk, 0, 0, static_cast<size_t>(q_ijk) * ntno_ijk * ntno_ijk);
 
             // naux_ijk * npao_ijk^2 * ntno_{ijk}
         } // end q_ijk
@@ -865,6 +879,9 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
 
         if (thread == 0) timer_on("LCCSD(T0): Form W");
 
+        // t_{il}^{ab} for all l in the TNO space of ijk (Jiang Eq. 109b), stored as: (l, a * b)
+        auto T_il_list = std::make_shared<Matrix>(nlmo_ijk, ntno_ijk * ntno_ijk);
+
         for (int idx = 0; idx < perms.size(); ++idx) {
             int i, j, k;
             std::tie(i, j, k) = perms[idx];
@@ -881,16 +898,16 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
             // (c_{kj}, d_{kj}) -> (c_{ijk}, d_{ijk})
             auto T_kj = linalg::triplet(S_kj_ijk, T_iajb_[kj], S_kj_ijk, true, false, false); 
 
-            auto K_ovvv = K_ovvv_list[idx]->clone(); // (i a | b d) stored as: (a, b * d)
-
             // Jiang Eq. 109a
             // W_{ijk}^{abc} += (ia|bd)t_{kj}^{cd}
-            K_ovvv->reshape(ntno_ijk * ntno_ijk, ntno_ijk);  // (a, b * d) -> (a * b, d)
-            K_ovvv = linalg::doublet(K_ovvv, T_kj, false, true); // (a * b, d) (c, d) -> (a * b, c)
-            K_ovvv->reshape(ntno_ijk, ntno_ijk * ntno_ijk); // (a * b, c) -> (a, b * c)
-            Wperms[idx]->add(K_ovvv);
+            // (ia|bd) is stored as (a, b * d), which has the same memory layout as (a * b, d). The GEMM reads it as the
+            // latter and directly accumulates in W_{ijk}^{abc}, so no copies or reshapes are needed
+            Wperms[idx]->gemm('N', 'T', ntno_ijk * ntno_ijk, ntno_ijk, ntno_ijk, 1.0, K_ovvv_list[idx], ntno_ijk,
+                              T_kj, ntno_ijk, 1.0, ntno_ijk); // (a * b, d) (c, d) -> (a * b, c)
 
-            for (int l_ijk = 0; l_ijk < lmotriplet_to_lmos_[ijk].size(); ++l_ijk) {
+            for (int l_ijk = 0; l_ijk < nlmo_ijk; ++l_ijk) {
+                if (idx % 2 == 1) continue; // same first index i as the previous permutation, so T_il_list is unchanged
+
                 int l = lmotriplet_to_lmos_[ijk][l_ijk];
                 int il = i_j_to_ij_[i][l];
 
@@ -899,18 +916,15 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
                 auto S_il_ijk = linalg::doublet(X_pno_[il], submatrix_rows(*S_ijk, il_idx_list), true, false);
                 // (a_{il}, b_{il}) -> (a_{ijk}, b_{ijk})
                 auto T_il = linalg::triplet(S_il_ijk, T_iajb_[il], S_il_ijk, true, false, false);
-
-                // Jiang Eq. 109b
-                // W_{ijk}^{abc} -= t_{il}^{ab}(jl|kc)
-                for (int a_ijk = 0; a_ijk < ntno_ijk; a_ijk++) {
-                    for (int b_ijk = 0; b_ijk < ntno_ijk; b_ijk++) {
-                        for (int c_ijk = 0; c_ijk < ntno_ijk; c_ijk++) {
-                            (*Wperms[idx])(a_ijk, b_ijk * ntno_ijk + c_ijk) -=
-                                (*T_il)(a_ijk, b_ijk) * (*K_ooov_list[idx])(l_ijk, c_ijk); // (a, b) * (c) -> (a, b * c)
-                        }
-                    }
-                }  // end a_ijk
+                ::memcpy(&(*T_il_list)(l_ijk, 0), &(*T_il)(0, 0), static_cast<size_t>(ntno_ijk) * ntno_ijk * sizeof(double));
             }      // end l_ijk
+
+            // Jiang Eq. 109b
+            // W_{ijk}^{abc} -= t_{il}^{ab}(jl|kc)
+            // The sum over l is not a loop, but part of the contraction: t_{il}^{ab} is collected for all l above
+            // (T_il_list), so that a single GEMM over l replaces one outer product (a * b) x (c) for every l
+            Wperms[idx]->gemm('T', 'N', ntno_ijk * ntno_ijk, ntno_ijk, nlmo_ijk, -1.0, T_il_list, ntno_ijk * ntno_ijk,
+                              K_ooov_list[idx], ntno_ijk, 1.0, ntno_ijk); // (l, a * b) (l, c) -> (a * b, c)
         }
 
         // Encapsulates the P_{ijk}^{abc} permutation
@@ -1116,7 +1130,6 @@ SharedMatrix DLPNOCCSD_T::triples_permuter(const SharedMatrix &X, int i, int j, 
         This is helpful for getting the true permutation of the virtual indices for triples that are
         not in i <= j <= k ordering */
 
-    SharedMatrix Xperm = X->clone();
     int ntno_ijk = X->nrow();
 
     int perm_idx;
@@ -1134,12 +1147,13 @@ SharedMatrix DLPNOCCSD_T::triples_permuter(const SharedMatrix &X, int i, int j, 
         perm_idx = 5;
     }
 
+    if (perm_idx == 0) return X;
+
+    SharedMatrix Xperm = X->clone();
     for (int a_ijk = 0; a_ijk < ntno_ijk; a_ijk++) {
         for (int b_ijk = 0; b_ijk < ntno_ijk; b_ijk++) {
             for (int c_ijk = 0; c_ijk < ntno_ijk; c_ijk++) {
-                if (perm_idx == 0)
-                    (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(a_ijk, b_ijk * ntno_ijk + c_ijk);
-                else if (perm_idx == 1)
+                if (perm_idx == 1)
                     (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(a_ijk, c_ijk * ntno_ijk + b_ijk);
                 else if (perm_idx == 2)
                     (*Xperm)(a_ijk, b_ijk * ntno_ijk + c_ijk) = (*X)(b_ijk, a_ijk * ntno_ijk + c_ijk);
@@ -1233,6 +1247,18 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
         ijk_sorted_by_cost[ijk_idx] = ijk_cost_tuple[ijk_idx].first;
     }
 
+    // Triplets coupled through the residual (ijk with ijl, ilk, or ljk) differ in one LMO, and thus in (i + j + k) % naocc
+    // Triplets with the same value are independent, so grouping them leaves few triplets waiting for each other
+    std::stable_sort(ijk_sorted_by_cost.begin(), ijk_sorted_by_cost.end(), [&](int ijk_1, int ijk_2) {
+        const auto &[i1, j1, k1] = ijk_to_i_j_k_[ijk_1];
+        const auto &[i2, j2, k2] = ijk_to_i_j_k_[ijk_2];
+        return (i1 + j1 + k1) % naocc < (i2 + j2 + k2) % naocc;
+    });
+
+    // One entry per LMO pair, only used to order the OpenMP tasks below (the depend clause needs a plain array)
+    std::vector<char> lmo_pair_vec(naocc * naocc);
+    char *lmo_pair = lmo_pair_vec.data();
+
     while (!(e_converged && r_converged)) {
         // Require a full residual before accepting convergence, including on the last allowed iteration.
         if (iteration == max_iteration) T_CUT_ITER = 0.0;
@@ -1243,12 +1269,11 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
         std::time_t time_start = std::time(nullptr);
 
-#pragma omp parallel for schedule(dynamic, 1) reduction(+ : skipped)
-        for (int ijk_idx = 0; ijk_idx < n_lmo_triplets; ++ijk_idx) {
-            // Triplets assigned to threads dynamically, sorted in descending order of cost
-            // This maximizes parallel efficiency
-            int ijk = ijk_sorted_by_cost[ijk_idx];
-
+        // Coupled triplets always share an LMO pair. Each triplet is a task that depends on its three pairs, so coupled
+        // triplets are updated one after the other, in the same order for any number of threads
+#pragma omp parallel
+#pragma omp single
+        for (int ijk : ijk_sorted_by_cost) {
             int i, j, k;
             std::tie(i, j, k) = ijk_to_i_j_k_[ijk];
 
@@ -1259,175 +1284,181 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
                 continue;
             }
 
-            // S integrals
-            std::vector<int> triplet_ext_domain;
-            for (int l = 0; l < naocc; ++l) {
-                const size_t ijl_dense = triplet_key(i, j, l, naocc);
-                const size_t ilk_dense = triplet_key(i, l, k, naocc);
-                const size_t ljk_dense = triplet_key(l, j, k, naocc);
+#pragma omp task depend(inout : lmo_pair[i * naocc + j], lmo_pair[j * naocc + k], lmo_pair[i * naocc + k])
+            {
+                // S integrals
+                std::vector<int> triplet_ext_domain;
+                for (int l = 0; l < naocc; ++l) {
+                    const size_t ijl_dense = triplet_key(i, j, l, naocc);
+                    const size_t ilk_dense = triplet_key(i, l, k, naocc);
+                    const size_t ljk_dense = triplet_key(l, j, k, naocc);
                 
-                if (l != k && i_j_k_to_ijk_.count(ijl_dense) && std::fabs((*F_lmo_)(l, k)) >= F_CUT) {
-                    int ijl = i_j_k_to_ijk_.at(ijl_dense);
-                    triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ijl]);
-                }
+                    if (l != k && i_j_k_to_ijk_.count(ijl_dense) && std::fabs((*F_lmo_)(l, k)) >= F_CUT) {
+                        int ijl = i_j_k_to_ijk_.at(ijl_dense);
+                        triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ijl]);
+                    }
                 
-                if (l != j && i_j_k_to_ijk_.count(ilk_dense) && std::fabs((*F_lmo_)(l, j)) >= F_CUT) {
-                    int ilk = i_j_k_to_ijk_.at(ilk_dense);
-                    triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ilk]);
-                }
+                    if (l != j && i_j_k_to_ijk_.count(ilk_dense) && std::fabs((*F_lmo_)(l, j)) >= F_CUT) {
+                        int ilk = i_j_k_to_ijk_.at(ilk_dense);
+                        triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ilk]);
+                    }
                 
-                if (l != i && i_j_k_to_ijk_.count(ljk_dense) && std::fabs((*F_lmo_)(l, i)) >= F_CUT) {
-                    int ljk = i_j_k_to_ijk_.at(ljk_dense);
-                    triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ljk]);
+                    if (l != i && i_j_k_to_ijk_.count(ljk_dense) && std::fabs((*F_lmo_)(l, i)) >= F_CUT) {
+                        int ljk = i_j_k_to_ijk_.at(ljk_dense);
+                        triplet_ext_domain = merge_lists(triplet_ext_domain, lmotriplet_to_paos_[ljk]);
                     
+                    }
                 }
-            }
 
-            // Overlap integrals are formed using semi-direct algorithm
-            auto S_ijk = submatrix_rows_and_cols(*S_pao_, triplet_ext_domain, lmotriplet_to_paos_[ijk]);
-            S_ijk = linalg::doublet(S_ijk, X_tno_[ijk], false, false);
+                // Overlap integrals are formed using semi-direct algorithm
+                auto S_ijk = submatrix_rows_and_cols(*S_pao_, triplet_ext_domain, lmotriplet_to_paos_[ijk]);
+                S_ijk = linalg::doublet(S_ijk, X_tno_[ijk], false, false);
 
-            auto R_ijk = std::make_shared<Matrix>("R_ijk", ntno_ijk, ntno_ijk * ntno_ijk);
+                auto R_ijk = std::make_shared<Matrix>("R_ijk", ntno_ijk, ntno_ijk * ntno_ijk);
             
-            SharedMatrix W_ijk;
-            SharedMatrix T_ijk;
+                SharedMatrix W_ijk;
+                SharedMatrix T_ijk;
 
-            // Grab W3 and T3 as needed
-            if (write_intermediates_) {
-                std::stringstream w_name;
-                w_name << "W " << (ijk);
-                W_ijk = std::make_shared<Matrix>(w_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
+                // Grab W3 and T3 as needed
+                if (write_intermediates_) {
+                    std::stringstream w_name;
+                    w_name << "W " << (ijk);
+                    W_ijk = std::make_shared<Matrix>(w_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
 #pragma omp critical
-                W_ijk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-            } else {
-                W_ijk = W_iajbkc_[ijk];
-            }
-
-            if (write_amplitudes_) {
-                std::stringstream t_name;
-                t_name << "T " << (ijk);
-                T_ijk = std::make_shared<Matrix>(t_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
-#pragma omp critical
-                T_ijk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-            } else {
-                T_ijk = T_iajbkc_[ijk];
-            }
-
-            // => Jiang Eq. 111 <= //
-            // R_{ijk}^{abc} = W_{ijk}^{abc} + (typo in original work, plus, not minus)
-            // T_{ijk}^{abc} (e_{a} + e_{b} + e_{c} - f_{ii} - f_{jj} - f_{kk})
-            // - f_{il} t_{ljk}^{abc} - f_{jl} t_{ilk}^{abc} - f_{kl} t_{ijl}^{abc}
-            R_ijk->copy(W_ijk);
-
-            for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {
-                for (int b_ijk = 0; b_ijk < ntno_ijk; ++b_ijk) {
-                    for (int c_ijk = 0; c_ijk < ntno_ijk; ++c_ijk) {
-                        (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) += (*T_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) *
-                            ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk) 
-                                - (*F_lmo_)(i, i) - (*F_lmo_)(j, j) - (*F_lmo_)(k, k));
-                    }
-                }
-            }
-
-            // This inner loop performs the operation
-            // R_{ijk}^{abc} += - f_{il} t_{ljk}^{abc} - f_{jl} t_{ilk}^{abc} - f_{kl} t_{ijl}^{abc}
-            for (int l = 0; l < naocc; l++) {
-                const size_t ijl_dense = triplet_key(i, j, l, naocc);
-                if (l != k && i_j_k_to_ijk_.count(ijl_dense) && std::fabs((*F_lmo_)(l, k)) >= F_CUT) {
-                    int ijl = i_j_k_to_ijk_.at(ijl_dense);
-
-                    // S(a_{ijk}, a_{ijl})
-                    std::vector<int> ijl_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ijl]);
-                    auto S_ijk_ijl = linalg::doublet(submatrix_rows(*S_ijk, ijl_idx_list), X_tno_[ijl], true, false);
-
-                    SharedMatrix T_ijl;
-                    if (write_amplitudes_) {
-                        std::stringstream t_name;
-                        t_name << "T " << (ijl);
-                        T_ijl = std::make_shared<Matrix>(t_name.str(), n_tno_[ijl], n_tno_[ijl] * n_tno_[ijl]);
-#pragma omp critical
-                        T_ijl->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-                    } else {
-                        T_ijl = T_iajbkc_[ijl];
-                    }
-
-                    // (a_{ijl}, b_{ijl}, c_{ijl}) -> (a_{ijk}, b_{ijk}, c_{ijk})
-                    auto T_temp1 =
-                        matmul_3d(triples_permuter(T_ijl, i, j, l), S_ijk_ijl, n_tno_[ijl], n_tno_[ijk]);
-                    C_DAXPY(ntno_ijk * ntno_ijk * ntno_ijk, -(*F_lmo_)(l, k), &(*T_temp1)(0, 0), 1,
-                            &(*R_ijk)(0, 0), 1);
+                    W_ijk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
+                } else {
+                    W_ijk = W_iajbkc_[ijk];
                 }
 
-                const size_t ilk_dense = triplet_key(i, l, k, naocc);
-                if (l != j && i_j_k_to_ijk_.count(ilk_dense) && std::fabs((*F_lmo_)(l, j)) >= F_CUT) {
-                    int ilk = i_j_k_to_ijk_.at(ilk_dense);
-
-                    // S(a_{ijk}, a_{ilk})
-                    std::vector<int> ilk_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ilk]);
-                    auto S_ijk_ilk = linalg::doublet(submatrix_rows(*S_ijk, ilk_idx_list), X_tno_[ilk], true, false);
-
-                    SharedMatrix T_ilk;
-                    if (write_amplitudes_) {
-                        std::stringstream t_name;
-                        t_name << "T " << (ilk);
-                        T_ilk = std::make_shared<Matrix>(t_name.str(), n_tno_[ilk], n_tno_[ilk] * n_tno_[ilk]);
+                if (write_amplitudes_) {
+                    std::stringstream t_name;
+                    t_name << "T " << (ijk);
+                    T_ijk = std::make_shared<Matrix>(t_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
 #pragma omp critical
-                        T_ilk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-                    } else {
-                        T_ilk = T_iajbkc_[ilk];
-                    }
-
-                    // (a_{ilk}, b_{ilk}, c_{ilk}) -> (a_{ijk}, b_{ijk}, c_{ijk})
-                    auto T_temp1 =
-                        matmul_3d(triples_permuter(T_ilk, i, l, k), S_ijk_ilk, n_tno_[ilk], n_tno_[ijk]);
-                    C_DAXPY(ntno_ijk * ntno_ijk * ntno_ijk, -(*F_lmo_)(l, j), &(*T_temp1)(0, 0), 1,
-                            &(*R_ijk)(0, 0), 1);
+                    T_ijk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
+                } else {
+                    T_ijk = T_iajbkc_[ijk];
                 }
 
-                const size_t ljk_dense = triplet_key(l, j, k, naocc);
-                if (l != i && i_j_k_to_ijk_.count(ljk_dense) && std::fabs((*F_lmo_)(l, i)) >= F_CUT) {
-                    int ljk = i_j_k_to_ijk_.at(ljk_dense);
+                // => Jiang Eq. 111 <= //
+                // R_{ijk}^{abc} = W_{ijk}^{abc} + (typo in original work, plus, not minus)
+                // T_{ijk}^{abc} (e_{a} + e_{b} + e_{c} - f_{ii} - f_{jj} - f_{kk})
+                // - f_{il} t_{ljk}^{abc} - f_{jl} t_{ilk}^{abc} - f_{kl} t_{ijl}^{abc}
+                // The amplitudes t_{ljk}, t_{ilk} and t_{ijl} are updated in place (Jiang Eq. 112) by other tasks. The
+                // task dependencies ensure that none of them is updated while it is read here, and that the ones
+                // already updated in this iteration are always the same, for any number of threads
+                R_ijk->copy(W_ijk);
 
-                    // S(a_{ijk}, a_{ljk})
-                    std::vector<int> ljk_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ljk]);
-                    auto S_ijk_ljk = linalg::doublet(submatrix_rows(*S_ijk, ljk_idx_list), X_tno_[ljk], true, false);
-
-                    SharedMatrix T_ljk;
-                    if (write_amplitudes_) {
-                        std::stringstream t_name;
-                        t_name << "T " << (ljk);
-                        T_ljk = std::make_shared<Matrix>(t_name.str(), n_tno_[ljk], n_tno_[ljk] * n_tno_[ljk]);
-#pragma omp critical
-                        T_ljk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-                    } else {
-                        T_ljk = T_iajbkc_[ljk];
-                    }
-
-                    // (a_{ljk}, b_{ljk}, c_{ljk}) -> (a_{ijk}, b_{ijk}, c_{ijk})
-                    auto T_temp1 =
-                        matmul_3d(triples_permuter(T_ljk, l, j, k), S_ijk_ljk, n_tno_[ljk], n_tno_[ijk]);
-                    C_DAXPY(ntno_ijk * ntno_ijk * ntno_ijk, -(*F_lmo_)(l, i), &(*T_temp1)(0, 0), 1,
-                            &(*R_ijk)(0, 0), 1);
-                }
-            }
-
-            // => Update T3 Amplitudes (Jiang Eq. 112) <= //
-            for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {
-                for (int b_ijk = 0; b_ijk < ntno_ijk; ++b_ijk) {
-                    for (int c_ijk = 0; c_ijk < ntno_ijk; ++c_ijk) {
-                        (*T_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) -= (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) /
-                            ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk) 
-                                - (*F_lmo_)(i, i) - (*F_lmo_)(j, j) - (*F_lmo_)(k, k));
+                for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {
+                    for (int b_ijk = 0; b_ijk < ntno_ijk; ++b_ijk) {
+                        for (int c_ijk = 0; c_ijk < ntno_ijk; ++c_ijk) {
+                            (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) += (*T_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) *
+                                ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk) 
+                                    - (*F_lmo_)(i, i) - (*F_lmo_)(j, j) - (*F_lmo_)(k, k));
+                        }
                     }
                 }
-            }
 
-            if (write_amplitudes_) {
+                // This inner loop performs the operation
+                // R_{ijk}^{abc} += - f_{il} t_{ljk}^{abc} - f_{jl} t_{ilk}^{abc} - f_{kl} t_{ijl}^{abc}
+                for (int l = 0; l < naocc; l++) {
+                    const size_t ijl_dense = triplet_key(i, j, l, naocc);
+                    if (l != k && i_j_k_to_ijk_.count(ijl_dense) && std::fabs((*F_lmo_)(l, k)) >= F_CUT) {
+                        int ijl = i_j_k_to_ijk_.at(ijl_dense);
+
+                        // S(a_{ijk}, a_{ijl})
+                        std::vector<int> ijl_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ijl]);
+                        auto S_ijk_ijl = linalg::doublet(submatrix_rows(*S_ijk, ijl_idx_list), X_tno_[ijl], true, false);
+
+                        SharedMatrix T_ijl;
+                        if (write_amplitudes_) {
+                            std::stringstream t_name;
+                            t_name << "T " << (ijl);
+                            T_ijl = std::make_shared<Matrix>(t_name.str(), n_tno_[ijl], n_tno_[ijl] * n_tno_[ijl]);
 #pragma omp critical
-                T_ijk->save(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-            }
+                            T_ijl->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
+                        } else {
+                            T_ijl = T_iajbkc_[ijl];
+                        }
+
+                        // (a_{ijl}, b_{ijl}, c_{ijl}) -> (a_{ijk}, b_{ijk}, c_{ijk})
+                        auto T_temp1 =
+                            matmul_3d(triples_permuter(T_ijl, i, j, l), S_ijk_ijl, n_tno_[ijl], n_tno_[ijk]);
+                        C_DAXPY(ntno_ijk * ntno_ijk * ntno_ijk, -(*F_lmo_)(l, k), &(*T_temp1)(0, 0), 1,
+                                &(*R_ijk)(0, 0), 1);
+                    }
+
+                    const size_t ilk_dense = triplet_key(i, l, k, naocc);
+                    if (l != j && i_j_k_to_ijk_.count(ilk_dense) && std::fabs((*F_lmo_)(l, j)) >= F_CUT) {
+                        int ilk = i_j_k_to_ijk_.at(ilk_dense);
+
+                        // S(a_{ijk}, a_{ilk})
+                        std::vector<int> ilk_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ilk]);
+                        auto S_ijk_ilk = linalg::doublet(submatrix_rows(*S_ijk, ilk_idx_list), X_tno_[ilk], true, false);
+
+                        SharedMatrix T_ilk;
+                        if (write_amplitudes_) {
+                            std::stringstream t_name;
+                            t_name << "T " << (ilk);
+                            T_ilk = std::make_shared<Matrix>(t_name.str(), n_tno_[ilk], n_tno_[ilk] * n_tno_[ilk]);
+#pragma omp critical
+                            T_ilk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
+                        } else {
+                            T_ilk = T_iajbkc_[ilk];
+                        }
+
+                        // (a_{ilk}, b_{ilk}, c_{ilk}) -> (a_{ijk}, b_{ijk}, c_{ijk})
+                        auto T_temp1 =
+                            matmul_3d(triples_permuter(T_ilk, i, l, k), S_ijk_ilk, n_tno_[ilk], n_tno_[ijk]);
+                        C_DAXPY(ntno_ijk * ntno_ijk * ntno_ijk, -(*F_lmo_)(l, j), &(*T_temp1)(0, 0), 1,
+                                &(*R_ijk)(0, 0), 1);
+                    }
+
+                    const size_t ljk_dense = triplet_key(l, j, k, naocc);
+                    if (l != i && i_j_k_to_ijk_.count(ljk_dense) && std::fabs((*F_lmo_)(l, i)) >= F_CUT) {
+                        int ljk = i_j_k_to_ijk_.at(ljk_dense);
+
+                        // S(a_{ijk}, a_{ljk})
+                        std::vector<int> ljk_idx_list = index_list(triplet_ext_domain, lmotriplet_to_paos_[ljk]);
+                        auto S_ijk_ljk = linalg::doublet(submatrix_rows(*S_ijk, ljk_idx_list), X_tno_[ljk], true, false);
+
+                        SharedMatrix T_ljk;
+                        if (write_amplitudes_) {
+                            std::stringstream t_name;
+                            t_name << "T " << (ljk);
+                            T_ljk = std::make_shared<Matrix>(t_name.str(), n_tno_[ljk], n_tno_[ljk] * n_tno_[ljk]);
+#pragma omp critical
+                            T_ljk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
+                        } else {
+                            T_ljk = T_iajbkc_[ljk];
+                        }
+
+                        // (a_{ljk}, b_{ljk}, c_{ljk}) -> (a_{ijk}, b_{ijk}, c_{ijk})
+                        auto T_temp1 =
+                            matmul_3d(triples_permuter(T_ljk, l, j, k), S_ijk_ljk, n_tno_[ljk], n_tno_[ijk]);
+                        C_DAXPY(ntno_ijk * ntno_ijk * ntno_ijk, -(*F_lmo_)(l, i), &(*T_temp1)(0, 0), 1,
+                                &(*R_ijk)(0, 0), 1);
+                    }
+                }
+
+                // => Update T3 Amplitudes (Jiang Eq. 112) <= //
+                for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {
+                    for (int b_ijk = 0; b_ijk < ntno_ijk; ++b_ijk) {
+                        for (int c_ijk = 0; c_ijk < ntno_ijk; ++c_ijk) {
+                            (*T_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) -= (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) /
+                                ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk) 
+                                    - (*F_lmo_)(i, i) - (*F_lmo_)(j, j) - (*F_lmo_)(k, k));
+                        }
+                    }
+                }
+
+                if (write_amplitudes_) {
+#pragma omp critical
+                    T_ijk->save(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
+                }
             
-            R_iajbkc_rms[ijk] = R_ijk->rms();
+                R_iajbkc_rms[ijk] = R_ijk->rms();
+            }
         }
 
         // evaluate convergence
