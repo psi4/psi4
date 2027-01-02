@@ -77,6 +77,8 @@ class HF : public Wavefunction {
 #ifdef USING_cuEST
     /// Device copy of X
     std::vector<double *> d_X_;
+    /// Free d_X_. finalize() is not reached when the SCF throws, so ~HF() calls this too.
+    void release_device_X();
 #endif
 
     /// List of external potentials to add to Fock matrix and updated at every iteration
