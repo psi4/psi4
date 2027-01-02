@@ -259,7 +259,7 @@ void export_functional(py::module &m) {
         .def("get_name", &DensityFunctionalIntegratorManager::get_name, "Returns the integration backend name.")
         .def("basis", &DensityFunctionalIntegratorManager::basis, "Returns the integration basis set.")
         .def("functional", &DensityFunctionalIntegratorManager::functional, "Returns the superfunctional.")
-        .def("quadrature_values", py::overload_cast<>(&DensityFunctionalIntegratorManager::quadrature_values, py::const_),
+        .def("quadrature_values", &DensityFunctionalIntegratorManager::quadrature_values,
              "Returns the quadrature values.")
         .def("collocation_size", &DensityFunctionalIntegratorManager::collocation_size,
              "Returns the number of doubles stored as basis functions and their derivatives evaluated on the grid.")

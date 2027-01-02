@@ -99,7 +99,6 @@ class PSI_API DensityFunctionalIntegratorManager {
     virtual bool can_compute_hessian() const { return false; }
     virtual bool can_compute_fock_derivatives() const { return false; }
     virtual bool can_compute_grac() const { return false; }
-    std::map<std::string, double>& quadrature_values() { return quad_values_; }
     const std::map<std::string, double>& quadrature_values() const { return quad_values_; }
 
     /// Size of collocation matrices. Default to 0, which means no information.
