@@ -52,7 +52,6 @@
 #include <ctime>
 #include <algorithm>
 #include <limits>
-#include <memory>
 #include <array>
 #include <unordered_map>
 #include <utility>
@@ -1047,7 +1046,7 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
     return E_T0;
 }
 
-double DLPNOCCSD_T::compute_t_iteration_energy(const bool* is_triplet_fixed) {
+double DLPNOCCSD_T::compute_t_iteration_energy(const std::vector<char>& is_triplet_fixed) {
     /* Jiang Eq. 53 */
     /* E_{(T)} = prefactor * T_{ijk}^{abc} *(8 V_{ijk}^{abc} - 4 V_{ijk}^{bac} - 4 V_{ijk}^{acb}
                     - 4 V_{ijk}^{cab} + 2 V_{ijk}^{bca} + 2 V_{ijk}^{cab}) */
@@ -1246,8 +1245,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
         // RMS residual for each LMO triplet
         std::vector<double> R_iajbkc_rms(n_lmo_triplets, 0.0);
-        // Use separate bools so OpenMP threads can set flags independently (std::vector<bool> packs bits).
-        auto is_triplet_fixed = std::make_unique<bool[]>(n_lmo_triplets);
+        std::vector<char> is_triplet_fixed(n_lmo_triplets, false);
 
         std::time_t time_start = std::time(nullptr);
 
@@ -1445,7 +1443,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
         e_prev = e_curr;
         e_ijk_old = e_ijk_;
         // Compute LCCSD(T) energy
-        e_curr = compute_t_iteration_energy(is_triplet_fixed.get());
+        e_curr = compute_t_iteration_energy(is_triplet_fixed);
 
         double r_curr = *max_element(R_iajbkc_rms.begin(), R_iajbkc_rms.end());
 

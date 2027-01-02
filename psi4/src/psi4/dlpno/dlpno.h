@@ -530,7 +530,8 @@ class PSI_API DLPNOCCSD_T : public DLPNOCCSD {
     /// @param[in] is_triplet_fixed One flag per LMO triplet. If true, keep the triplet's
     /// previous T3 amplitudes and energy contribution. Otherwise, read the new amplitudes
     /// from scratch, evaluate their contribution, and store them for the next iteration.
-    double compute_t_iteration_energy(const bool* is_triplet_fixed);
+    /// @note One char per flag avoids OpenMP write races that can occur with bit-packed std::vector<bool>.
+    double compute_t_iteration_energy(const std::vector<char>& is_triplet_fixed);
 
     /// L_CCSD(T0) energy (Jiang Eq. 53, 109-110)
     double compute_lccsd_t0(bool save_memory=false);
