@@ -2,7 +2,7 @@
 #! In the limit of zero PNO cutoffs, DF and DLPNO should exactly match
 #! There should not be enough sparsity in water to affect the other parameters
 #! The reference DF-CCSD(T) values are stored and not rerun
-#! Compare one and four threads with the current T3 amplitudes held in memory.
+#! Compare a one-thread in-memory reference with four threads under three storage settings.
 
 ref_scf                  =    -76.026787275597              #TEST
 
@@ -56,14 +56,26 @@ compare_values(-0.003035960247, variable('(T) CORRECTION ENERGY'), 9, 'converged
 clean()
 
 set_num_threads(4)
-e_threaded = energy('dlpno-ccsd(t)')
-compare_values(e_ccsd_corl_1t, variable('CCSD CORRELATION ENERGY'), 9, 'ccsd corl thread')         #TEST
-compare_values(e_ccsd_tot_1t, variable('CCSD TOTAL ENERGY'), 9, 'ccsd tot thread')                 #TEST
-compare_values(e_ccsd_t_corl_1t, variable('CCSD(T) CORRELATION ENERGY'), 9, 'ccsd(t) corl thread') #TEST
-compare_values(e_ccsd_t_tot_1t, variable('CCSD(T) TOTAL ENERGY'), 9, 'ccsd(t) tot thread')         #TEST
-compare_values(val, e_threaded, 9, 'ccsd(t) thread test')                                          #TEST
-clean()
+for storage, disk_amplitudes, disk_intermediates in [
+    ('in memory', False, False),
+    ('T3 on disk', True, False),
+    ('T3, W3 and V3 on disk', True, True),
+]:
+    set_options({
+        'WRITE_TRIPLES_AMPLITUDES': disk_amplitudes,
+        'WRITE_TRIPLES_INTERMEDIATES': disk_intermediates,
+    })
+    e_threaded = energy('dlpno-ccsd(t)')
+    label = f'4 threads, {storage}'
+    compare_values(e_ccsd_corl_1t, variable('CCSD CORRELATION ENERGY'), 9, f'ccsd corl {label}')        #TEST
+    compare_values(e_ccsd_tot_1t, variable('CCSD TOTAL ENERGY'), 9, f'ccsd tot {label}')                #TEST
+    compare_values(e_ccsd_t_corl_1t, variable('CCSD(T) CORRELATION ENERGY'), 9, f'ccsd(t) corl {label}')  #TEST
+    compare_values(e_ccsd_t_tot_1t, variable('CCSD(T) TOTAL ENERGY'), 9, f'ccsd(t) tot {label}')        #TEST
+    compare_values(val, e_threaded, 9, f'ccsd(t) return {label}')                                      #TEST
+    clean()
 
+set write_triples_amplitudes false
+set write_triples_intermediates false
 print('   Testing DLPNO-CCSD(T0) energy labels ...')
 val_t0 = energy('dlpno-ccsd(t0)')
 compare_values(variable('CCSD(T0) CORRELATION ENERGY'), variable('CURRENT CORRELATION ENERGY'),

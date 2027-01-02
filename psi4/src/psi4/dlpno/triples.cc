@@ -1046,7 +1046,7 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
     return E_T0;
 }
 
-double DLPNOCCSD_T::compute_t_iteration_energy(const std::vector<char>& updated) {
+double DLPNOCCSD_T::compute_t_iteration_energy(const std::vector<char>& is_triplet_fixed) {
     /* Jiang Eq. 53 */
     /* E_{(T)} = prefactor * T_{ijk}^{abc} *(8 V_{ijk}^{abc} - 4 V_{ijk}^{bac} - 4 V_{ijk}^{acb}
                     - 4 V_{ijk}^{cab} + 2 V_{ijk}^{bca} + 2 V_{ijk}^{cab}) */
@@ -1065,7 +1065,7 @@ double DLPNOCCSD_T::compute_t_iteration_energy(const std::vector<char>& updated)
         int ntno_ijk = n_tno_[ijk];
         if (ntno_ijk == 0) continue;
         // Triplets skipped by T_CUT_ITER retain their previous energy and amplitudes.
-        if (!updated[ijk]) {
+        if (is_triplet_fixed[ijk]) {
             E_T += e_ijk_[ijk];
             continue;
         }
@@ -1246,7 +1246,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
         // RMS residual for each LMO triplet
         std::vector<double> R_iajbkc_rms(n_lmo_triplets, 0.0);
         // Each thread writes a distinct byte. Packed bits would share storage.
-        std::vector<char> updated(n_lmo_triplets, 0);
+        std::vector<char> is_triplet_fixed(n_lmo_triplets, false);
 
         std::time_t time_start = std::time(nullptr);
 
@@ -1263,6 +1263,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
             if (ntno_ijk == 0) continue;
             if (std::fabs(e_ijk_[ijk] - e_ijk_old[ijk]) < std::fabs(e_ijk_old[ijk] * T_CUT_ITER)) {
+                is_triplet_fixed[ijk] = true;
                 ++skipped;
                 continue;
             }
@@ -1437,14 +1438,13 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
             R_ijk->set_name("T_new " + std::to_string(ijk));
 #pragma omp critical
             R_ijk->save(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-            updated[ijk] = 1;
         }
 
         // evaluate convergence
         e_prev = e_curr;
         e_ijk_old = e_ijk_;
         // Compute LCCSD(T) energy
-        e_curr = compute_t_iteration_energy(updated);
+        e_curr = compute_t_iteration_energy(is_triplet_fixed);
 
         double r_curr = *max_element(R_iajbkc_rms.begin(), R_iajbkc_rms.end());
 
