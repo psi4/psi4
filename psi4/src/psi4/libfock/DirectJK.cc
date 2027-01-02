@@ -65,7 +65,7 @@
 extern void checkBrian();
 extern BrianCookie brianCookie;
 extern bool brianEnable;
-extern bool brianEnableDFT;
+extern bool brianDFTInitialized;
 extern bool brianCPHFFlag;
 extern bool brianCPHFLeftSideFlag;
 extern brianInt brianRestrictionType;
@@ -175,8 +175,10 @@ void DirectJK::compute_JK() {
         brianBool computeCoulomb = (do_J_ ? BRIAN_TRUE : BRIAN_FALSE);
         brianBool computeExchange = ((do_K_ || do_wK_) ? BRIAN_TRUE : BRIAN_FALSE);
 
-        if (do_wK_ and not brianEnableDFT) {
-            throw PSIEXCEPTION("Currently, BrianQC cannot compute range-separated exact exchange when Psi4 is handling the DFT terms");
+        if (do_wK_ and not brianDFTInitialized) {
+            throw PSIEXCEPTION(
+                "Currently, BrianQC cannot compute range-separated exact exchange unless BrianQC is also the DFT "
+                "integrator. Add \"brianqc\" to DFT_XC_INTEGRATOR_PACKAGES or unset BRIANQC_ENABLE.");
         }
 
         if (not brianCPHFFlag) {

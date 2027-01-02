@@ -72,6 +72,7 @@
 extern void checkBrian();
 extern BrianCookie brianCookie;
 extern bool brianEnable;
+extern bool brianDFTInitialized;
 extern bool brianCPHFLeftSideFlag;
 
 #endif
@@ -1313,6 +1314,12 @@ std::shared_ptr<Matrix> RSCFDeriv::hessian_response() {
             if (brianEnable) {
                 brianBool computeCoulomb = BRIAN_TRUE;
                 brianBool computeExchange = BRIAN_TRUE;
+                // FIXME(manual review): this BrianQC path subtracts BrianQC's exchange unscaled, which is right
+                // for HF or when BrianQC was given the functional (brianDFTInitialized), but not for DFT with
+                // BrianQC J/K and another XC integrator.
+                if (functional_->needs_xc() and not brianDFTInitialized) {
+                    throw PSIEXCEPTION("BrianQC Hessians for DFT need \"brianqc\" in DFT_XC_INTEGRATOR_PACKAGES.");
+                }
                 
                 brianInt maxSegmentSize;
                 brianCPHFMaxSegmentSize(&brianCookie, &maxSegmentSize);
@@ -4153,6 +4160,12 @@ void USCFDeriv::JK_deriv1(std::shared_ptr<Matrix> D1,
         if (brianEnable) {
             brianBool computeCoulomb = BRIAN_TRUE;
             brianBool computeExchange = BRIAN_TRUE;
+            // FIXME(manual review): this BrianQC path subtracts BrianQC's exchange unscaled, which is right
+            // for HF or when BrianQC was given the functional (brianDFTInitialized), but not for DFT with
+            // BrianQC J/K and another XC integrator.
+            if (functional_->needs_xc() and not brianDFTInitialized) {
+                throw PSIEXCEPTION("BrianQC Hessians for DFT need \"brianqc\" in DFT_XC_INTEGRATOR_PACKAGES.");
+            }
             
             brianInt maxSegmentSize;
             brianCPHFMaxSegmentSize(&brianCookie, &maxSegmentSize);
