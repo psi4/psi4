@@ -45,6 +45,9 @@
 #include "psi4/libdpd/dpd.h"
 #include "psi4/libfock/jk.h"
 #include "psi4/libfock/v.h"
+#ifdef USING_gauxc
+#include "psi4/libfock/gauxc_int.h"
+#endif
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libiwl/iwl.hpp"
 #include "psi4/libmints/factory.h"
@@ -1050,6 +1053,11 @@ void RHF::setup_potential() {
             if (integrator == "INTERNAL") {
                 managers.push_back(std::make_shared<RV>(functional_, basisset_, options_));
             }
+#ifdef USING_gauxc
+            else if (integrator == "GAUXC") {
+                managers.push_back(std::make_shared<GauRV>(functional_, basisset_, options_));
+            }
+#endif
             else {
                     throw PSIEXCEPTION("Integrator name " + integrator + " didn't match any registered integrator.");
             }
