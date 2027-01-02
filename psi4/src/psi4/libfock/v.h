@@ -92,7 +92,7 @@ class PSI_API VBase: public DensityFunctionalIntegratorManager {
 
    public:
     VBase(std::shared_ptr<SuperFunctional> functional, std::shared_ptr<BasisSet> primary, Options& options);
-    virtual ~VBase();
+    ~VBase() override;
 
     std::string get_name() const override { return "Internal"; }
 
@@ -100,7 +100,7 @@ class PSI_API VBase: public DensityFunctionalIntegratorManager {
                                           std::shared_ptr<SuperFunctional> functional, Options& options,
                                           const std::string& type = "RV");
 
-    std::shared_ptr<SuperFunctional> functional() const { return functional_; }
+    std::shared_ptr<SuperFunctional> functional() const override { return functional_; }
     std::vector<std::shared_ptr<PointFunctions>> properties() const { return point_workers_; }
     std::shared_ptr<DFTGrid> grid() const { return grid_; }
     std::shared_ptr<BlockOPoints> get_block(int block);
@@ -112,15 +112,12 @@ class PSI_API VBase: public DensityFunctionalIntegratorManager {
     void clear_collocation_cache() { cache_map_.clear(); }
 
     // Set the site of the grac shift
-    void set_grac_shift(double value);
-
-    virtual SharedMatrix compute_gradient();
-    virtual SharedMatrix compute_hessian();
+    void set_grac_shift(double value) override;
 
     void set_print(int print) { print_ = print; }
     void set_debug(int debug) { debug_ = debug; }
 
-    virtual void initialize();
+    void initialize() override;
     virtual void finalize();
 
     void print_header() const override;
@@ -152,8 +149,8 @@ class RV : public VBase {
 
     // compute_V assuming same orbitals for different spin. Computes V_alpha, not spin-summed V.
     std::map<std::string, double> compute_V(std::vector<SharedMatrix> ret) override;
-    bool can_compute_Vx() override { return true; };
-    bool can_compute_Vx_triplet() override { return true; };
+    bool can_compute_Vx() const override { return true; }
+    bool can_compute_Vx_triplet() const override { return true; }
     /// Compute the orbital derivative of the KS potential, contract against Dx, and
     /// putting the result in ret. ret[i] is Vx where x = Dx[i]. The "true" vector has
     /// 2^-0.5 Dx[i] for each input spin case and returns **half** the α component of the output.
@@ -163,14 +160,15 @@ class RV : public VBase {
     /// A convenience function to call compute_Vx_full for singlets.
     /// And no, we can't just make singlet a default argument. Then compute_Vx has different signatures for
     /// different VBase subclasses, so we can't call compute_Vx from VBase, which breaks the hessian code.
-    void compute_Vx(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override { compute_Vx_full(Dx, ret, true); };
-    void compute_Vx_triplet(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override { compute_Vx_full(Dx, ret, false); };
-    bool can_compute_gradient() override { return true; };
+    void compute_Vx(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override { compute_Vx_full(Dx, ret, true); }
+    void compute_Vx_triplet(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override { compute_Vx_full(Dx, ret, false); }
+    bool can_compute_gradient() const override { return true; }
     SharedMatrix compute_gradient() override;
-    bool can_compute_hessian() override { return true; };
+    bool can_compute_hessian() const override { return true; }
     SharedMatrix compute_hessian() override;
-    bool can_compute_fock_derivatives() override { return true; } ;
+    bool can_compute_fock_derivatives() const override { return true; }
     std::vector<SharedMatrix> compute_fock_derivatives() override;
+    bool can_compute_grac() const override { return true; }
     std::string get_timer_name() const override { return "RV"; }
 };
 
@@ -184,16 +182,16 @@ class UV : public VBase {
     void finalize() override;
 
     std::map<std::string, double> compute_V(std::vector<SharedMatrix> ret) override;
-    bool can_compute_Vx() override { return true; };
+    bool can_compute_Vx() const override { return true; }
     /// Compute the orbital derivative of the KS potential, contract against Dx, and
     /// putting the result in ret. ret[i] is Vx where x = Dx[i].
     /// ret[2n], ret[2n+1] are alpha and beta Vx where x concatenates Dx[2n] (α) and Dx[2n+1] (β).
     void compute_Vx(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override;
-    bool can_compute_gradient() override { return true; };
+    bool can_compute_gradient() const override { return true; }
     SharedMatrix compute_gradient() override;
-    bool can_compute_hessian() override { return true; };
+    bool can_compute_hessian() const override { return true; }
     SharedMatrix compute_hessian() override;
-    bool can_compute_fock_derivatives() override { return true; } ;
+    bool can_compute_fock_derivatives() const override { return true; }
     std::vector<SharedMatrix> compute_fock_derivatives() override;
     std::string get_timer_name() const override { return "UV"; }
 };

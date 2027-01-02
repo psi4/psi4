@@ -3,7 +3,7 @@
  *
  * Psi4: an open-source quantum chemistry software package
  *
- * Copyright (c) 2007-2025 The Psi4 Developers.
+ * Copyright (c) 2007-2026 The Psi4 Developers.
  *
  * The copyrights for code used from other parties are included in
  * the corresponding files.
@@ -35,27 +35,60 @@
 #include "psi4/libpsi4util/exception.h"
 
 
+#include <algorithm>
+#include <utility>
+
 namespace psi {
+DensityFunctionalIntegratorManager::DensityFunctionalIntegratorManager(std::shared_ptr<BasisSet> primary,
+                                                                       Options& options)
+    : options_(options), primary_(std::move(primary)), nbf_(primary_ ? primary_->nbf() : 0) {
+    if (!primary_) {
+        throw PSIEXCEPTION("DensityFunctionalIntegratorManager: primary BasisSet must not be null.");
+    }
+}
+
 void DensityFunctionalIntegratorManager::set_D(std::vector<SharedMatrix> Dvec) {
-    if (Dvec.size() > 2) {
-        throw PSIEXCEPTION("VBase::set_D: Can only set up to two D vectors.");
+    if (Dvec.empty() || Dvec.size() > 2) {
+        throw PSIEXCEPTION("DensityFunctionalIntegratorManager::set_D: Expected 1 or 2 D matrices.");
+    }
+    for (const auto& D : Dvec) {
+        if (!D) {
+            throw PSIEXCEPTION("DensityFunctionalIntegratorManager::set_D: Null D matrix.");
+        }
     }
 
-    // Build AO2USO matrix, if needed
-    if (!AO2USO_ && (Dvec[0]->nirrep() != 1)) {
+    // Build local AO2USO/USO2AO matrices, if needed. Do not update the
+    // manager until all inputs have been validated.
+    SharedMatrix ao2uso = AO2USO_;
+    SharedMatrix uso2ao = USO2AO_;
+    const bool has_symmetry =
+        std::any_of(Dvec.begin(), Dvec.end(), [](const SharedMatrix& D) { return D->nirrep() != 1; });
+    if (!ao2uso && has_symmetry) {
         auto integral = std::make_shared<IntegralFactory>(primary_);
         PetiteList pet(primary_, integral);
-        AO2USO_ = SharedMatrix(pet.aotoso());
-        USO2AO_ = AO2USO_->transpose();
+        ao2uso = SharedMatrix(pet.aotoso());
+        uso2ao = ao2uso->transpose();
     }
 
-    if (AO2USO_) {
-        nbf_ = AO2USO_->rowspi()[0];
-    } else {
-        nbf_ = Dvec[0]->rowspi()[0];
+    // Validate every density before changing the manager's stored state.
+    for (const auto& D : Dvec) {
+        if (D->nirrep() != 1) {
+            if (D->nirrep() != uso2ao->nirrep() || D->rowspi() != uso2ao->rowspi() ||
+                D->colspi() != uso2ao->rowspi()) {
+                throw PSIEXCEPTION(
+                    "DensityFunctionalIntegratorManager::set_D: D matrix dimensions do not match SO basis.");
+            }
+        } else if (D->rowspi()[0] != static_cast<int>(nbf_) ||
+                   D->colspi()[0] != static_cast<int>(nbf_)) {
+            throw PSIEXCEPTION(
+                "DensityFunctionalIntegratorManager::set_D: D matrix dimensions do not match AO basis.");
+        }
     }
 
-    // Allocate the densities
+    AO2USO_ = std::move(ao2uso);
+    USO2AO_ = std::move(uso2ao);
+
+    // Allocate the densities.
     if (D_AO_.size() != Dvec.size()) {
         D_AO_.clear();
         for (size_t i = 0; i < Dvec.size(); i++) {
@@ -63,7 +96,7 @@ void DensityFunctionalIntegratorManager::set_D(std::vector<SharedMatrix> Dvec) {
         }
     }
 
-    // Copy over the AO
+    // Copy over the AO.
     for (size_t i = 0; i < Dvec.size(); i++) {
         if (Dvec[i]->nirrep() != 1) {
             D_AO_[i]->remove_symmetry(Dvec[i], USO2AO_);
@@ -90,7 +123,8 @@ SharedMatrix DensityFunctionalIntegratorManager::compute_hessian() { not_impleme
 std::vector<SharedMatrix> DensityFunctionalIntegratorManager::compute_fock_derivatives() {
     not_implemented(*this, "compute_fock_derivatives");
 }
+void DensityFunctionalIntegratorManager::set_grac_shift(double) { not_implemented(*this, "set_grac_shift"); }
 
-const std::shared_ptr<Molecule> DensityFunctionalIntegratorManager::molecule() { return primary_->molecule(); }
+std::shared_ptr<Molecule> DensityFunctionalIntegratorManager::molecule() const { return primary_->molecule(); }
 } // namespace psi
 

@@ -271,15 +271,10 @@ void export_functional(py::module &m) {
                     [](std::shared_ptr<BasisSet> &basis, std::shared_ptr<SuperFunctional> &func, std::string type) {
                         return VBase::build_V(basis, func, Process::environment.options, type);
                     })
-        .def("initialize", &VBase::initialize, "doctsring")
-        .def("finalize", &VBase::finalize, "doctsring")
-        .def("basis", &VBase::basis, "Returns the internal basis set.")
-        .def("functional", &VBase::functional, "Returns the interal superfunctional.")
         .def("properties", &VBase::properties, "Returns the properties computer.")
         .def("grid", &VBase::grid, "Returns the grid object.")
         .def("get_block", &VBase::get_block, "Returns the requested BlockOPoints.")
         .def("nblocks", &VBase::nblocks, "Total number of blocks.")
-        .def("quadrature_values", &VBase::quadrature_values, "Returns the quadrature values.")
         .def("build_collocation_cache", &VBase::build_collocation_cache,
              "Constructs a collocation cache to prevent recomputation.")
         .def("clear_collocation_cache", &VBase::clear_collocation_cache, "Clears the collocation cache.")
@@ -288,7 +283,9 @@ void export_functional(py::module &m) {
         .def("compute_V", &VBase::compute_V, "doctsring")
         .def("compute_Vx", &VBase::compute_Vx, "doctsring")
         .def("compute_gradient", &VBase::compute_gradient, "Compute the DFT nuclear gradient contribution.")
-        .def("compute_hessain", &VBase::compute_hessian, "Compute the DFT nuclear Hessian contribution.")
+        .def("compute_hessian", &VBase::compute_hessian, "Compute the DFT nuclear Hessian contribution.")
+        .def("compute_hessain", &VBase::compute_hessian,
+             "Deprecated misspelling of compute_hessian.")
 
         .def("set_print", &VBase::set_print, "Sets the print level of the object.")
         .def("set_debug", &VBase::set_debug, "Sets the debug level of the object.")

@@ -369,10 +369,10 @@ double UHF::compute_E() {
     double XC_E = 0.0;
     double VV10_E = 0.0;
     if (functional_->needs_xc()) {
-        XC_E = potential_->quadrature_values()["FUNCTIONAL"];
+        XC_E = potential_->quadrature_values().at("FUNCTIONAL");
     }
     if (functional_->needs_vv10()) {
-        VV10_E = potential_->quadrature_values()["VV10"];
+        VV10_E = potential_->quadrature_values().at("VV10");
     }
 
     double alpha = functional_->x_alpha();
@@ -1402,10 +1402,10 @@ bool UHF::openorbital_scf() {
     double XC_E = 0.0;
     double VV10_E = 0.0;
     if (functional_->needs_xc()) {
-        XC_E = potential_->quadrature_values()["FUNCTIONAL"];
+        XC_E = potential_->quadrature_values().at("FUNCTIONAL");
     }
     if (functional_->needs_vv10()) {
-        VV10_E = potential_->quadrature_values()["VV10"];
+        VV10_E = potential_->quadrature_values().at("VV10");
     }
     double Etot = Ecore+Ecoul+Eexch+nuclearrep_+XC_E+VV10_E;
 
