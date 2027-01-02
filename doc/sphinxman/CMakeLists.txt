@@ -75,7 +75,7 @@ if(PERL_FOUND AND SPHINX_FOUND AND SPHINX_STUFF_FOUND)
     prog_debug_profile.rst manage_release.rst plugin_psi4fockci.rst
     brianqc.rst tdscf.rst prog_integrals.rst prog_tour.rst mcscf.rst
     code_style.rst nitpick-exceptions external_apis.rst ecpint.rst
-    capabilities.rst variables.rst ooo.rst otr.rst qcschema.rst
+    capabilities.rst variables.rst ooo.rst otr.rst qcschema.rst reks.rst
     )
 
     # * compute relative path btwn top_srcdir and objdir/doc/sphinxman
@@ -123,6 +123,10 @@ if(PERL_FOUND AND SPHINX_FOUND AND SPHINX_STUFF_FOUND)
       prflow.002.jpeg
       prflow.003.jpeg
       moxy.png
+      reks_butadiene_14A.png
+      reks_butadiene_15A.png
+      reks_butadiene_16A.png
+      reks_butadiene_17A.png
       )
     # * copy image and pdf files all over to objdir (configure_file corrupts file)
     foreach(fl ${STATICRES})

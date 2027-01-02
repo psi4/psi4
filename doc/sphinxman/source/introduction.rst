@@ -173,6 +173,23 @@ H\ |u_dots|\ ckel and SAP guesses have been described in
   1593 (2019) (doi: `10.1021/acs.jctc.8b01089
   <https://doi.org/10.1021/acs.jctc.8b01089>`_).
 
+Spin-Restricted Ensemble-Referenced Kohn--Sham (REKS)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. _`intro:rekscitations`:
+
+The implementation of REKS, SA-REKS and SI-SA-REKS (SSR) for
+REKS(:math:`M`,\ :math:`M`) active spaces (REKS Studio) is described in:
+
+* K. Komarov, M. Filatov(Gulak), and S. K. Min, *ChemRxiv* (2026), v2.
+  (doi: `10.26434/chemrxiv.15008475/v2 <https://doi.org/10.26434/chemrxiv.15008475/v2>`_).
+
+* "REKS STUDIO: A Unified Framework for Ground and Excited States of Strongly
+  Correlated Systems Enabled by Automated Symbolic Derivation of Ensemble DFT
+  (REKS/SSR) Methods," K. Komarov, M. Filatov(Gulak), and S. K. Min,
+  *ChemRxiv* (2026).
+  (doi: `10.26434/chemrxiv.15013232/v1 <https://doi.org/10.26434/chemrxiv.15013232/v1>`_).
+
 
 Density Cumulant Theory (DCT)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -686,6 +703,8 @@ For more tables with capabilities details:
     | DFT                     | RKS/UKS           | CONV/DF/CD        | E/G        |            |            |            |            |
     +-------------------------+-------------------+-------------------+------------+------------+------------+------------+------------+
     | DFT-D2, DFT-NL          | RKS/UKS           | CONV/DF/CD        | E/G        |            |            |            |            |
+    +-------------------------+-------------------+-------------------+------------+------------+------------+------------+------------+
+    | REKS, SA-REKS, SSR      | REKS              | CONV/DF/CD        | E          |            |            |            |            |
     +-------------------------+-------------------+-------------------+------------+------------+------------+------------+------------+
     | DCT                     | RHF/UHF           | CONV/DF           | E/G        |            |            |            |            |
     +-------------------------+-------------------+-------------------+------------+------------+------------+------------+------------+

@@ -47,6 +47,7 @@ A complete list of standard keywords is provided in Appendix
    scf
    dft
    dftnl
+   reks
    dct
    dfmp2
    dlpnomp2
