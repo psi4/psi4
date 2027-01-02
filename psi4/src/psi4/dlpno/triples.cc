@@ -1046,7 +1046,7 @@ double DLPNOCCSD_T::compute_lccsd_t0(bool save_memory) {
     return E_T0;
 }
 
-double DLPNOCCSD_T::compute_t_iteration_energy() {
+double DLPNOCCSD_T::compute_t_iteration_energy(const std::vector<char>& is_triplet_fixed) {
     /* Jiang Eq. 53 */
     /* E_{(T)} = prefactor * T_{ijk}^{abc} *(8 V_{ijk}^{abc} - 4 V_{ijk}^{bac} - 4 V_{ijk}^{acb}
                     - 4 V_{ijk}^{cab} + 2 V_{ijk}^{bca} + 2 V_{ijk}^{cab}) */
@@ -1064,6 +1064,11 @@ double DLPNOCCSD_T::compute_t_iteration_energy() {
 
         int ntno_ijk = n_tno_[ijk];
         if (ntno_ijk == 0) continue;
+        // Triplets skipped by T_CUT_ITER retain their previous energy and amplitudes.
+        if (is_triplet_fixed[ijk]) {
+            E_T += e_ijk_[ijk];
+            continue;
+        }
 
         double prefactor = 1.0;
         if (i == j && j == k) {
@@ -1073,9 +1078,6 @@ double DLPNOCCSD_T::compute_t_iteration_energy() {
         }
 
         SharedMatrix V_ijk;
-        SharedMatrix T_ijk;
-
-        // Grab V3 and T3 as needed
         if (write_intermediates_) {
             std::stringstream v_name;
             v_name << "V " << (ijk);
@@ -1086,15 +1088,9 @@ double DLPNOCCSD_T::compute_t_iteration_energy() {
             V_ijk = V_iajbkc_[ijk];
         }
 
-        if (write_amplitudes_) {
-            std::stringstream t_name;
-            t_name << "T " << (ijk);
-            T_ijk = std::make_shared<Matrix>(t_name.str(), ntno_ijk, ntno_ijk * ntno_ijk);
+        auto T_ijk = std::make_shared<Matrix>("T_new " + std::to_string(ijk), ntno_ijk, ntno_ijk * ntno_ijk);
 #pragma omp critical
-            T_ijk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-        } else {
-            T_ijk = T_iajbkc_[ijk];
-        }
+        T_ijk->load(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
 
         e_ijk_[ijk] = 8.0 * prefactor * V_ijk->vector_dot(T_ijk);
         e_ijk_[ijk] -= 4.0 * prefactor * triples_permuter(V_ijk, k, j, i)->vector_dot(T_ijk);
@@ -1104,6 +1100,15 @@ double DLPNOCCSD_T::compute_t_iteration_energy() {
         e_ijk_[ijk] += 2.0 * prefactor * triples_permuter(V_ijk, k, i, j)->vector_dot(T_ijk);
 
         E_T += e_ijk_[ijk];
+
+        // The residual loop has finished reading every coupled triplet.
+        T_ijk->set_name("T " + std::to_string(ijk));
+        if (write_amplitudes_) {
+#pragma omp critical
+            T_ijk->save(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
+        } else {
+            T_iajbkc_[ijk] = T_ijk;
+        }
     }
 
     timer_off("Compute (T) Energy");
@@ -1240,6 +1245,7 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
         // RMS residual for each LMO triplet
         std::vector<double> R_iajbkc_rms(n_lmo_triplets, 0.0);
+        std::vector<char> is_triplet_fixed(n_lmo_triplets, false);
 
         std::time_t time_start = std::time(nullptr);
 
@@ -1254,7 +1260,9 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
 
             int ntno_ijk = n_tno_[ijk];
 
+            if (ntno_ijk == 0) continue;
             if (std::fabs(e_ijk_[ijk] - e_ijk_old[ijk]) < std::fabs(e_ijk_old[ijk] * T_CUT_ITER)) {
+                is_triplet_fixed[ijk] = true;
                 ++skipped;
                 continue;
             }
@@ -1411,30 +1419,31 @@ double DLPNOCCSD_T::lccsd_t_iterations() {
                 }
             }
 
-            // => Update T3 Amplitudes (Jiang Eq. 112) <= //
+            R_iajbkc_rms[ijk] = R_ijk->rms();
+
+            // Jiang Eq. 112. Reuse the residual buffer for the next T3 block.
+            // All coupled residuals must read the same start-of-iteration amplitudes.
             for (int a_ijk = 0; a_ijk < ntno_ijk; ++a_ijk) {
                 for (int b_ijk = 0; b_ijk < ntno_ijk; ++b_ijk) {
                     for (int c_ijk = 0; c_ijk < ntno_ijk; ++c_ijk) {
-                        (*T_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) -= (*R_ijk)(a_ijk, b_ijk * ntno_ijk + c_ijk) /
-                            ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk) 
+                        const int bc = b_ijk * ntno_ijk + c_ijk;
+                        (*R_ijk)(a_ijk, bc) = (*T_ijk)(a_ijk, bc) - (*R_ijk)(a_ijk, bc) /
+                            ((*e_tno_[ijk])(a_ijk) + (*e_tno_[ijk])(b_ijk) + (*e_tno_[ijk])(c_ijk)
                                 - (*F_lmo_)(i, i) - (*F_lmo_)(j, j) - (*F_lmo_)(k, k));
                     }
                 }
             }
 
-            if (write_amplitudes_) {
+            R_ijk->set_name("T_new " + std::to_string(ijk));
 #pragma omp critical
-                T_ijk->save(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
-            }
-            
-            R_iajbkc_rms[ijk] = R_ijk->rms();
+            R_ijk->save(psio_, PSIF_DLPNO_TRIPLES, Matrix::SubBlocks);
         }
 
         // evaluate convergence
         e_prev = e_curr;
         e_ijk_old = e_ijk_;
         // Compute LCCSD(T) energy
-        e_curr = compute_t_iteration_energy();
+        e_curr = compute_t_iteration_energy(is_triplet_fixed);
 
         double r_curr = *max_element(R_iajbkc_rms.begin(), R_iajbkc_rms.end());
 

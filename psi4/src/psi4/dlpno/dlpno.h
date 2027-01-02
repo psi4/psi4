@@ -526,8 +526,12 @@ class PSI_API DLPNOCCSD_T : public DLPNOCCSD {
     SharedMatrix matmul_3d(SharedMatrix A, SharedMatrix X, int dim_old, int dim_new);
     /// Returns a symmetrized version of a triples-like tensor (in i <= j <= k ordering)
     SharedMatrix triples_permuter(const SharedMatrix& X, int i, int j, int k, bool reverse=false);
-    /// compute (T) iteration energy (Jiang Eq. 53)
-    double compute_t_iteration_energy();
+    /// Compute the (T) energy (Jiang Eq. 53) after the parallel residual loop finishes.
+    /// @param[in] is_triplet_fixed One flag per LMO triplet. If true, keep the triplet's
+    /// previous T3 amplitudes and energy contribution. Otherwise, read the new amplitudes
+    /// from scratch, evaluate their contribution, and store them for the next iteration.
+    /// @note One char per flag avoids OpenMP write races that can occur with bit-packed std::vector<bool>.
+    double compute_t_iteration_energy(const std::vector<char>& is_triplet_fixed);
 
     /// L_CCSD(T0) energy (Jiang Eq. 53, 109-110)
     double compute_lccsd_t0(bool save_memory=false);

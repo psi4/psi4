@@ -2,8 +2,7 @@
 #! In the limit of zero PNO cutoffs, DF and DLPNO should exactly match
 #! There should not be enough sparsity in water to affect the other parameters
 #! The reference DF-CCSD(T) values are stored and not rerun
-#! This is also a test of the completely in core DLPNO algorithm 
-#! (hence memory is NOT toggled)
+#! Compare a one-thread in-memory reference with four threads under three storage settings.
 
 ref_scf                  =    -76.026787275597              #TEST
 
@@ -22,8 +21,8 @@ symmetry c1
 set basis cc-pvdz
 set freeze_core True
 set scf_type df
-set e_convergence 1.0e-8
-set r_convergence 1.0e-8
+set e_convergence 1.0e-10
+set r_convergence 1.0e-10
 set t_cut_pno 0.0
 set t_cut_do 0.0
 set t_cut_mkn 0.0
@@ -33,20 +32,50 @@ set t_cut_mkn_triples 0.0
 set dlpno_toggle_memory false
 
 print('   Testing DLPNO-CCSD(T) ...')
+set_num_threads(1)
 val = energy('dlpno-ccsd(t)')
 
 # The DLPNO-CCSD(T) energy should exactly match DF-CCSD(T) with these parameters
-compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                           #TEST
-compare_values(ref_dfccsd_corl, variable('CCSD CORRELATION ENERGY'), 7, 'ccsd corl')          #TEST
-compare_values(ref_dfccsd_tot, variable('CCSD TOTAL ENERGY'), 7, 'ccsd tot')                  #TEST
-compare_values(ref_dfccsd_t_corl, variable('CCSD(T) CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_dfccsd_t_tot, variable('CCSD(T) TOTAL ENERGY'), 7, 'ccsd(t) tot')          #TEST
-compare_values(ref_scf, variable('CURRENT REFERENCE ENERGY'), 7, 'scf ref')                   #TEST
-compare_values(ref_dfccsd_t_corl, variable('CURRENT CORRELATION ENERGY'), 7, 'ccsd(t) corl')  #TEST
-compare_values(ref_dfccsd_t_tot, variable('CURRENT ENERGY'), 7, 'ccsd(t) tot')                #TEST
-compare_values(ref_dfccsd_t_tot, val, 7, 'ccsd(t) return')                                    #TEST
+e_ccsd_corl_1t   =  variable('CCSD CORRELATION ENERGY')
+e_ccsd_tot_1t    =  variable('CCSD TOTAL ENERGY')
+e_ccsd_t_corl_1t =  variable('CCSD(T) CORRELATION ENERGY')
+e_ccsd_t_tot_1t  =  variable('CCSD(T) TOTAL ENERGY')
+
+compare_values(ref_scf, variable('SCF TOTAL ENERGY'), 7, 'scf ref')                             #TEST
+compare_values(ref_dfccsd_corl, e_ccsd_corl_1t, 7, 'ccsd corl')                                 #TEST
+compare_values(ref_dfccsd_tot, e_ccsd_tot_1t, 7, 'ccsd tot')                                    #TEST
+compare_values(ref_dfccsd_t_corl, e_ccsd_t_corl_1t, 7, 'ccsd(t) corl')                          #TEST
+compare_values(ref_dfccsd_t_tot, e_ccsd_t_tot_1t, 7, 'ccsd(t) tot')                             #TEST
+compare_values(ref_scf, variable('CURRENT REFERENCE ENERGY'), 7, 'scf ref')                     #TEST
+compare_values(ref_dfccsd_t_corl, variable('CURRENT CORRELATION ENERGY'), 7, 'ccsd(t) corl')    #TEST
+compare_values(ref_dfccsd_t_tot, variable('CURRENT ENERGY'), 7, 'ccsd(t) tot')                  #TEST
+compare_values(ref_dfccsd_t_tot, val, 7, 'ccsd(t) return')                                      #TEST
+
+# Both thread counts can agree even if screening stops the iterations early.
+compare_values(-0.003035960247, variable('(T) CORRECTION ENERGY'), 9, 'converged (T) correction')  #TEST
 clean()
 
+set_num_threads(4)
+for storage, disk_amplitudes, disk_intermediates in [
+    ('in memory', False, False),
+    ('T3 on disk', True, False),
+    ('T3, W3 and V3 on disk', True, True),
+]:
+    set_options({
+        'WRITE_TRIPLES_AMPLITUDES': disk_amplitudes,
+        'WRITE_TRIPLES_INTERMEDIATES': disk_intermediates,
+    })
+    e_threaded = energy('dlpno-ccsd(t)')
+    label = f'4 threads, {storage}'
+    compare_values(e_ccsd_corl_1t, variable('CCSD CORRELATION ENERGY'), 9, f'ccsd corl {label}')        #TEST
+    compare_values(e_ccsd_tot_1t, variable('CCSD TOTAL ENERGY'), 9, f'ccsd tot {label}')                #TEST
+    compare_values(e_ccsd_t_corl_1t, variable('CCSD(T) CORRELATION ENERGY'), 9, f'ccsd(t) corl {label}')  #TEST
+    compare_values(e_ccsd_t_tot_1t, variable('CCSD(T) TOTAL ENERGY'), 9, f'ccsd(t) tot {label}')        #TEST
+    compare_values(val, e_threaded, 9, f'ccsd(t) return {label}')                                      #TEST
+    clean()
+
+set write_triples_amplitudes false
+set write_triples_intermediates false
 print('   Testing DLPNO-CCSD(T0) energy labels ...')
 val_t0 = energy('dlpno-ccsd(t0)')
 compare_values(variable('CCSD(T0) CORRELATION ENERGY'), variable('CURRENT CORRELATION ENERGY'),
