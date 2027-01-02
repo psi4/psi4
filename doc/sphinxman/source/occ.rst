@@ -52,6 +52,17 @@ OCC: Orbital-Optimized Coupled-Cluster and |MollerPlesset| Perturbation Theories
 
 *Module:* :ref:`Keywords <apdx:dfocc>`, :ref:`PSI Variables <apdx:dfocc_psivar>`, :source:`DFOCC <psi4/src/psi4//dfocc>`
 
+.. warning:: OMP3 energy computations with Cholesky-decomposed integrals
+   (|globals__mp_type| set to ``CD``) return a wavefunction with an **incorrect density**.
+   The energy is correct, but the density is built with the SCF orbitals instead of the
+   optimized ones. Anything computed from that density can be wrong, such as dipole moments
+   from :py:func:`~psi4.driver.oeprop` and natural orbitals written to Molden files. For
+   example, the dipole moment of water in 6-31G comes out as 2.61 D instead of 2.53 D.
+   If you need the density, set |globals__mp_type| to ``DF``, which is not affected.
+   This bug was introduced in v1.4 and is still present in v1.12.
+   A fix is expected in Psi4 1.13 and the 1.12.1 release.
+   See `issue #3771 on GitHub <https://github.com/psi4/psi4/issues/3771>`_.
+
 Introduction
 ~~~~~~~~~~~~
 
