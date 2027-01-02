@@ -20,7 +20,7 @@ def test_integrator_manager_input_guards_and_finalize():
         """
     )
     _, wfn = psi4.energy("svwn/sto-3g", molecule=molecule, return_wfn=True)
-    manager = wfn.V_potential()
+    manager = wfn.V_potential().manager("internal")
 
     assert hasattr(manager, "compute_hessian")
     assert hasattr(manager, "compute_hessain")  # Deprecated compatibility alias.

@@ -8,6 +8,7 @@ list(APPEND sources
   DiskJK.cc
   gauxc_device.cc
   GTFockJK.cc
+  integrator_dispatcher.cc
   integrator_manager.cc
   LinK.cc
   MemDFJK.cc

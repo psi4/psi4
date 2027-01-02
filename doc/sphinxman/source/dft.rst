@@ -335,6 +335,17 @@ orthogonalization, DIIS, and a core Hamiltonian guess (because single atom). For
 any of these options, see the relevant section below, or in the preceding
 :ref:`Hartree--Fock section <sec:scf>`.
 
+.. _`sec:ks-integrators`:
+
+Integrators
+~~~~~~~~~~~
+|PSIfour| performs the numerical integrations necessary for KS-DFT through an integrator. Currently,
+|PSIfour|'s own integrator, "internal", is the only one available.
+
+|PSIfour| allows multiple integrators to be initialized. |PSIfour| will attempt the computation with each initialized integrator and fall back to the next integrator if the current one cannot perform the desired computation.
+
+The integrators to be tried, in order, are set by the array |scf__dft_xc_integrator_packages|, which defaults to ``["internal"]``.
+
 Spin/Symmetry Treatment
 ~~~~~~~~~~~~~~~~~~~~~~~
 

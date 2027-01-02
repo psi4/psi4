@@ -106,6 +106,20 @@ void DensityFunctionalIntegratorManager::set_D(std::vector<SharedMatrix> Dvec) {
     }
 }
 
+void DensityFunctionalIntegratorManager::set_Cocc(std::vector<SharedMatrix> Coccvec) {
+    if (Coccvec.size() > 2) {
+        throw PSIEXCEPTION("DensityFunctionalIntegratorManager::set_Cocc: Can only set up to two Cocc matrices.");
+    }
+
+    for (const auto& Cocc : Coccvec) {
+        if (Cocc->nirrep() != 1) {
+            throw PSIEXCEPTION("DensityFunctionalIntegratorManager::set_Cocc: Occupied orbitals must be in the AO basis.");
+        }
+    }
+
+    Cocc_AO_ = std::move(Coccvec);
+}
+
 namespace {
 [[noreturn]] void not_implemented(const DensityFunctionalIntegratorManager& mgr, const std::string& what) {
     throw PSIEXCEPTION(mgr.get_name() + " DFT integrator: " + what + " not implemented.");
