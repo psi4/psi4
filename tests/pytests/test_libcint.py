@@ -260,7 +260,10 @@ def test_libcint_diffuse_external_charge():
     mol = _water()
     mol.fix_com(True)
     mol.fix_orientation(True)
-    psi4.set_options({"basis": "cc-pvdz", "scf_type": "df", "e_convergence": 1e-10, "d_convergence": 1e-10})
+    # internal optimizer for the gradient's sake, as in _property: OOO (the default on some CI lanes) can return an
+    # iterate less converged than d_convergence, which moves gradients by over 1e-8 even between Libint2 runs.
+    psi4.set_options({"basis": "cc-pvdz", "scf_type": "df", "e_convergence": 1e-10, "d_convergence": 1e-10,
+                      "orbital_optimizer_package": "internal"})
     external = [None, [[0.5, [1.5, 0.5, 0.0], 0.8], [-0.5, [-1.0, 1.0, 1.0], 2.0]]]
 
     def energy(pkg):
